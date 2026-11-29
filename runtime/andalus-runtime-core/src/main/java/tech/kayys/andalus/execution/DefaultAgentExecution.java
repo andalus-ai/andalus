@@ -38,6 +38,7 @@ import tech.kayys.andalus.provider.routing.InferenceRequirements;
 import tech.kayys.andalus.provider.routing.ModelRoutingTelemetry;
 import tech.kayys.andalus.tool.Tool;
 import tech.kayys.andalus.tool.ToolResult;
+import tech.kayys.andalus.model.catalog.ModelOrchestrationMetrics;
 
 /**
  * Default implementation of {@link AgentExecution}.
@@ -79,6 +80,7 @@ public class DefaultAgentExecution implements AgentExecution {
 
     // Phase 5: Event Ledger — null if not configured (graceful degradation)
     private final EventLedger eventLedger;
+    private final ModelOrchestrationMetrics orchestrationMetrics;
     private final ExecutionStateStore stateStore;
 
     /** Monotonic event sequence counter for this execution. */
@@ -92,6 +94,7 @@ public class DefaultAgentExecution implements AgentExecution {
 
     /** Caller-facing future, completed exceptionally as soon as cancellation wins. */
     private volatile CompletableFuture<AgentResponse> activeFuture;
+    private volatile long executionStartedAtMillis;
 
     public DefaultAgentExecution(
         String id,
@@ -178,6 +181,31 @@ public class DefaultAgentExecution implements AgentExecution {
         EventLedger eventLedger,
         AgentToolExecutionContext toolExecutionContext
     ) {
+        this(id, agent, agentContext, budget, checkpointStore, executionCheckpointStore,
+                toolExecutor, providers, modelRouter, contextPlanner, memoryManager,
+                executionCache, tenantId, userId, eventLedger, toolExecutionContext, null);
+    }
+
+    /** Full constructor with optional model-orchestration instrumentation. */
+    public DefaultAgentExecution(
+        String id,
+        AgentDefinition agent,
+        AgentContext agentContext,
+        ExecutionBudget budget,
+        CheckpointStore checkpointStore,
+        ExecutionCheckpointStore executionCheckpointStore,
+        AgentToolExecutor toolExecutor,
+        List<Provider> providers,
+        tech.kayys.andalus.provider.ModelRouter modelRouter,
+        RuntimeContextPlanner contextPlanner,
+        tech.kayys.andalus.memory.manager.MemoryManager memoryManager,
+        ExecutionCache executionCache,
+        String tenantId,
+        String userId,
+        EventLedger eventLedger,
+        AgentToolExecutionContext toolExecutionContext,
+        ModelOrchestrationMetrics orchestrationMetrics
+    ) {
         this.id = id;
         this.agent = agent;
         this.agentContext = agentContext;
@@ -199,6 +227,7 @@ public class DefaultAgentExecution implements AgentExecution {
         this.toolExecutionContext = java.util.Objects.requireNonNull(toolExecutionContext, "toolExecutionContext");
         // Phase 5: Event Ledger
         this.eventLedger    = eventLedger;   // null means events are not persisted
+        this.orchestrationMetrics = orchestrationMetrics;
         this.stateStore     = new DefaultExecutionStateStore(checkpointStore, eventLedger, this.executionCheckpointStore);
         var cp = this.executionCheckpointStore.load(id);
         if (cp.isPresent()) {
@@ -242,6 +271,7 @@ public class DefaultAgentExecution implements AgentExecution {
 
     @Override
     public CompletionStage<AgentResponse> execute() {
+        this.executionStartedAtMillis = System.currentTimeMillis();
         stateStore.transitionStatus(id, ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
         this.status = ExecutionStatus.RUNNING;
 
@@ -326,6 +356,11 @@ public class DefaultAgentExecution implements AgentExecution {
             InferencePolicy policy = mapBudgetToPolicy(budget);
 
             inferencePlan = modelRouter.plan(request, agent, requirements, policy, providers);
+            if (orchestrationMetrics != null) {
+                orchestrationMetrics.routingDecision(
+                        ModelOrchestrationMetrics.RoutingMode.RUNTIME,
+                        ModelOrchestrationMetrics.RoutingOutcome.SELECTED);
+            }
             provider = inferencePlan.selectedProvider();
             final String providerName = provider.getClass().getSimpleName();
             final String modelName = inferencePlan.selectedModel();
@@ -339,6 +374,11 @@ public class DefaultAgentExecution implements AgentExecution {
                     "fallbacks", String.valueOf(inferencePlan.fallbackTargets().size())
                 ));
         } catch (Exception e) {
+            if (orchestrationMetrics != null) {
+                orchestrationMetrics.routingDecision(
+                        ModelOrchestrationMetrics.RoutingMode.RUNTIME,
+                        ModelOrchestrationMetrics.RoutingOutcome.ROUTING_ERROR);
+            }
             stateStore.fail(id, new RuntimeException("Routing failed: " + e.getMessage(), e));
             stubComplete(future, "Routing failed: " + e.getMessage());
             return;
@@ -461,6 +501,9 @@ public class DefaultAgentExecution implements AgentExecution {
 
             @Override
             public void onUsage(int inputTokens, int outputTokens) {
+                if (orchestrationMetrics != null && inputTokens >= 0 && outputTokens >= 0) {
+                    orchestrationMetrics.tokenUsage(inputTokens, outputTokens);
+                }
                 if (activePlan != null) {
                     long latency = System.currentTimeMillis() - inferenceStartTime;
                     ModelRoutingTelemetry.getInstance().recordSuccess(
@@ -490,6 +533,7 @@ public class DefaultAgentExecution implements AgentExecution {
                 if (outcome.status() != ExecutionStatus.COMPLETED) {
                     return;
                 }
+                recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.SUCCESS, executionStartedAtMillis);
 
                 checkpoint(id, agentContext);
                 if (checkpointStore != null) {
@@ -527,6 +571,11 @@ public class DefaultAgentExecution implements AgentExecution {
                     completeCancelled(future);
                     return;
                 }
+                if (outcome.status() == ExecutionStatus.TIMEOUT) {
+                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.TIMEOUT, executionStartedAtMillis);
+                } else if (outcome.status() == ExecutionStatus.FAILED || outcome.status() == ExecutionStatus.ERROR) {
+                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.FAILURE, executionStartedAtMillis);
+                }
                 if (outcome.status() != ExecutionStatus.FAILED
                         && outcome.status() != ExecutionStatus.ERROR
                         && outcome.status() != ExecutionStatus.TIMEOUT) {
@@ -541,6 +590,14 @@ public class DefaultAgentExecution implements AgentExecution {
                 future.complete(response);
             }
         });
+    }
+
+    private void recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome outcome, long startedAtMillis) {
+        if (orchestrationMetrics != null) {
+            orchestrationMetrics.agentExecution(
+                    outcome,
+                    java.time.Duration.ofMillis(Math.max(0L, System.currentTimeMillis() - startedAtMillis)));
+        }
     }
 
     /** Returns a completed stub response — used when a real execution cannot be performed. */
@@ -601,7 +658,9 @@ public class DefaultAgentExecution implements AgentExecution {
     }
 
     private void completeCancelled(CompletableFuture<AgentResponse> future) {
-        future.completeExceptionally(new CancellationException("Execution cancelled: " + id));
+        if (future.completeExceptionally(new CancellationException("Execution cancelled: " + id))) {
+            recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.CANCELLED, executionStartedAtMillis);
+        }
     }
 
     // -------------------------------------------------------------------------

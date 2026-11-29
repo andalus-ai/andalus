@@ -58,8 +58,17 @@ public class ModelOrchestrationMetrics {
         counter(name, 1, tags);
     }
 
-    private void counter(String name, double amount, Map<String, String> tags) {
+    private void counter(String name, long amount, Map<String, String> tags) {
         withMetrics(sink -> sink.counter(PREFIX + name, amount, tags));
+    }
+
+    public void agentExecution(ExecutionOutcome outcome, Duration duration) {
+        ExecutionOutcome safeOutcome = Objects.requireNonNull(outcome, "outcome is required");
+        counter("agent.executions", Map.of("outcome", safeOutcome.tag()));
+        if (duration != null && !duration.isNegative()) {
+            histogram("agent.execution.duration", duration.toNanos() / 1_000_000.0,
+                    Map.of("outcome", safeOutcome.tag()));
+        }
     }
 
     private void histogram(String name, double value, Map<String, String> tags) {
@@ -80,7 +89,7 @@ public class ModelOrchestrationMetrics {
     }
 
     public enum RoutingMode {
-        AUTO("auto"), CAPABILITY("capability"), PINNED_MODEL("pinned_model"), PREFERRED_MODEL("preferred_model");
+        AUTO("auto"), CAPABILITY("capability"), PINNED_MODEL("pinned_model"), PREFERRED_MODEL("preferred_model"), RUNTIME("runtime");
         private final String tag;
         RoutingMode(String tag) { this.tag = tag; }
         String tag() { return tag; }
@@ -88,7 +97,7 @@ public class ModelOrchestrationMetrics {
 
     public enum RoutingOutcome {
         SELECTED("selected"), NO_CANDIDATE("no_candidate"), POLICY_DENIED("policy_denied"),
-        BUDGET_DENIED("budget_denied"), FALLBACK("fallback"), PIN_REJECTED("pin_rejected");
+        BUDGET_DENIED("budget_denied"), FALLBACK("fallback"), PIN_REJECTED("pin_rejected"), ROUTING_ERROR("routing_error");
         private final String tag;
         RoutingOutcome(String tag) { this.tag = tag; }
         String tag() { return tag; }
@@ -99,6 +108,13 @@ public class ModelOrchestrationMetrics {
         CANCELLED("cancelled"), REJECTED("rejected");
         private final String tag;
         DispatchOutcome(String tag) { this.tag = tag; }
+        String tag() { return tag; }
+    }
+
+    public enum ExecutionOutcome {
+        SUCCESS("success"), FAILURE("failure"), TIMEOUT("timeout"), CANCELLED("cancelled");
+        private final String tag;
+        ExecutionOutcome(String tag) { this.tag = tag; }
         String tag() { return tag; }
     }
 
