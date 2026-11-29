@@ -928,3 +928,16 @@ The supervisor unit suite now exercises two additional infrastructure-failure bo
 - **Shutdown during recovery:** a latch-controlled test blocks the recovery acquisition while shutdown races it. Shutdown waits for the in-flight supervisor operation, revokes the acquired lease, reaches STOPPED, and prevents later reconciliation from acquiring another generation.
 
 These are deterministic unit tests using a mocked registration store and the host-supplied scheduler. They do not add production failure hooks, fallback threads, or automatic readiness promotion. PostgreSQL Testcontainers coverage from Phase 5.1.20 remains responsible for database-backed cross-instance fencing.
+
+
+## JDBC registration race validation (Phase 5.1.22)
+
+The PostgreSQL Testcontainers suite now races each stale-owner mutation against takeover using two independent JDBC store/DataSource instances:
+
+- heartbeat renewal versus takeover;
+- AVAILABLE status publication versus takeover;
+- revocation versus takeover.
+
+Each scenario expires the prior lease using PostgreSQL's clock, releases both operations from a shared barrier, and asserts that the expired owner's mutation is rejected regardless of which transaction obtains the row lock first. The successor must own the incremented generation in STARTING state, and the active-registration query must return only that successor.
+
+This specifically tests the row-lock plus owner/generation/expiry predicates at the JDBC persistence boundary. It complements the existing concurrent first-acquisition test; it does not claim to simulate network partitions or crash recovery during commit. Docker-capable CI is required to execute these PostgreSQL tests.
