@@ -96,3 +96,13 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - A catalog candidate is a planning declaration, not an invocation handle. Dispatch must independently validate exact provider registration and model support, plus policy and authorization.
 - Keep explicit pinned invocation independent of catalog discovery; do not silently substitute a provider/model when catalog data is absent or stale.
 - Keep the runtime candidate projection deterministic and side-effect free. Do not perform provider health checks, network discovery, or model loading while projecting a snapshot.
+
+
+## Catalog-backed inference planning guardrails
+
+- Use `ModelCatalogPlanningBridge` to project the published `ModelCatalogManager` snapshot into the existing Framework `DefaultInferencePlanner`; do not add another planner or model registry.
+- The embedding host owns planner construction and refresh timing. The bridge must not start background schedulers or make catalog discovery mandatory.
+- After a successful or partially failed source refresh, project the manager's published snapshot (including last-known-good source batches) and atomically replace the full planner candidate population.
+- Use Framework's `replaceCandidates` operation, not repeated `registerCandidate` calls, so removed models do not remain as stale candidates and planning never sees a partially refreshed population.
+- Keep provider invocation availability separate from catalog metadata. Dispatch must validate exact provider ID and model support using the invocation runtime; no silent fallback for pinned requests.
+- Preserve pinned-model invocation paths when the catalog is empty, stale, or unavailable.
