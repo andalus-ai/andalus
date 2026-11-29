@@ -65,7 +65,8 @@ class WorkspaceToolRuntimeIntegrationTest {
         assertTrue(completed.result().isSuccess());
         assertEquals("workspace-secret", completed.result().getOutputs().get("content"));
 
-        var policy = assertNotNull(WorkspacePolicyProbe.LAST.get());
+        var policy = WorkspacePolicyProbe.LAST.get();
+        assertNotNull(policy);
         assertEquals("tenant-a", policy.tenantId());
         assertEquals("user-a", policy.userId());
         assertEquals("agent-a", policy.agentId());
@@ -91,6 +92,7 @@ class WorkspaceToolRuntimeIntegrationTest {
         AgentDecision.ToolCompleted completed = assertInstanceOf(AgentDecision.ToolCompleted.class, decision);
         assertEquals(tech.kayys.andalus.tool.ToolResultStatus.DENIED, completed.result().status());
         assertEquals(0, eventLedger.events(executionId, ExecutionEventType.TOOL_EXECUTED).size());
+        assertEquals(1, eventLedger.events(executionId, ExecutionEventType.TOOL_DENIED).size());
     }
 
     @Test
