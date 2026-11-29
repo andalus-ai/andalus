@@ -99,6 +99,7 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 
 
 ## Catalog-backed inference planning guardrails
+- Exclude descriptors whose provenance expiry is at or before candidate projection time; non-expiring declarations remain eligible. Expired descriptors may remain in snapshots for diagnostics but must not satisfy planning constraints.
 
 - Derive planner candidate IDs from the exact `(providerId, modelId)` tuple using Framework's `InferenceCandidate.candidateIdFor`; never concatenate IDs with an unescaped delimiter because provider/model identifiers may themselves contain that delimiter.
 
