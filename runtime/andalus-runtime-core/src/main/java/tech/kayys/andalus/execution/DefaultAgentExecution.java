@@ -94,6 +94,7 @@ public class DefaultAgentExecution implements AgentExecution {
 
     /** Caller-facing future, completed exceptionally as soon as cancellation wins. */
     private volatile CompletableFuture<AgentResponse> activeFuture;
+    private volatile long executionStartedAtMillis;
 
     public DefaultAgentExecution(
         String id,
@@ -270,6 +271,7 @@ public class DefaultAgentExecution implements AgentExecution {
 
     @Override
     public CompletionStage<AgentResponse> execute() {
+        this.executionStartedAtMillis = System.currentTimeMillis();
         stateStore.transitionStatus(id, ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
         this.status = ExecutionStatus.RUNNING;
 
@@ -525,14 +527,13 @@ public class DefaultAgentExecution implements AgentExecution {
                 AgentExecutionState outcome = stateStore.get(id);
                 DefaultAgentExecution.this.status = outcome.status();
                 if (outcome.status() == ExecutionStatus.CANCELLED) {
-                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.CANCELLED, inferenceStartTime);
                     completeCancelled(future);
                     return;
                 }
                 if (outcome.status() != ExecutionStatus.COMPLETED) {
                     return;
                 }
-                recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.SUCCESS, inferenceStartTime);
+                recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.SUCCESS, executionStartedAtMillis);
 
                 checkpoint(id, agentContext);
                 if (checkpointStore != null) {
@@ -567,14 +568,13 @@ public class DefaultAgentExecution implements AgentExecution {
                 AgentExecutionState outcome = stateStore.get(id);
                 DefaultAgentExecution.this.status = outcome.status();
                 if (outcome.status() == ExecutionStatus.CANCELLED) {
-                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.CANCELLED, inferenceStartTime);
                     completeCancelled(future);
                     return;
                 }
                 if (outcome.status() == ExecutionStatus.TIMEOUT) {
-                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.TIMEOUT, inferenceStartTime);
+                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.TIMEOUT, executionStartedAtMillis);
                 } else if (outcome.status() == ExecutionStatus.FAILED || outcome.status() == ExecutionStatus.ERROR) {
-                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.FAILURE, inferenceStartTime);
+                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.FAILURE, executionStartedAtMillis);
                 }
                 if (outcome.status() != ExecutionStatus.FAILED
                         && outcome.status() != ExecutionStatus.ERROR
@@ -658,7 +658,9 @@ public class DefaultAgentExecution implements AgentExecution {
     }
 
     private void completeCancelled(CompletableFuture<AgentResponse> future) {
-        future.completeExceptionally(new CancellationException("Execution cancelled: " + id));
+        if (future.completeExceptionally(new CancellationException("Execution cancelled: " + id))) {
+            recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.CANCELLED, executionStartedAtMillis);
+        }
     }
 
     // -------------------------------------------------------------------------
