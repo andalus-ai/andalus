@@ -28,7 +28,10 @@ class ModelCatalogCandidateFactoryTest {
         List<InferenceCandidate> candidates =
                 ModelCatalogCandidateFactory.fromDescriptors(List.of(zulu, alpha));
 
-        assertEquals(List.of(InferenceCandidate.candidateIdFor("alpha", "shared-model"),\n                        InferenceCandidate.candidateIdFor("zulu", "shared-model")),
+        assertEquals(
+                List.of(
+                        InferenceCandidate.candidateIdFor("alpha", "shared-model"),
+                        InferenceCandidate.candidateIdFor("zulu", "shared-model")),
                 candidates.stream().map(InferenceCandidate::candidateId).toList());
         assertEquals("alpha", candidates.get(0).providerId());
         assertEquals("shared-model", candidates.get(0).modelId());
