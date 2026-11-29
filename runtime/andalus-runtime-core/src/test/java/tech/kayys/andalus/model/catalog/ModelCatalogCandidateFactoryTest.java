@@ -21,9 +21,9 @@ class ModelCatalogCandidateFactoryTest {
     @Test
     void preservesExactProviderAndModelIdentityAndStableOrdering() {
         ModelDescriptor zulu = descriptor("zulu", "shared-model", Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty());
         ModelDescriptor alpha = descriptor("alpha", "shared-model", Optional.empty(),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty());
 
         List<InferenceCandidate> candidates =
                 ModelCatalogCandidateFactory.fromDescriptors(List.of(zulu, alpha));
@@ -37,8 +37,7 @@ class ModelCatalogCandidateFactoryTest {
     @Test
     void keepsUnknownMetadataUnknownAndPreservesProvenance() {
         ModelDescriptor descriptor = descriptor("local-provider", "model-a",
-                Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
 
         InferenceCandidate candidate = ModelCatalogCandidateFactory
                 .fromDescriptors(List.of(descriptor)).getFirst();
@@ -55,7 +54,7 @@ class ModelCatalogCandidateFactoryTest {
         ModelDescriptor descriptor = descriptor("aqli", "model-b",
                 Optional.of(ModelDescriptor.DeploymentLocation.LOCAL),
                 Optional.of(new ModelLimits(32768, 4096)),
-                Optional.of(true), Optional.of(false), Optional.of(true));
+                Optional.of(false), Optional.of(true));
 
         InferenceCandidate candidate = ModelCatalogCandidateFactory
                 .fromDescriptors(List.of(descriptor)).getFirst();
@@ -83,7 +82,7 @@ class ModelCatalogCandidateFactoryTest {
             Optional<ModelDescriptor.DeploymentLocation> location,
             Optional<ModelLimits> limits,
             Optional<Boolean> streaming,
-            Optional<Boolean> structured {
+            Optional<Boolean> structured) {
         return new ModelDescriptor(
                 providerId, modelId, Optional.empty(), Optional.empty(),
                 Set.of("text-generation"), limits, location, streaming, structured,
