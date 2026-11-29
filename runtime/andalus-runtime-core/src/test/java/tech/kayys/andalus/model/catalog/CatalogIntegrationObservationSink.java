@@ -12,7 +12,7 @@ import tech.kayys.andalus.observability.ObservabilitySink;
 public class CatalogIntegrationObservationSink implements ObservabilitySink {
     private static final AtomicReference<ObservationEvent> LAST = new AtomicReference<>();
     private static final AtomicReference<CountDownLatch> LATCH =
-            new AtomicReference<>(new CountDownLatch(1));
+            new AtomicReference<>(new CountDownLatch(4));
 
     static void reset() {
         LAST.set(null);
