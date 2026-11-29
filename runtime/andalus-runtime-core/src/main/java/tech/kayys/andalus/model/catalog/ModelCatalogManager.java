@@ -8,6 +8,8 @@ import tech.kayys.andalus.inference.catalog.ModelDescriptorSource;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
+import tech.kayys.andalus.observability.ObservationEvent;
+import tech.kayys.andalus.observability.ObservabilityPublisher;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -50,6 +52,9 @@ public class ModelCatalogManager {
     private final Map<String, ModelDescriptorBatch> lastKnownGood = new LinkedHashMap<>();
     private final Map<String, MutableSourceStatus> sourceStatuses = new LinkedHashMap<>();
     private CompletableFuture<RefreshReport> inFlight;
+
+    @Inject
+    Instance<ObservabilityPublisher> observabilityPublisherInstances;
 
     /**
      * CDI entry point. Optional sources are discovered from the application
@@ -111,8 +116,12 @@ public class ModelCatalogManager {
         CompletableFuture<Void> all = CompletableFuture.allOf(
                 refreshes.toArray(CompletableFuture[]::new));
 
-        CompletableFuture<RefreshReport> operation = all.thenApply(ignored ->
-                commit(refreshes.stream().map(CompletableFuture::join).toList()));
+        long startedNanos = System.nanoTime();
+        CompletableFuture<RefreshReport> operation = all.thenApply(ignored -> {
+            RefreshReport report = commit(refreshes.stream().map(CompletableFuture::join).toList());
+            publishObservation(report, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos));
+            return report;
+        });
         inFlight = operation;
         operation.whenComplete((report, failure) -> {
             synchronized (ModelCatalogManager.this) {
@@ -158,6 +167,45 @@ public class ModelCatalogManager {
                 .handle((batch, failure) -> failure == null
                         ? SourceResult.success(registered.sourceId(), batch)
                         : SourceResult.failure(registered.sourceId(), failureType(failure)));
+    }
+
+    private void publishObservation(RefreshReport report, long durationMillis) {
+        if (observabilityPublisherInstances == null || observabilityPublisherInstances.isUnsatisfied()) {
+            return;
+        }
+        try {
+            ObservabilityPublisher publisher = observabilityPublisherInstances.get();
+            if (publisher == null || !publisher.enabled()) {
+                return;
+            }
+            long healthySources = report.sources().values().stream()
+                    .filter(status -> status.hasLastKnownGood() && status.lastFailureAt() == null)
+                    .count();
+            long failedSources = report.sources().values().stream()
+                    .filter(status -> status.lastFailureAt() != null)
+                    .count();
+            long lastKnownGoodSources = report.sources().values().stream()
+                    .filter(SourceStatus::hasLastKnownGood)
+                    .count();
+            Map<String, Object> attributes = Map.of(
+                    "generation", report.generation(),
+                    "published", report.published(),
+                    "sourceCount", report.sources().size(),
+                    "healthySourceCount", healthySources,
+                    "failedSourceCount", failedSources,
+                    "lastKnownGoodSourceCount", lastKnownGoodSources,
+                    "catalogRejected", report.catalogFailure() != null,
+                    "durationMillis", Math.max(0, durationMillis));
+            publisher.publish(new ObservationEvent(
+                    null,
+                    "model-catalog",
+                    "catalog-generation-" + report.generation(),
+                    "MODEL_CATALOG_REFRESH",
+                    clock.instant(),
+                    attributes));
+        } catch (RuntimeException ignored) {
+            // Catalog refresh is authoritative; observability must never break publication.
+        }
     }
 
     private synchronized RefreshReport commit(List<SourceResult> results) {
