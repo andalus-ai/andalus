@@ -293,3 +293,7 @@ bridge.synchronize(planner);
 The bridge uses Framework's additive `DefaultInferencePlanner.replaceCandidates`
 API. Upgrade to a Framework release containing that API before using this
 runtime integration.
+
+## Model catalog freshness during inference planning
+
+`ModelCatalogCandidateFactory` excludes descriptors whose optional provenance expiry is at or before the projection time. Non-expiring descriptors remain eligible. The default projection uses the current instant; tests and deterministic host integrations can supply an explicit `Instant`. Expired descriptors remain visible in the immutable catalog snapshot for diagnostics, but they cannot contribute planner candidates until refreshed with valid provenance. This is a freshness check, not a trust or provider-availability check.
