@@ -41,6 +41,12 @@ public class ModelOrchestrationMetrics {
         }
     }
 
+    public void timeToFirstToken(Duration duration) {
+        if (duration != null && !duration.isNegative()) {
+            histogram("time_to_first_token", duration.toNanos() / 1_000_000.0, Map.of());
+        }
+    }
+
     public void tokenUsage(long inputTokens, long outputTokens) {
         if (inputTokens < 0 || outputTokens < 0) {
             throw new IllegalArgumentException("token usage must not be negative");
