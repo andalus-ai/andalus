@@ -19,10 +19,44 @@ import java.util.concurrent.CompletionStage;
 public class ModelCatalogPlanningBridge {
 
     private final ModelCatalogManager catalogManager;
+    private final DefaultInferencePlanner planner;
 
     @Inject
+    public ModelCatalogPlanningBridge(
+            ModelCatalogManager catalogManager,
+            DefaultInferencePlanner planner) {
+        this(catalogManager, planner, true);
+    }
+
+    /** Non-CDI constructor retained for explicit library composition and tests. */
     public ModelCatalogPlanningBridge(ModelCatalogManager catalogManager) {
+        this(catalogManager, null, true);
+    }
+
+    private ModelCatalogPlanningBridge(
+            ModelCatalogManager catalogManager,
+            DefaultInferencePlanner planner,
+            boolean ignored) {
         this.catalogManager = Objects.requireNonNull(catalogManager, "catalogManager is required");
+        this.planner = planner;
+    }
+
+    /** Refreshes sources and synchronizes the CDI-managed planner. */
+    public CompletionStage<ModelCatalogManager.RefreshReport> refreshAndSynchronize() {
+        return refreshAndSynchronize(requirePlanner());
+    }
+
+    /** Synchronizes the CDI-managed planner from the current snapshot without discovery. */
+    public void synchronize() {
+        synchronize(requirePlanner());
+    }
+
+    private DefaultInferencePlanner requirePlanner() {
+        if (planner == null) {
+            throw new IllegalStateException(
+                    "No CDI-managed DefaultInferencePlanner is available; use explicit planner composition");
+        }
+        return planner;
     }
 
     /**
