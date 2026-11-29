@@ -63,3 +63,7 @@ Do not alert on one transient failure alone. Use rolling windows, minimum sample
 - Instrumented the active `DefaultAgentExecution` path for runtime routing outcomes, backend-reported token usage, and end-to-end agent inference lifecycle outcomes/duration. Provider-dispatch-level timing and time-to-first-token are now measured by the runtime's `InstrumentedProvider` decorator at the `Provider.streamChat` / `streamChatCancellable` boundary. These measurements are per provider stream invocation; agent-loop duration remains a separate end-to-end metric.
 - Add deployment-specific probes and refresh scheduling outside Framework contracts.
 - Export the existing `Metrics` abstraction through the deployment's configured backend (for example, OpenTelemetry/Micrometer); this module does not mandate a vendor.
+
+## Usage and cost accounting
+
+See MODEL_USAGE_COST_ACCOUNTING.md for exact-identity operator pricing, normalized usage semantics, and explicit unknown-cost handling. Provider-reported and runtime-estimated usage remain distinct. Cost estimation is separate from durable usage storage and hierarchical budget reservation/reconciliation.
