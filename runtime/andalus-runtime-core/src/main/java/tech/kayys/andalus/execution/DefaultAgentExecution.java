@@ -514,11 +514,6 @@ public class DefaultAgentExecution implements AgentExecution {
 
             @Override
             public void onDone(String stopReason) {
-                if (orchestrationMetrics != null) {
-                    orchestrationMetrics.agentExecution(
-                            ModelOrchestrationMetrics.ExecutionOutcome.SUCCESS,
-                            java.time.Duration.ofMillis(Math.max(0L, System.currentTimeMillis() - inferenceStartTime)));
-                }
                 AgentResponse response = AgentResponse.builder()
                     .id(id)
                     .success(true)
@@ -530,12 +525,14 @@ public class DefaultAgentExecution implements AgentExecution {
                 AgentExecutionState outcome = stateStore.get(id);
                 DefaultAgentExecution.this.status = outcome.status();
                 if (outcome.status() == ExecutionStatus.CANCELLED) {
+                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.CANCELLED, inferenceStartTime);
                     completeCancelled(future);
                     return;
                 }
                 if (outcome.status() != ExecutionStatus.COMPLETED) {
                     return;
                 }
+                recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.SUCCESS, inferenceStartTime);
 
                 checkpoint(id, agentContext);
                 if (checkpointStore != null) {
@@ -566,17 +563,18 @@ public class DefaultAgentExecution implements AgentExecution {
 
             @Override
             public void onError(String message) {
-                if (orchestrationMetrics != null) {
-                    orchestrationMetrics.agentExecution(
-                            ModelOrchestrationMetrics.ExecutionOutcome.FAILURE,
-                            java.time.Duration.ofMillis(Math.max(0L, System.currentTimeMillis() - inferenceStartTime)));
-                }
                 stateStore.fail(id, new RuntimeException(message));
                 AgentExecutionState outcome = stateStore.get(id);
                 DefaultAgentExecution.this.status = outcome.status();
                 if (outcome.status() == ExecutionStatus.CANCELLED) {
+                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.CANCELLED, inferenceStartTime);
                     completeCancelled(future);
                     return;
+                }
+                if (outcome.status() == ExecutionStatus.TIMEOUT) {
+                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.TIMEOUT, inferenceStartTime);
+                } else if (outcome.status() == ExecutionStatus.FAILED || outcome.status() == ExecutionStatus.ERROR) {
+                    recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome.FAILURE, inferenceStartTime);
                 }
                 if (outcome.status() != ExecutionStatus.FAILED
                         && outcome.status() != ExecutionStatus.ERROR
@@ -592,6 +590,14 @@ public class DefaultAgentExecution implements AgentExecution {
                 future.complete(response);
             }
         });
+    }
+
+    private void recordAgentExecution(ModelOrchestrationMetrics.ExecutionOutcome outcome, long startedAtMillis) {
+        if (orchestrationMetrics != null) {
+            orchestrationMetrics.agentExecution(
+                    outcome,
+                    java.time.Duration.ofMillis(Math.max(0L, System.currentTimeMillis() - startedAtMillis)));
+        }
     }
 
     /** Returns a completed stub response — used when a real execution cannot be performed. */
