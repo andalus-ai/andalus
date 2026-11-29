@@ -23,7 +23,8 @@ The runtime metrics facade uses the existing `Metrics` abstraction and does not 
 |---|---|---|---|
 | `andalus.inference.routing.decisions` | counter | mode, outcome | Routing decision outcomes |
 | `andalus.inference.dispatches` | counter | outcome | Provider dispatch outcomes |
-| `andalus.inference.dispatch.duration` | histogram | outcome | Provider dispatch latency in milliseconds (requires provider adapter instrumentation) |
+| `andalus.inference.dispatch.duration` | histogram | outcome | Provider invocation-to-terminal latency in milliseconds |
+| `andalus.inference.time_to_first_token` | histogram | none | Time from provider invocation to first non-empty visible text delta |
 | `andalus.inference.agent.executions` | counter | outcome | End-to-end agent inference lifecycle outcomes |
 | `andalus.inference.agent.execution.duration` | histogram | outcome | End-to-end agent inference lifecycle duration in milliseconds |
 | `andalus.inference.tokens.input` | counter | none | Input tokens reported by the backend |
@@ -59,6 +60,6 @@ Do not alert on one transient failure alone. Use rolling windows, minimum sample
 ## Next integration steps
 
 - Wire the same `ProviderHealthManager::snapshot` supplier into planner and runtime constructors when an explicit health policy is configured.
-- Instrumented the active `DefaultAgentExecution` path for runtime routing outcomes, backend-reported token usage, and end-to-end agent inference lifecycle outcomes/duration. Provider-dispatch-level timing remains a separate adapter concern and must be instrumented at provider invocation boundaries.
+- Instrumented the active `DefaultAgentExecution` path for runtime routing outcomes, backend-reported token usage, and end-to-end agent inference lifecycle outcomes/duration. Provider-dispatch-level timing and time-to-first-token are now measured by the runtime's `InstrumentedProvider` decorator at the `Provider.streamChat` / `streamChatCancellable` boundary. These measurements are per provider stream invocation; agent-loop duration remains a separate end-to-end metric.
 - Add deployment-specific probes and refresh scheduling outside Framework contracts.
 - Export the existing `Metrics` abstraction through the deployment's configured backend (for example, OpenTelemetry/Micrometer); this module does not mandate a vendor.
