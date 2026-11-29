@@ -140,6 +140,73 @@ class JdbcAgentRuntimeRegistrationPostgresTest {
         }
     }
 
+
+    @Test
+    void expiredOwnerMutationsRacingTakeoverCannotChangeSuccessor() throws Exception {
+        assertExpiredMutationIsFenced("renew-race", (token) ->
+                runtimeA.renew(token, Duration.ofMinutes(2)).isPresent());
+        assertExpiredMutationIsFenced("publish-race", (token) ->
+                runtimeA.publishStatus(token, AgentRuntimeStatus.AVAILABLE,
+                        Duration.ofMinutes(2)).isPresent());
+        assertExpiredMutationIsFenced("revoke-race", runtimeA::revoke);
+    }
+
+    private void assertExpiredMutationIsFenced(
+            String instanceId, java.util.function.Predicate<tech.kayys.andalus.agent.capability.AgentRuntimeLeaseToken> staleMutation)
+            throws Exception {
+        AgentRuntimeLease previous = runtimeA.acquire(new AgentRuntimeRegistrationRequest(
+                "tenant-a", "agent-a", instanceId, "old-owner", Duration.ofMinutes(2))).orElseThrow();
+
+        try (Connection connection = adminDataSource.getConnection();
+             var update = connection.prepareStatement("""
+                     UPDATE andalus_agent_runtime_registration
+                        SET expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second'
+                      WHERE tenant_id = ? AND agent_id = ? AND instance_id = ?
+                     """)) {
+            update.setString(1, "tenant-a");
+            update.setString(2, "agent-a");
+            update.setString(3, instanceId);
+            assertEquals(1, update.executeUpdate());
+        }
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var stale = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("stale mutation barrier timed out");
+                }
+                return staleMutation.test(previous.token());
+            });
+            var takeover = executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("takeover barrier timed out");
+                }
+                return runtimeB.acquire(new AgentRuntimeRegistrationRequest(
+                        "tenant-a", "agent-a", instanceId, "new-owner", Duration.ofMinutes(2)));
+            });
+
+            assertTrue(ready.await(10, TimeUnit.SECONDS), "both operations should reach the race barrier");
+            start.countDown();
+
+            assertFalse(stale.get(20, TimeUnit.SECONDS),
+                    "expired owner mutation must be rejected regardless of lock acquisition order");
+            AgentRuntimeLease successor = takeover.get(20, TimeUnit.SECONDS).orElseThrow();
+            assertEquals(previous.token().generation() + 1, successor.token().generation());
+            assertEquals("new-owner", successor.token().ownerId());
+            assertEquals(AgentRuntimeStatus.STARTING, successor.status());
+
+            List<AgentRuntimeLease> active = runtimeA.findActive("tenant-a", "agent-a").stream()
+                    .filter(lease -> lease.token().instanceId().equals(instanceId))
+                    .toList();
+            assertEquals(1, active.size());
+            assertEquals(successor.token(), active.getFirst().token());
+            assertEquals(AgentRuntimeStatus.STARTING, active.getFirst().status());
+        }
+    }
+
     private static Optional<AgentRuntimeLease> acquireAfterBarrier(
             JdbcAgentRuntimeRegistrationStore store,
             String owner,
