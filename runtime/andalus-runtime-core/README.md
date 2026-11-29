@@ -202,3 +202,31 @@ public class MyAgentRegistrationHost implements AgentRuntimeRegistrationHost {
 ```
 
 The application must also expose its managed scheduler as a CDI bean. Inject `AgentRuntimeRegistrationBootstrap` into the component that knows when the agent is locally ready and call `markAvailable()` at that point. A successful process startup alone is not sufficient to publish AVAILABLE.
+
+
+## Runtime model catalog refresh
+
+`ModelCatalogManager` consumes optional Framework `ModelDescriptorSource`
+beans discovered through CDI. It starts with an empty generation-zero snapshot;
+the host explicitly calls `refresh()` after source dependencies are ready.
+Concurrent refresh callers share one in-flight refresh, and configured sources
+are queried concurrently with a bounded per-source timeout.
+
+A successful source response replaces that source's previous complete batch.
+An empty successful batch is authoritative and removes that source's prior
+models. A failed, timed-out, null, or identity-mismatched response does not
+erase its last-known-good batch. The manager builds a candidate catalog from
+all retained and newly successful batches, validates composite
+`(providerId, modelId)` uniqueness, and atomically publishes one immutable
+generation only after the entire candidate validates. A cross-source identity
+collision rejects the refresh transaction and leaves the previous snapshot
+unchanged.
+
+Use `snapshot()` for non-blocking reads and `sourceStatuses()` or the
+`RefreshReport` for source-level diagnostics. Failure diagnostics expose
+exception types, not raw exception messages, to avoid leaking endpoint details
+or credentials. The manager does not infer metadata, prove provider
+availability, evaluate provenance trust, or schedule periodic refreshes.
+Those remain explicit runtime policy and host lifecycle responsibilities.
+The CDI default timeout is 10 seconds; programmatic construction supports an
+explicit timeout and `Clock` for tests and host-specific composition.
