@@ -25,20 +25,14 @@ public class ModelCatalogPlanningBridge {
     public ModelCatalogPlanningBridge(
             ModelCatalogManager catalogManager,
             DefaultInferencePlanner planner) {
-        this(catalogManager, planner, true);
+        this.catalogManager = Objects.requireNonNull(catalogManager, "catalogManager is required");
+        this.planner = Objects.requireNonNull(planner, "planner is required");
     }
 
     /** Non-CDI constructor retained for explicit library composition and tests. */
     public ModelCatalogPlanningBridge(ModelCatalogManager catalogManager) {
-        this(catalogManager, null, true);
-    }
-
-    private ModelCatalogPlanningBridge(
-            ModelCatalogManager catalogManager,
-            DefaultInferencePlanner planner,
-            boolean ignored) {
         this.catalogManager = Objects.requireNonNull(catalogManager, "catalogManager is required");
-        this.planner = planner;
+        this.planner = null;
     }
 
     /** Refreshes sources and synchronizes the CDI-managed planner. */
