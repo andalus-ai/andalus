@@ -63,6 +63,22 @@ class WorkspaceToolRuntimeIntegrationTest {
         assertTrue(completed.result().isSuccess());
         assertEquals("workspace-secret", completed.result().getOutputs().get("content"));
 
+        AgentDecision.ToolCompleted listed = assertInstanceOf(AgentDecision.ToolCompleted.class,
+                executor.execute(ToolInvocation.of(
+                        ToolId.of("workspace.list"), ToolArguments.of(Map.of("path", "."))),
+                        context, CancellationToken.none()).toCompletableFuture().join());
+        assertTrue(listed.result().isSuccess());
+        assertTrue(((java.util.List<?>) listed.result().getOutputs().get("entries")).stream()
+                .anyMatch(entry -> ((Map<?, ?>) entry).get("name").equals("private.txt")));
+
+        AgentDecision.ToolCompleted searched = assertInstanceOf(AgentDecision.ToolCompleted.class,
+                executor.execute(ToolInvocation.of(
+                        ToolId.of("workspace.search"),
+                        ToolArguments.of(Map.of("query", "workspace-secret", "glob", "**/*.txt"))),
+                        context, CancellationToken.none()).toCompletableFuture().join());
+        assertTrue(searched.result().isSuccess());
+        assertEquals(1, ((java.util.List<?>) searched.result().getOutputs().get("matches")).size());
+
         var policy = WorkspacePolicyProbe.LAST.get();
         assertNotNull(policy);
         assertEquals("tenant-a", policy.tenantId());
@@ -73,7 +89,7 @@ class WorkspaceToolRuntimeIntegrationTest {
         assertTrue(policy.roles().contains("workspace-reader"));
         assertTrue(policy.permissionContext().permissions().contains("workspace:read"));
 
-        assertEquals(1, eventLedger.events(executionId, ExecutionEventType.TOOL_EXECUTED).size());
+        assertEquals(3, eventLedger.events(executionId, ExecutionEventType.TOOL_EXECUTED).size());
     }
 
     @Test
