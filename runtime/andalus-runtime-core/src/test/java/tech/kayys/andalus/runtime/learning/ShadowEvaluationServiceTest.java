@@ -11,6 +11,7 @@ import java.util.concurrent.CompletionException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.*;
 
 class ShadowEvaluationServiceTest {
@@ -129,8 +130,4 @@ class ShadowEvaluationServiceTest {
                 "snapshot-1", "policy-fingerprint");
     }
 
-    private static org.assertj.core.api.AbstractThrowableAssert<?, ? extends Throwable> assertThatCode(
-            org.assertj.core.api.ThrowableAssert.ThrowingCallable callable) {
-        return org.assertj.core.api.Assertions.assertThatCode(callable);
-    }
 }
