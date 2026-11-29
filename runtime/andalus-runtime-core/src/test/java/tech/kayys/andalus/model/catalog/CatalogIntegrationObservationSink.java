@@ -16,7 +16,7 @@ public class CatalogIntegrationObservationSink implements ObservabilitySink {
 
     static void reset() {
         LAST.set(null);
-        LATCH.set(new CountDownLatch(1));
+        LATCH.set(new CountDownLatch(4));
     }
 
     static ObservationEvent last() {
