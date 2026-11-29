@@ -91,13 +91,11 @@ class ModelCatalogPlanningRuntimeIntegrationTest {
         assertEquals(3L, observation.attributes().get("generation"));
         assertEquals(1, observation.attributes().get("sourceCount"));
         assertTrue(observation.attributes().containsKey("durationMillis"));
-    }
 
-    @Test
-    void explicitPinnedModelExecutionDoesNotTriggerCatalogDiscovery() {
-        int callsBefore = source.calls();
+        // Explicitly pinned execution remains available with an empty catalog and does not
+        // trigger a descriptor-source refresh.
+        int callsBeforePinnedExecution = source.calls();
         assertEquals(0, catalogManager.snapshot().modelCount());
-
         AgentRequest request = AgentRequest.builder().content("Hello from a pinned model").build();
         AgentContext context = AgentContext.builder().request(request).build();
         AgentDefinition definition = AgentDefinition.builder()
@@ -105,7 +103,6 @@ class ModelCatalogPlanningRuntimeIntegrationTest {
                 .model(Reference.of(Id.random(), ResourceType.fromString("model"), "anthropic"))
                 .build();
         Provider pinnedProvider = new PinnedProvider("anthropic");
-
         DefaultAgentExecution execution = new DefaultAgentExecution(
                 "pinned-without-discovery",
                 definition,
@@ -120,10 +117,9 @@ class ModelCatalogPlanningRuntimeIntegrationTest {
                 null,
                 null,
                 null);
-
         var response = execution.execute().toCompletableFuture().join();
         assertTrue(response.success());
-        assertEquals(callsBefore, source.calls());
+        assertEquals(callsBeforePinnedExecution, source.calls());
         assertEquals(0, catalogManager.snapshot().modelCount());
     }
 
