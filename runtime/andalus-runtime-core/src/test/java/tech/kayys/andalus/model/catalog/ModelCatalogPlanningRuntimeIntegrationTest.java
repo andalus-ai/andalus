@@ -22,7 +22,7 @@ import tech.kayys.andalus.harness.inference.planning.InferencePlanningStatus;
 import tech.kayys.andalus.provider.ChatMessage;
 import tech.kayys.andalus.provider.DefaultModelRouter;
 import tech.kayys.andalus.provider.Provider;
-import tech.kayys.andalus.provider.RoutingStrategy;
+import tech.kayys.andalus.provider.routing.RoutingStrategy;
 import tech.kayys.andalus.provider.StreamEvent;
 import tech.kayys.andalus.provider.ToolSpec;
 import tech.kayys.andalus.resource.Modality;
