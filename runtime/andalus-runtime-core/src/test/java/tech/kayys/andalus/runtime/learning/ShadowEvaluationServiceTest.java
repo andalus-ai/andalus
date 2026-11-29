@@ -1,15 +1,12 @@
 package tech.kayys.andalus.runtime.learning;
 
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import tech.kayys.andalus.harness.evaluation.Evaluator;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletionException;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.*;
