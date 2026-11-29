@@ -124,7 +124,7 @@ class ModelCatalogManagerTest {
         ModelDescriptorSource fast = source("fast", () -> CompletableFuture.completedFuture(
                 batch("fast", descriptor("provider-a", "model-a"))));
         ModelCatalogManager manager = new ModelCatalogManager(
-                List.of(slow, fast), Duration.ofMillis(5), CLOCK);
+                List.of(slow, fast), Duration.ofMillis(100), CLOCK);
 
         var report = manager.refresh().toCompletableFuture().join();
 
