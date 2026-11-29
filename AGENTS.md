@@ -109,3 +109,15 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - Use Framework's `replaceCandidates` operation, not repeated `registerCandidate` calls, so removed models do not remain as stale candidates and planning never sees a partially refreshed population.
 - Keep provider invocation availability separate from catalog metadata. Dispatch must validate exact provider ID and model support using the invocation runtime; no silent fallback for pinned requests.
 - Preserve pinned-model invocation paths when the catalog is empty, stale, or unavailable.
+
+## Provider health and model-orchestration telemetry
+
+- Keep provider health publication in the runtime through Framework's immutable `ProviderHealthSnapshot`; do not duplicate Framework health contracts.
+- Health observations are provider-level operational signals with explicit validity windows. Expired, future-dated, and missing observations resolve to UNKNOWN.
+- Health publishers must publish complete immutable snapshots atomically. Reject duplicate provider IDs before changing the published snapshot.
+- Do not infer provider health from model catalog refresh, model metadata, or successful registration. Provider probes/adapters own the observation source; the runtime manager owns publication only.
+- Do not add implicit network probes, timers, or startup refresh behavior to the health manager. Probe cadence and policy are deployment-owned.
+- When health enforcement is enabled, inject the same snapshot supplier into planner and dispatch runtime and configure an explicit Framework `ProviderHealthPolicy`. Preserve compatibility with enforcement disabled unless an operator opts in.
+- Metrics are diagnostic and must never affect routing, dispatch, health publication, or budget decisions. Use the existing `Metrics` abstraction; do not introduce a second metrics backend.
+- Metric labels must be bounded enums/categories only. Never tag provider/model/tenant/request IDs, prompts, credentials, or arbitrary exception messages. Use traces or access-controlled structured observations for detailed diagnosis.
+- Instrument authoritative call sites for routing outcomes, dispatch outcomes/latency, backend-reported token usage, budget decisions, and effective provider-health state. Do not report estimates as actual usage.
