@@ -51,7 +51,7 @@ class ModelCatalogManagerTest {
         assertEquals(2, manager.snapshot().modelCount());
         assertTrue(second.sources().get("operator-source").hasLastKnownGood());
         assertEquals("IllegalStateException", second.sources().get("operator-source").lastFailureType());
-        assertFalse(second.sources().get("provider-source").hasLastKnownGood() == false);
+        assertTrue(second.sources().get("provider-source").hasLastKnownGood());
         assertFalse(second.sources().get("operator-source").lastFailureType().contains("private"));
     }
 
