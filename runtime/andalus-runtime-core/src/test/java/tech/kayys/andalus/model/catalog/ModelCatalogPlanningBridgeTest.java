@@ -77,7 +77,7 @@ class ModelCatalogPlanningBridgeTest {
         var report = bridge.refreshAndSynchronize(planner).toCompletableFuture().join();
 
         assertFalse(report.published());
-        assertEquals(List.of("provider-a:model-a"),
+        assertEquals(List.of(InferenceCandidate.candidateIdFor("provider-a", "model-a")),
                 planner.candidates().stream().map(candidate -> candidate.candidateId()).toList());
         assertTrue(report.sources().get("test-source").hasLastKnownGood());
     }
