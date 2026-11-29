@@ -80,7 +80,7 @@ public final class ModelCatalogCandidateFactory {
                 InferenceCandidateLimits.standard(8192, 2048);
 
         return new InferenceCandidate(
-                descriptor.providerId() + ":" + descriptor.modelId(),
+                InferenceCandidate.candidateIdFor(descriptor.providerId(), descriptor.modelId()),
                 descriptor.modelId(),
                 descriptor.providerId(),
                 local.orElse(false),
