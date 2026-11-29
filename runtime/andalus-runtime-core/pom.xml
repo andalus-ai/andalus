@@ -226,6 +226,12 @@
       <artifactId>andalus-harness</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- Typed model catalog contracts are owned by andalus-framework. -->
+    <dependency>
+      <groupId>tech.kayys.andalus</groupId>
+      <artifactId>andalus-provider</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <!-- Durable A2A integration (6.16): task ledger, wake coordinator,
          completion bridge, and reconciliation SPIs wired into the Claw
