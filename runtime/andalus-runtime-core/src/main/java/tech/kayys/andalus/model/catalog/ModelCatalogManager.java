@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * whether a model is currently invocable. Those are separate runtime policy
  * and provider-availability concerns.</p>
  */
+@ApplicationScoped
 public class ModelCatalogManager {
 
     private final List<RegisteredSource> sources;
