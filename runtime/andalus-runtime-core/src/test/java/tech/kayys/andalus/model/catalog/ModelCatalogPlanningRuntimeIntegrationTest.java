@@ -76,6 +76,15 @@ class ModelCatalogPlanningRuntimeIntegrationTest {
         assertTrue(planner.candidates().isEmpty());
 
         assertTrue(CatalogIntegrationObservationSink.await(5, TimeUnit.SECONDS));
+        var observations = CatalogIntegrationObservationSink.events();
+        assertEquals(4, observations.size());
+        var failedObservation = observations.get(2);
+        assertEquals("MODEL_CATALOG_REFRESH", failedObservation.type());
+        assertEquals(false, failedObservation.attributes().get("published"));
+        assertEquals(1L, failedObservation.attributes().get("failedSourceCount"));
+        assertEquals(1L, failedObservation.attributes().get("lastKnownGoodSourceCount"));
+        assertFalse(failedObservation.attributes().containsKey("exceptionMessage"));
+
         var observation = CatalogIntegrationObservationSink.last();
         assertNotNull(observation);
         assertEquals("MODEL_CATALOG_REFRESH", observation.type());
