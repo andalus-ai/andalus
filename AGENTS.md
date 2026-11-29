@@ -121,3 +121,14 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - Metrics are diagnostic and must never affect routing, dispatch, health publication, or budget decisions. Use the existing `Metrics` abstraction; do not introduce a second metrics backend.
 - Metric labels must be bounded enums/categories only. Never tag provider/model/tenant/request IDs, prompts, credentials, or arbitrary exception messages. Use traces or access-controlled structured observations for detailed diagnosis.
 - Instrument authoritative call sites for routing outcomes, dispatch outcomes/latency, backend-reported token usage, budget decisions, and effective provider-health state. Do not report estimates as actual usage.
+
+## Model usage and pricing guardrails
+
+- Provider usage must be normalized into ModelUsage and retain its source (PROVIDER_REPORTED or RUNTIME_ESTIMATED); never relabel estimates as actual provider usage.
+- Pricing is operator-supplied, exact-identity, effective-dated metadata. Do not infer rates from model names, provider defaults, public web prices, or catalog descriptors.
+- Resolve pricing by exact provider ID, model ID, optional revision, currency, and usage observation time. No fuzzy lookup, provider fallback, or revision substitution.
+- Reject overlapping pricing validity intervals for the same exact identity. Keep historical rates available for delayed usage reconciliation.
+- Treat cached input and reasoning output counts as subsets of their parent token totals; do not double-count them.
+- If a usage category has no explicit applicable rate, cost is UNKNOWN/INCOMPLETE, never zero. Hard monetary budgets must not approve an unknown unbounded cost unless an explicit policy says how to reserve it.
+- Cost calculations use decimal arithmetic and retain currency. Do not sum different currencies without an explicit FX source, rate timestamp, and conversion policy.
+- Keep the pricing calculator separate from durable usage storage and hierarchical budget enforcement. Production reservation/reconciliation requires idempotency and atomic transactions across applicable budget scopes.
