@@ -5,6 +5,10 @@ import tech.kayys.andalus.inference.catalog.ModelDescriptor;
 import tech.kayys.andalus.inference.catalog.ModelDescriptorBatch;
 import tech.kayys.andalus.inference.catalog.ModelDescriptorSource;
 
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -36,7 +40,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * whether a model is currently invocable. Those are separate runtime policy
  * and provider-availability concerns.</p>
  */
-public final class ModelCatalogManager {
+public class ModelCatalogManager {
 
     private final List<RegisteredSource> sources;
     private final Duration sourceTimeout;
@@ -45,6 +49,16 @@ public final class ModelCatalogManager {
     private final Map<String, ModelDescriptorBatch> lastKnownGood = new LinkedHashMap<>();
     private final Map<String, MutableSourceStatus> sourceStatuses = new LinkedHashMap<>();
     private CompletableFuture<RefreshReport> inFlight;
+
+    /**
+     * CDI entry point. Optional sources are discovered from the application
+     * deployment; deployments without sources start with an empty snapshot.
+     * Hosts explicitly trigger refresh after their source dependencies are ready.
+     */
+    @Inject
+    public ModelCatalogManager(Instance<ModelDescriptorSource> sources) {
+        this(sources.stream().toList(), Duration.ofSeconds(10), Clock.systemUTC());
+    }
 
     public ModelCatalogManager(
             Collection<? extends ModelDescriptorSource> sources,
@@ -135,7 +149,7 @@ public final class ModelCatalogManager {
                     }
                 });
             }
-        } catch (Throwable failure) {
+        } catch (Exception failure) {
             response.completeExceptionally(failure);
         }
 
@@ -176,7 +190,7 @@ public final class ModelCatalogManager {
                 for (SourceResult result : successful) {
                     lastKnownGood.put(result.sourceId(), result.batch());
                     MutableSourceStatus status = sourceStatuses.get(result.sourceId());
-                    status.lastSuccessfulAt = result.batch().capturedAt();
+                    status.lastSuccessfulAt = now;
                     status.lastFailureAt = null;
                     status.lastFailureType = null;
                 }
