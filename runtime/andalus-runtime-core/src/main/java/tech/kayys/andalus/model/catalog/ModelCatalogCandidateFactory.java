@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.time.Instant;
 
 /**
  * Projects immutable catalog declarations into the Framework's inference
@@ -34,8 +35,18 @@ public final class ModelCatalogCandidateFactory {
      * Candidates preserve the catalog's exact provider/model identity.
      */
     public static List<InferenceCandidate> fromSnapshot(ModelCatalogSnapshot snapshot) {
+        return fromSnapshot(snapshot, Instant.now());
+    }
+
+    /**
+     * Creates candidates using an explicit evaluation time. Descriptors whose
+     * provenance has expired at or before {@code evaluatedAt} are excluded;
+     * an expired declaration must not continue satisfying planner constraints.
+     */
+    public static List<InferenceCandidate> fromSnapshot(
+            ModelCatalogSnapshot snapshot, Instant evaluatedAt) {
         Objects.requireNonNull(snapshot, "snapshot is required");
-        return fromDescriptors(snapshot.models());
+        return fromDescriptors(snapshot.models(), evaluatedAt);
     }
 
     /**
@@ -43,14 +54,29 @@ public final class ModelCatalogCandidateFactory {
      * This overload is useful for focused tests and non-CDI composition.
      */
     public static List<InferenceCandidate> fromDescriptors(List<ModelDescriptor> descriptors) {
+        return fromDescriptors(descriptors, Instant.now());
+    }
+
+    /**
+     * Projects only declarations whose provenance is still valid at the
+     * supplied instant. Non-expiring declarations remain eligible.
+     */
+    public static List<InferenceCandidate> fromDescriptors(
+            List<ModelDescriptor> descriptors, Instant evaluatedAt) {
         Objects.requireNonNull(descriptors, "descriptors are required");
+        Objects.requireNonNull(evaluatedAt, "evaluatedAt is required");
         List<ModelDescriptor> ordered = new ArrayList<>(descriptors);
         if (ordered.stream().anyMatch(Objects::isNull)) {
             throw new IllegalArgumentException("descriptors must not contain null values");
         }
         ordered.sort(java.util.Comparator.comparing(ModelDescriptor::providerId)
                 .thenComparing(ModelDescriptor::modelId));
-        return ordered.stream().map(ModelCatalogCandidateFactory::toCandidate).toList();
+        return ordered.stream()
+                .filter(descriptor -> descriptor.provenance().expiresAt()
+                        .map(expiry -> expiry.isAfter(evaluatedAt))
+                        .orElse(true))
+                .map(ModelCatalogCandidateFactory::toCandidate)
+                .toList();
     }
 
     private static InferenceCandidate toCandidate(ModelDescriptor descriptor) {
