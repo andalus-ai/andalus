@@ -268,7 +268,43 @@ Validated candidate snapshots are published atomically.
 
 This is a runtime catalog lifecycle primitive, not a complete routing system.
 It does not itself schedule periodic refresh, establish provider availability,
-validate provenance trust, perform capability policy matching, or populate
-inference planner candidates. Those remain subsequent runtime integration
-steps. Deployments without descriptor sources retain an empty catalog and
-their existing explicit invocation paths.
+or validate provenance trust. Candidate projection and planner synchronization
+are handled by the separate `ModelCatalogPlanningBridge`. Catalog metadata is
+not evidence that a provider is currently available or authorized to invoke a
+model; the execution/dispatch boundary must independently validate the exact
+provider/model target against active runtime providers.
+
+Deployments without descriptor sources retain an empty catalog and their
+existing explicit invocation paths.
+
+## 16. CDI planner composition and refresh observability
+
+The runtime composes the catalog and planner through CDI:
+
+- `ModelCatalogManager` is application-scoped and discovers optional
+  `ModelDescriptorSource` beans.
+- `InferencePlannerProducer` provides an application-scoped
+  `DefaultInferencePlanner` as a replaceable default bean. Applications can
+  supply their own planner configuration.
+- `ModelCatalogPlanningBridge` injects both components and exposes
+  `refreshAndSynchronize()` for host-controlled discovery plus atomic
+  candidate replacement, and `synchronize()` for projecting the current
+  snapshot without another discovery call.
+- The host explicitly triggers refresh after descriptor-source dependencies
+  are ready; the runtime does not perform an implicit network refresh during
+  startup.
+
+Every completed refresh emits a `MODEL_CATALOG_REFRESH` observation through
+the runtime `ObservabilityPublisher`. The event includes catalog generation,
+whether publication occurred, source/health counts, last-known-good count,
+catalog-conflict status, and elapsed time. It deliberately omits raw exception
+messages and provider/model identifiers to avoid leaking sensitive details
+and creating high-cardinality telemetry.
+
+The Quarkus integration test exercises CDI source discovery, planner creation,
+refresh and planning, provider/model disappearance from a successful source
+batch, last-known-good retention after source failure, stale-candidate removal,
+empty-batch publication, and refresh observation delivery. It also verifies
+that an explicitly pinned provider execution succeeds without triggering
+catalog discovery. Pinned execution remains an explicit invocation path and
+does not require the discovery catalog to be populated.
