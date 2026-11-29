@@ -240,3 +240,10 @@ Do not expose secrets in requests. Validate conflicting fields and return struct
 7. **M6 — Ecosystem integration:** application adoption through stable contracts.
 
 Keep each phase reviewable and test the failure paths. This document defines the target architecture; it does not claim these phases are already implemented.
+
+
+---
+
+## 14. Decision architecture
+
+See [DECISION_ARCHITECTURE.md](DECISION_ARCHITECTURE.md) for the deterministic-first Decision Engine and optional AI Decision Model architecture. The model-orchestration router must not be used to bootstrap its own Decision Model; that target is configured administratively. Decision proposals remain advisory and pass deterministic validation, policy, authorization, and budget enforcement before execution.
