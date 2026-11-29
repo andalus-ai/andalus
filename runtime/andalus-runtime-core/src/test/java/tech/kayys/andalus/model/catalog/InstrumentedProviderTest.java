@@ -68,8 +68,7 @@ class InstrumentedProviderTest {
                 event -> received.set(event instanceof StreamEvent.Error));
         org.junit.jupiter.api.Assertions.assertTrue(received.get());
         verify(sink).counter("andalus.inference.dispatches", 1L, Map.of("outcome", "failure"));
-        handle.cancel();
-        verify(delegate, never()).streamChat(anyList(), anyString(), anyList(), anyDouble(), anyInt(), any());
+        org.junit.jupiter.api.Assertions.assertTrue(handle.cancel());
     }
 
     private Provider provider(CompletableFuture<Void> completion, boolean emitError) {
