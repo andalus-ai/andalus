@@ -13,7 +13,7 @@
 
 Observations have explicit validity windows. Framework resolves missing, future-dated, and expired observations to `UNKNOWN`; no timer is required to mutate a snapshot when an observation expires. Health is provider-level operational state, not per-model readiness.
 
-The planner and runtime must receive the same snapshot supplier and configured `ProviderHealthPolicy` when health enforcement is enabled. The compatibility default remains `DISABLED` until an operator explicitly opts in. Exact provider pins remain hard constraints; health rejection must not trigger implicit substitution.
+The planner and runtime must receive the same snapshot supplier and configured `ProviderHealthPolicy` when health enforcement is enabled. The compatibility default remains `DISABLED` until an operator explicitly opts in. The default CDI planner reads `andalus.inference.provider-health-policy` (enum values: `DISABLED`, `REQUIRE_KNOWN`, `REQUIRE_HEALTHY`) and uses the runtime manager's snapshot supplier. Applications supplying their own planner must wire the same supplier and policy explicitly. Exact provider pins remain hard constraints; health rejection must not trigger implicit substitution.
 
 ## Metrics
 
