@@ -85,7 +85,7 @@ public class ShadowEvaluationService {
                 "host-process shadow evaluator execution is disabled; use the manifest-based isolated execution API");
     }
 
-    private static void validateReportBinding(
+    static void validateReportBinding(
             ShadowEvaluationExecutionBoundary.ExecutionRequest request, ShadowEvaluationReport report) {
         Objects.requireNonNull(report, "isolated worker returned no report");
         if (!report.runId().equals(request.runId())
