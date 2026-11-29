@@ -82,6 +82,42 @@ class ModelCatalogCandidateFactoryTest {
     }
 
     @Test
+    void excludesDescriptorsWhoseProvenanceHasExpired() {
+        ModelDescriptor expired = new ModelDescriptor(
+                "provider-a", "expired-model", Optional.empty(), Optional.empty(),
+                Set.of("text-generation"), Optional.of(new ModelLimits(8192, 2048)),
+                Optional.of(ModelDescriptor.DeploymentLocation.LOCAL),
+                Optional.of(true), Optional.of(true),
+                new ModelMetadataProvenance(ModelMetadataSource.OPERATOR, OBSERVED_AT,
+                        Optional.of(OBSERVED_AT.plusSeconds(60)), Optional.of("expired-fixture")));
+        ModelDescriptor current = descriptor("provider-b", "current-model",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+
+        List<InferenceCandidate> candidates = ModelCatalogCandidateFactory.fromDescriptors(
+                List.of(expired, current), OBSERVED_AT.plusSeconds(60));
+
+        assertEquals(1, candidates.size());
+        assertEquals("current-model", candidates.getFirst().modelId());
+    }
+
+    @Test
+    void retainsNonExpiringAndNotYetExpiredDescriptors() {
+        ModelDescriptor noExpiry = descriptor("provider-a", "no-expiry",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        ModelDescriptor futureExpiry = new ModelDescriptor(
+                "provider-b", "future-expiry", Optional.empty(), Optional.empty(),
+                Set.of("text-generation"), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty(),
+                new ModelMetadataProvenance(ModelMetadataSource.OPERATOR, OBSERVED_AT,
+                        Optional.of(OBSERVED_AT.plusSeconds(120)), Optional.of("future-fixture")));
+
+        List<InferenceCandidate> candidates = ModelCatalogCandidateFactory.fromDescriptors(
+                List.of(noExpiry, futureExpiry), OBSERVED_AT.plusSeconds(60));
+
+        assertEquals(2, candidates.size());
+    }
+
+    @Test
     void rejectsNullDescriptorCollectionAndEntries() {
         assertThrows(NullPointerException.class,
                 () -> ModelCatalogCandidateFactory.fromDescriptors(null));
