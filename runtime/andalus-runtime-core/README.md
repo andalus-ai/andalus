@@ -252,3 +252,44 @@ The dispatch boundary must independently resolve the exact provider ID and
 verify that the active invocation provider supports the requested model.
 Explicitly pinned invocation remains governed by its direct execution contract
 and must not depend on catalog discovery.
+
+
+## Catalog-backed inference planning
+
+`ModelCatalogPlanningBridge` connects the runtime-owned
+`ModelCatalogManager` to the existing Framework `DefaultInferencePlanner`.
+The embedding host controls the planner instance and refresh lifecycle:
+
+- call `refreshAndSynchronize(planner)` after descriptor sources are ready;
+- the bridge awaits the manager's bounded refresh, then projects the published
+  immutable snapshot and atomically replaces the planner's candidate set;
+- call `synchronize(planner)` to restore a planner from the current snapshot
+  without triggering discovery.
+
+A failed source retains its last-known-good descriptors, so a refresh can
+safely re-project the still-published snapshot. A successful empty batch
+removes that source's old candidates. The planner replacement operation must
+be atomic and reject duplicate candidate identities.
+
+The bridge does not construct or own an inference planner, start a scheduler,
+or make catalog discovery mandatory. Existing pinned invocation continues
+through the provider invocation runtime; catalog metadata is a planning input,
+not proof of provider availability. At dispatch, the inference runtime must
+still resolve the exact provider ID and verify model support. A missing or
+stale catalog entry must never trigger silent substitution for a pinned model.
+
+Example host lifecycle:
+
+```java
+// Once the host's descriptor sources and planner are ready:
+ModelCatalogPlanningBridge bridge = ...;
+DefaultInferencePlanner planner = ...;
+bridge.refreshAndSynchronize(planner).toCompletableFuture().join();
+
+// After a later source refresh or planner recreation:
+bridge.synchronize(planner);
+```
+
+The bridge uses Framework's additive `DefaultInferencePlanner.replaceCandidates`
+API. Upgrade to a Framework release containing that API before using this
+runtime integration.
