@@ -247,3 +247,28 @@ Keep each phase reviewable and test the failure paths. This document defines the
 ## 14. Decision architecture
 
 See [DECISION_ARCHITECTURE.md](DECISION_ARCHITECTURE.md) for the deterministic-first Decision Engine and optional AI Decision Model architecture. The model-orchestration router must not be used to bootstrap its own Decision Model; that target is configured administratively. Decision proposals remain advisory and pass deterministic validation, policy, authorization, and budget enforcement before execution.
+
+
+## 15. Runtime model catalog refresh implementation
+
+The runtime core provides `ModelCatalogManager`, which consumes optional
+Framework `ModelDescriptorSource` implementations discovered through CDI.
+The manager is intentionally separate from the agent-execution `Provider`
+and inference invocation contracts: existing invocation providers are not
+assumed to enumerate models or supply verified per-model metadata.
+
+The manager starts with an empty immutable generation and exposes an explicit
+`refresh()` operation for the host to call after source dependencies are
+ready. Sources are queried concurrently with bounded per-source timeouts.
+Successful complete batches replace only their source's prior batch; failed
+sources retain their last-known-good batch. An empty successful batch removes
+that source's prior declarations. Aggregate provider/model identity conflicts
+reject the refresh transaction rather than silently selecting a winner.
+Validated candidate snapshots are published atomically.
+
+This is a runtime catalog lifecycle primitive, not a complete routing system.
+It does not itself schedule periodic refresh, establish provider availability,
+validate provenance trust, perform capability policy matching, or populate
+inference planner candidates. Those remain subsequent runtime integration
+steps. Deployments without descriptor sources retain an empty catalog and
+their existing explicit invocation paths.
