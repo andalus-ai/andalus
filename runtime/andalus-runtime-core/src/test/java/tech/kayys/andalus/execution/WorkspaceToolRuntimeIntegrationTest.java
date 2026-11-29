@@ -43,7 +43,7 @@ class WorkspaceToolRuntimeIntegrationTest {
     }
 
     @Test
-    void cdiDiscoversWorkspaceToolsAndExecutionUsesResolvedWorkspaceAndTrustedIdentity() {
+    void cdiDiscoversWorkspaceToolsAndExecutionUsesResolvedWorkspaceAndTrustedIdentity() throws Exception {
         Set<String> discovered = tools.stream()
                 .map(tool -> tool.descriptor().name())
                 .collect(java.util.stream.Collectors.toSet());
