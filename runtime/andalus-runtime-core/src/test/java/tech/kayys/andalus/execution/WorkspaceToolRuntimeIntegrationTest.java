@@ -6,7 +6,6 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import io.quarkus.test.junit.QuarkusTest;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tech.kayys.andalus.execution.event.EventLedger;
 import tech.kayys.andalus.execution.event.ExecutionEventType;
-import tech.kayys.andalus.execution.governance.ToolBudget;
 import tech.kayys.andalus.tool.CancellationToken;
 import tech.kayys.andalus.tool.Tool;
 import tech.kayys.andalus.tool.ToolArguments;
@@ -107,6 +105,7 @@ class WorkspaceToolRuntimeIntegrationTest {
         assertThrows(java.util.concurrent.CancellationException.class,
                 () -> executor.execute(invocation, context, cancellation).toCompletableFuture().join());
         assertEquals(0, eventLedger.events(executionId, ExecutionEventType.TOOL_EXECUTED).size());
+        assertNull(WorkspacePolicyProbe.LAST.get());
     }
 
     private AgentToolExecutionContext context(
