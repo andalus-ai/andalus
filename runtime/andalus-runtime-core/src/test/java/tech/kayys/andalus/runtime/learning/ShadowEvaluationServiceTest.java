@@ -73,6 +73,67 @@ class ShadowEvaluationServiceTest {
                 .hasMessageContaining("does not match");
     }
 
+    @Test
+    void rejectsMissingIsolatedBoundaryBeforeWorkerExecution() {
+        ShadowEvaluationService service = new ShadowEvaluationService();
+        FeedbackTrendReviewService reviews = mock(FeedbackTrendReviewService.class);
+        service.reviewService = reviews;
+        var request = request();
+        when(reviews.evaluateForShadow(request.proposal(), "reviewer-1"))
+                .thenReturn(approved());
+
+        jakarta.enterprise.inject.Instance<javax.sql.DataSource> dataSources = mock(jakarta.enterprise.inject.Instance.class);
+        when(dataSources.isResolvable()).thenReturn(true);
+        when(dataSources.isAmbiguous()).thenReturn(false);
+        when(dataSources.get()).thenReturn(mock(javax.sql.DataSource.class));
+        service.dataSources = dataSources;
+
+        jakarta.enterprise.inject.Instance<ShadowEvaluationExecutionBoundary> boundaries =
+                mock(jakarta.enterprise.inject.Instance.class);
+        when(boundaries.isResolvable()).thenReturn(false);
+        service.executionBoundaries = boundaries;
+
+        assertThatThrownBy(() -> service.evaluateAndRecord(request, "reviewer-1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("isolated shadow execution boundary");
+        verifyNoInteractions(boundaries);
+    }
+
+    @Test
+    void rejectsNonIsolatedBoundaryWithoutCallingWorker() {
+        ShadowEvaluationService service = new ShadowEvaluationService();
+        FeedbackTrendReviewService reviews = mock(FeedbackTrendReviewService.class);
+        service.reviewService = reviews;
+        var request = request();
+        when(reviews.evaluateForShadow(request.proposal(), "reviewer-1"))
+                .thenReturn(approved());
+
+        jakarta.enterprise.inject.Instance<javax.sql.DataSource> dataSources = mock(jakarta.enterprise.inject.Instance.class);
+        when(dataSources.isResolvable()).thenReturn(true);
+        when(dataSources.isAmbiguous()).thenReturn(false);
+        when(dataSources.get()).thenReturn(mock(javax.sql.DataSource.class));
+        service.dataSources = dataSources;
+
+        ShadowEvaluationExecutionBoundary boundary = mock(ShadowEvaluationExecutionBoundary.class);
+        when(boundary.isolationLevel()).thenReturn(ShadowEvaluationExecutionBoundary.IsolationLevel.PROCESS_ONLY);
+        jakarta.enterprise.inject.Instance<ShadowEvaluationExecutionBoundary> boundaries =
+                mock(jakarta.enterprise.inject.Instance.class);
+        when(boundaries.isResolvable()).thenReturn(true);
+        when(boundaries.isAmbiguous()).thenReturn(false);
+        when(boundaries.get()).thenReturn(boundary);
+        service.executionBoundaries = boundaries;
+
+        assertThatThrownBy(() -> service.evaluateAndRecord(request, "reviewer-1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("OS-enforced isolation");
+        verify(boundary, never()).execute(any());
+    }
+
+    private static FeedbackAdaptationGate.Result approved() {
+        return new FeedbackAdaptationGate.Result("proposal-1", true, List.of(),
+                "approval-1", "reviewer-1", "snapshot-1");
+    }
+
     private static ShadowEvaluationExecutionBoundary.ExecutionRequest request() {
         return new ShadowEvaluationExecutionBoundary.ExecutionRequest(
                 "run-1", proposal(), "approval-1", "baseline-model", "v1",
