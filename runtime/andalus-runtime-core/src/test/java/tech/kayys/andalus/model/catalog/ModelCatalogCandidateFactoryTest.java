@@ -83,8 +83,7 @@ class ModelCatalogCandidateFactoryTest {
             Optional<ModelDescriptor.DeploymentLocation> location,
             Optional<ModelLimits> limits,
             Optional<Boolean> streaming,
-            Optional<Boolean> structured,
-            Optional<Boolean> unused) {
+            Optional<Boolean> structured {
         return new ModelDescriptor(
                 providerId, modelId, Optional.empty(), Optional.empty(),
                 Set.of("text-generation"), limits, location, streaming, structured,
