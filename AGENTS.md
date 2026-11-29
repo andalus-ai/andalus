@@ -54,3 +54,20 @@ This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GU
 - Update the affected module README and examples when public behavior or configuration changes.
 - Document new configuration, permissions, external dependencies, operational implications and migration steps.
 - In the final change summary, list changed modules, tests actually run, known limitations and any required framework repository change.
+
+
+## Model orchestration ownership
+
+The approved target architecture is documented in `docs/architecture/MODEL_ORCHESTRATION.md`.
+
+- Andalus owns cross-provider application-level provider/model catalogs, capability matching, routing modes, policy evaluation, budget reservation/reconciliation, workflow planning, fallback/escalation policy, and normalized usage/decision telemetry.
+- Keep this subsystem application- and runtime-neutral. Do not add Cifr, Farabi, Dalang, Kabayan, browser, desktop, or multimedia product workflows to the neutral runtime.
+- Support `AUTO`, `CAPABILITY`, `PINNED_MODEL`, and `PREFERRED_MODEL` routing. A pinned model is a hard constraint; never silently substitute another provider/model. Fallback requires explicit permission and must be observable.
+- Validate explicit model selections against capability, modality, context, policy, budget, provider allowlists, and runtime availability. Pinning never bypasses security, privacy, or hard budget limits.
+- Separate model capability, runtime capability, application requirement, and operational constraint. Capability claims must be backed by provider/runtime declarations and versioned metadata.
+- Keep provider credentials in a secrets facility; model/provider configuration stores references only. Do not log prompts, credentials, tokens, private content, or full tool payloads by default.
+- AQLI is an optional execution backend. It owns its local model inventory/lifecycle, inference execution, admission, scheduling, batching, hardware/device operations, and runtime telemetry. Aljabr owns reusable ML/compute primitives. Do not make Andalus depend on AQLI or Aljabr for all model invocation.
+- Before adding or changing public model contracts, inspect `andalus-framework` for the canonical contract owner. Runtime transport/CDI/provider implementations belong here; reusable transport-neutral contracts belong in the framework.
+- Model workflow nodes may invoke authorized application tools, retrieval, deterministic computation, validation, and human approval. Model routing must not grant tool permissions.
+- Track requested and resolved provider/model/version, routing mode, policy decision, fallback reason, estimated and actual usage, and cost with tenant-aware privacy controls.
+- Keep implementation phased: contracts/taxonomy, registries, gateway/routing, policy/budgets, workflow DAG, adaptive orchestration, then ecosystem adoption. Do not claim a phase is implemented based on documentation alone.
