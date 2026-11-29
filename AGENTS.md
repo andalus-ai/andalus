@@ -132,3 +132,17 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - If a usage category has no explicit applicable rate, cost is UNKNOWN/INCOMPLETE, never zero. Hard monetary budgets must not approve an unknown unbounded cost unless an explicit policy says how to reserve it.
 - Cost calculations use decimal arithmetic and retain currency. Do not sum different currencies without an explicit FX source, rate timestamp, and conversion policy.
 - Keep the pricing calculator separate from durable usage storage and hierarchical budget enforcement. Production reservation/reconciliation requires idempotency and atomic transactions across applicable budget scopes.
+
+
+## Durable model usage and budget ledger
+
+- Keep model pricing calculation separate from usage persistence and budget enforcement.
+- Use UsageAccountingStore as the runtime persistence contract; do not create a duplicate Framework inference API or reuse the tool-budget ledger for monetary model budgets.
+- A production implementation must provide durable cross-process idempotency and atomic reservation/reconciliation across every applicable organization, tenant, project, application, agent, session, and task scope.
+- Reserve all scopes in one transaction with deterministic lock ordering. A failure at any scope must leave all scopes unchanged.
+- Persist unknown/incomplete priced usage without converting it to zero; keep its reservation held until explicit resolution/reconciliation.
+- Reconcile actual cost, not reserved cost. Record overruns rather than truncating them; release only the unused reservation.
+- Enforce exact currency equality. Do not aggregate currencies without explicit FX provenance and policy.
+- Do not claim budget enforcement is production-ready until a durable transactional store, schema migrations, multi-instance concurrency tests, idempotency tests, and provider lifecycle integration are present.
+- Do not ship a process-local or no-op store as a production CDI default.
+\n\n## JDBC model usage ledger\n\n- Use the transactional JDBC store backed by the host DataSource; never use process-local state for monetary budget enforcement.\n- Apply versioned database migrations in production. initializeSchema is for controlled tests/development only.\n- Configure budgets through an authenticated operator path; never let model output choose budget limits or scope identities.\n- Preserve deterministic scope lock ordering, exact currency matching, durable idempotency, and transactionally atomic multi-scope updates.\n- Unknown/incomplete pricing persists a usage event with no amount and keeps its reservation held.\n- Validate concurrency and idempotency against PostgreSQL before enabling hard budget gates.\n
