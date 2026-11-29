@@ -1581,3 +1581,12 @@ The next chapter will go deeper into the actual runtime behavior:
 * completion,
 * pause/resume,
 * and the complete runtime sequence diagram.
+
+
+## Model orchestration ownership
+
+Andalus includes a runtime-neutral Model Orchestration subsystem. Applications submit task intent, required capabilities, optional routing preferences or exact model pins, and operational constraints. Andalus resolves provider/model/runtime selection, applies policy and budgets, plans multi-model workflows, and records explainable routing and usage metadata.
+
+The routing modes are `AUTO`, `CAPABILITY`, `PINNED_MODEL`, and `PREFERRED_MODEL`. Explicit pinning is supported alongside capability-based selection. A pin must be validated and must not be silently replaced; fallback requires explicit permission. Hard security, privacy, and budget constraints apply to every mode.
+
+AQLI is one optional execution backend: it owns local model lifecycle, inference execution, admission/scheduling, batching, hardware operations and runtime telemetry. Aljabr owns reusable ML/compute foundations. Andalus owns cross-provider application-level selection and orchestration. See [Model Orchestration](architecture/MODEL_ORCHESTRATION.md) for the full ownership matrix, architecture, sequence diagrams and phased roadmap.
