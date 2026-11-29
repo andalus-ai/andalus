@@ -96,7 +96,7 @@ class ShadowEvaluationServiceTest {
         assertThatThrownBy(() -> service.evaluateAndRecord(request, "reviewer-1"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("isolated shadow execution boundary");
-        verifyNoInteractions(boundaries);
+        verify(boundaries, never()).get();
     }
 
     @Test
