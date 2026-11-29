@@ -11,9 +11,11 @@ import java.util.concurrent.CompletionStage;
  * Explicit lifecycle bridge from the runtime model catalog to the existing
  * Framework inference planner.
  *
- * <p>The host controls when discovery is refreshed and supplies the planner
- * instance it owns. Catalog refresh and planner population replacement are
- * sequenced so planning never sees a partially updated candidate population.</p>
+ * <p>CDI composition injects the application-scoped default planner (which an
+ * application may replace) and the catalog manager. The host controls when
+ * discovery is refreshed. Explicit planner overloads remain available for
+ * embedded and test composition. Catalog refresh and candidate replacement
+ * are sequenced so planning never sees a partially updated population.</p>
  */
 @ApplicationScoped
 public class ModelCatalogPlanningBridge {
