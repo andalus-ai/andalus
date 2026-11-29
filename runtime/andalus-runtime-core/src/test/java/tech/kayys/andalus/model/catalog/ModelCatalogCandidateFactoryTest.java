@@ -28,10 +28,24 @@ class ModelCatalogCandidateFactoryTest {
         List<InferenceCandidate> candidates =
                 ModelCatalogCandidateFactory.fromDescriptors(List.of(zulu, alpha));
 
-        assertEquals(List.of("alpha:shared-model", "zulu:shared-model"),
+        assertEquals(List.of(InferenceCandidate.candidateIdFor("alpha", "shared-model"),\n                        InferenceCandidate.candidateIdFor("zulu", "shared-model")),
                 candidates.stream().map(InferenceCandidate::candidateId).toList());
         assertEquals("alpha", candidates.get(0).providerId());
         assertEquals("shared-model", candidates.get(0).modelId());
+    }
+
+    @Test
+    void candidateIdentityDoesNotCollideWhenIdsContainSeparators() {
+        ModelDescriptor first = descriptor("a:b", "c", Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty());
+        ModelDescriptor second = descriptor("a", "b:c", Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.empty());
+
+        List<InferenceCandidate> candidates =
+                ModelCatalogCandidateFactory.fromDescriptors(List.of(first, second));
+
+        assertEquals(2, candidates.size());
+        assertNotEquals(candidates.get(0).candidateId(), candidates.get(1).candidateId());
     }
 
     @Test

@@ -42,13 +42,13 @@ class ModelCatalogPlanningBridgeTest {
         DefaultInferencePlanner planner = new DefaultInferencePlanner();
 
         bridge.refreshAndSynchronize(planner).toCompletableFuture().join();
-        assertEquals(List.of("provider-a:model-a"),
+        assertEquals(List.of(InferenceCandidate.candidateIdFor("provider-a", "model-a")),
                 planner.candidates().stream().map(candidate -> candidate.candidateId()).toList());
 
         response.set(batch(descriptor("provider-b", "model-b")));
         bridge.refreshAndSynchronize(planner).toCompletableFuture().join();
 
-        assertEquals(List.of("provider-b:model-b"),
+        assertEquals(List.of(InferenceCandidate.candidateIdFor("provider-b", "model-b")),
                 planner.candidates().stream().map(candidate -> candidate.candidateId()).toList());
     }
 

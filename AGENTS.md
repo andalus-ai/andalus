@@ -100,6 +100,8 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 
 ## Catalog-backed inference planning guardrails
 
+- Derive planner candidate IDs from the exact `(providerId, modelId)` tuple using Framework's `InferenceCandidate.candidateIdFor`; never concatenate IDs with an unescaped delimiter because provider/model identifiers may themselves contain that delimiter.
+
 - Use `ModelCatalogPlanningBridge` to project the published `ModelCatalogManager` snapshot into the existing Framework `DefaultInferencePlanner`; do not add another planner or model registry.
 - The embedding host owns planner construction and refresh timing. The bridge must not start background schedulers or make catalog discovery mandatory.
 - After a successful or partially failed source refresh, project the manager's published snapshot (including last-known-good source batches) and atomically replace the full planner candidate population.
