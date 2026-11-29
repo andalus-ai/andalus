@@ -119,6 +119,37 @@ class ModelCatalogManagerTest {
     }
 
     @Test
+    void timesOutSlowSourcesWithoutBlockingOtherSources() {
+        ModelDescriptorSource slow = source("slow", () -> new CompletableFuture<>());
+        ModelDescriptorSource fast = source("fast", () -> CompletableFuture.completedFuture(
+                batch("fast", descriptor("provider-a", "model-a"))));
+        ModelCatalogManager manager = new ModelCatalogManager(
+                List.of(slow, fast), Duration.ofMillis(5), CLOCK);
+
+        var report = manager.refresh().toCompletableFuture().join();
+
+        assertTrue(report.published());
+        assertEquals(1, manager.snapshot().modelCount());
+        assertEquals("TimeoutException", report.sources().get("slow").lastFailureType());
+        assertTrue(report.sources().get("fast").hasLastKnownGood());
+    }
+
+    @Test
+    void rejectsBatchWhoseSourceIdentityDoesNotMatchRegistration() {
+        ModelDescriptorSource mismatched = source("registered-source", () ->
+                CompletableFuture.completedFuture(batch("different-source",
+                        descriptor("provider-a", "model-a"))));
+        ModelCatalogManager manager = manager(List.of(mismatched));
+
+        var report = manager.refresh().toCompletableFuture().join();
+
+        assertFalse(report.published());
+        assertEquals(0, manager.snapshot().modelCount());
+        assertEquals("IllegalArgumentException",
+                report.sources().get("registered-source").lastFailureType());
+    }
+
+    @Test
     void rejectsDuplicateSourceIdsAndInvalidTimeout() {
         ModelDescriptorSource one = source("duplicate", () -> CompletableFuture.completedFuture(batch("duplicate")));
         ModelDescriptorSource two = source("duplicate", () -> CompletableFuture.completedFuture(batch("duplicate")));
