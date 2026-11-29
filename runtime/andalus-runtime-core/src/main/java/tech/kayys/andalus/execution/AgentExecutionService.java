@@ -28,6 +28,7 @@ import tech.kayys.andalus.execution.governance.quota.ToolBudgetLedger;
 import tech.kayys.andalus.provider.DefaultModelRouter;
 import tech.kayys.andalus.provider.ModelRouter;
 import tech.kayys.andalus.provider.Provider;
+import tech.kayys.andalus.model.catalog.ModelOrchestrationMetrics;
 
 /**
  * Service for creating and managing {@link AgentExecution} instances.
@@ -63,6 +64,10 @@ public class AgentExecutionService {
     /** Optional execution cache. */
     @Inject
     Instance<ExecutionCache> executionCacheInstances;
+
+    /** Optional model-orchestration metrics facade. */
+    @Inject
+    Instance<ModelOrchestrationMetrics> orchestrationMetricsInstances;
 
     /**
      * Optional model router — CDI-discovered; falls back to {@link DefaultModelRouter}
@@ -157,7 +162,8 @@ public class AgentExecutionService {
             trustedCaller.tenantId(),
             trustedCaller.userId(),
             resolveEventLedger(),
-            toolContext
+            toolContext,
+            resolveOrchestrationMetrics()
         );
     }
 
@@ -386,6 +392,13 @@ public class AgentExecutionService {
             return null;
         }
         return memoryManagerInstances.get();
+    }
+
+    private ModelOrchestrationMetrics resolveOrchestrationMetrics() {
+        if (orchestrationMetricsInstances == null || orchestrationMetricsInstances.isUnsatisfied()) {
+            return null;
+        }
+        return orchestrationMetricsInstances.get();
     }
 
     private EventLedger resolveEventLedger() {
