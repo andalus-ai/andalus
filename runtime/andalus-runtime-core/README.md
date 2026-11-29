@@ -230,3 +230,25 @@ availability, evaluate provenance trust, or schedule periodic refreshes.
 Those remain explicit runtime policy and host lifecycle responsibilities.
 The CDI default timeout is 10 seconds; programmatic construction supports an
 explicit timeout and `Clock` for tests and host-specific composition.
+
+
+## Catalog-to-planner candidate projection
+
+`ModelCatalogCandidateFactory` converts one immutable Framework
+`ModelCatalogSnapshot` into stable `InferenceCandidate` values for the
+Framework inference planner. It preserves exact `(providerId, modelId)`
+identity, explicit capability identifiers, declared limits, deployment
+location, streaming/structured-output declarations, and metadata provenance.
+
+Unknown values remain absent in `InferenceCandidateMetadata`; compatibility
+fields on the legacy candidate record are not authoritative for catalog-derived
+candidates. The Framework planner must consult declared metadata whenever it is
+present and exclude candidates when a hard requirement depends on an unknown
+value.
+
+This projection is metadata-only. Catalog membership does not prove that a
+provider is registered, healthy, authorized, or able to invoke a model now.
+The dispatch boundary must independently resolve the exact provider ID and
+verify that the active invocation provider supports the requested model.
+Explicitly pinned invocation remains governed by its direct execution contract
+and must not depend on catalog discovery.

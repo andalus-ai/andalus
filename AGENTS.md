@@ -85,3 +85,14 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - Keep refresh scheduling, freshness/trust policy, provider health, availability checks, and last-known-good retention in the runtime/host lifecycle, not in Framework value contracts.
 - Do not add a mandatory provider discovery method to existing invocation SPIs. Applications without descriptor sources must remain able to start and execute explicitly pinned invocations through their existing execution path.
 - Test independent source failures, timeout, authoritative empty results, duplicate source IDs, aggregate identity conflicts, immutable publication, and concurrent refresh behavior.
+
+
+## Catalog-to-planner projection guardrails
+
+- Use `ModelCatalogCandidateFactory` to project Framework catalog descriptors into Framework `InferenceCandidate` values; do not create duplicate catalog or candidate contracts.
+- Preserve exact composite provider/model identity. The same model ID declared by multiple providers remains multiple candidates; never select a provider by iteration order.
+- Copy only explicitly declared capabilities, limits, locality, streaming and structured-output metadata. Unknown values remain empty in `InferenceCandidateMetadata`.
+- Preserve descriptor provenance as diagnostic candidate metadata; do not treat provenance as proof of trust or availability.
+- A catalog candidate is a planning declaration, not an invocation handle. Dispatch must independently validate exact provider registration and model support, plus policy and authorization.
+- Keep explicit pinned invocation independent of catalog discovery; do not silently substitute a provider/model when catalog data is absent or stale.
+- Keep the runtime candidate projection deterministic and side-effect free. Do not perform provider health checks, network discovery, or model loading while projecting a snapshot.
