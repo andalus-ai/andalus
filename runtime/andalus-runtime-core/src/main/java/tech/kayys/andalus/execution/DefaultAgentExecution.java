@@ -456,8 +456,11 @@ public class DefaultAgentExecution implements AgentExecution {
             };
 
         // Build the ReActAgent.
+        Provider executionProvider = orchestrationMetrics == null
+                ? provider
+                : new tech.kayys.andalus.model.catalog.InstrumentedProvider(provider, orchestrationMetrics);
         Agent reactAgent = AgentBuilder.create("react")
-            .withProvider(provider)
+            .withProvider(executionProvider)
             .withSystemPrompt(systemPrompt)
             .withTools(tools)
             .withAutoApproveTools(true)
