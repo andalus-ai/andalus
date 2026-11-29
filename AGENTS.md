@@ -71,3 +71,17 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - Model workflow nodes may invoke authorized application tools, retrieval, deterministic computation, validation, and human approval. Model routing must not grant tool permissions.
 - Track requested and resolved provider/model/version, routing mode, policy decision, fallback reason, estimated and actual usage, and cost with tenant-aware privacy controls.
 - Keep implementation phased: contracts/taxonomy, registries, gateway/routing, policy/budgets, workflow DAG, adaptive orchestration, then ecosystem adoption. Do not claim a phase is implemented based on documentation alone.
+
+
+## Runtime model catalog lifecycle guardrails
+
+- Use Framework-owned `ModelDescriptorSource`, `ModelDescriptorBatch`, `ModelDescriptor`, and `ModelCatalogSnapshot`; do not create runtime duplicates of these contracts.
+- Keep source discovery optional and independent from the agent-execution `Provider` or inference invocation SPI. A source ID is diagnostic identity, not a provider ID.
+- Refresh sources independently and retain each source's last-known-good complete batch on failure, timeout, null response, or source identity mismatch.
+- Treat an empty successful batch as authoritative removal for that source; never treat failure as an empty catalog.
+- Publish immutable catalog generations atomically only after validating the aggregate candidate. Cross-source duplicate provider/model identities must not be resolved by iteration order or silent overwrite.
+- Preserve unknown metadata and provenance. Do not infer capabilities, limits, locality, pricing, availability, or model identity from model names or invocation-provider IDs.
+- Do not expose raw provider exception messages in diagnostics; avoid logging prompts, secrets, credentials, tokens or endpoint authorization data.
+- Keep refresh scheduling, freshness/trust policy, provider health, availability checks, and last-known-good retention in the runtime/host lifecycle, not in Framework value contracts.
+- Do not add a mandatory provider discovery method to existing invocation SPIs. Applications without descriptor sources must remain able to start and execute explicitly pinned invocations through their existing execution path.
+- Test independent source failures, timeout, authoritative empty results, duplicate source IDs, aggregate identity conflicts, immutable publication, and concurrent refresh behavior.
