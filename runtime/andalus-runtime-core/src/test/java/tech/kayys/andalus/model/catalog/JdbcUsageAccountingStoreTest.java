@@ -12,6 +12,13 @@ class JdbcUsageAccountingStoreTest {
  @Test void rejectsIfAnyScopeWouldExceedBudget(){assertEquals(UsageAccountingStore.ReservationStatus.REJECTED_BUDGET,store.reserve(req("r2",new BigDecimal("6"))).status());assertTrue(store.findReservation("r2").isEmpty());}
  @Test void unknownUsageRemainsHeldAndCannotBeReleased(){store.reserve(req("r3",BigDecimal.ONE));var estimate=UsageCostEstimate.unknown(UsageCostEstimate.Status.UNKNOWN_RATE,"missing");store.recordUnpricedUsage(new UsageAccountingStore.UnpricedUsageRequest("r3","e3","i-r3",usage(),estimate,Instant.now()));assertEquals(UsageAccountingStore.ReservationState.HELD,store.findReservation("r3").orElseThrow().state());assertThrows(IllegalStateException.class,()->store.release(new UsageAccountingStore.ReleaseRequest("r3","cancel",Instant.now())));}
  @Test void reconciliationRecordsActualCostAndOverrun(){store.reserve(req("r4",BigDecimal.ONE));var r=new UsageAccountingStore.ReconciliationRequest("r4","e4","i-r4",usage(),"USD",new BigDecimal("1.50"),Instant.now());assertEquals(new BigDecimal("0.50"),store.reconcile(r).reservationOverrun());assertEquals(UsageAccountingStore.ReconciliationStatus.REPLAYED,store.reconcile(r).status());}
+ @Test void resolvesPreviouslyUnpricedEventWithoutLosingItsIdentity(){
+  store.reserve(req("r5",BigDecimal.ONE));var u=usage();var estimate=UsageCostEstimate.unknown(UsageCostEstimate.Status.UNKNOWN_RATE,"rate pending");
+  store.recordUnpricedUsage(new UsageAccountingStore.UnpricedUsageRequest("r5","e5","i-r5",u,estimate,Instant.now()));
+  var priced=new UsageAccountingStore.ReconciliationRequest("r5","e5","i-r5",u,"USD",new BigDecimal("0.25"),Instant.now());
+  assertEquals(UsageAccountingStore.ReconciliationStatus.RECONCILED,store.reconcile(priced).status());
+  assertEquals(UsageAccountingStore.ReservationState.RECONCILED,store.findReservation("r5").orElseThrow().state());
+ }
  private UsageAccountingStore.ReservationRequest req(String id,BigDecimal amount){return new UsageAccountingStore.ReservationRequest(id,"i-"+id,"USD",amount,List.of(org,tenant),Instant.now());}
  private ModelUsage usage(){return new ModelUsage("provider","model",Optional.empty(),10,5,0,0,ModelUsage.Source.PROVIDER_REPORTED,Instant.now());}
 }
