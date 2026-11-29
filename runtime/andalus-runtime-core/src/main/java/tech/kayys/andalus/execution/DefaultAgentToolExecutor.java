@@ -198,7 +198,7 @@ public class DefaultAgentToolExecutor implements AgentToolExecutor, AgentToolExe
         switch (policyDecision) {
             case PolicyDecision.Deny d -> {
                 LOG.info(() -> "Tool " + toolName + " denied by policy [" + d.policyId() + "]: " + d.reason());
-                emitAudit(execution, ExecutionEventType.TOOL_FAILED, toolName,
+                emitAudit(execution, ExecutionEventType.TOOL_DENIED, toolName,
                         Map.of("reason", "policy deny", "policy", d.policyId(), "detail", d.reason()));
                 return CompletableFuture.completedFuture(
                         AgentDecision.fail("Policy denied tool " + toolName + ": " + d.reason()));
@@ -262,8 +262,16 @@ public class DefaultAgentToolExecutor implements AgentToolExecutor, AgentToolExe
             budget.recordUsage(durationMs, 0.0);
 
             if (decision instanceof AgentDecision.ToolCompleted tc) {
-                emitAudit(execution, ExecutionEventType.TOOL_EXECUTED, toolName,
-                        Map.of("durationMs", durationMs));
+                if (tc.result().status() == tech.kayys.andalus.tool.ToolResultStatus.DENIED) {
+                    emitAudit(execution, ExecutionEventType.TOOL_DENIED, toolName,
+                            Map.of("durationMs", durationMs, "status", tc.result().status().name()));
+                } else if (tc.result().isSuccess()) {
+                    emitAudit(execution, ExecutionEventType.TOOL_EXECUTED, toolName,
+                            Map.of("durationMs", durationMs));
+                } else {
+                    emitAudit(execution, ExecutionEventType.TOOL_FAILED, toolName,
+                            Map.of("durationMs", durationMs, "status", tc.result().status().name()));
+                }
                 recordToolExecution(execution, toolName, invocation.arguments(), durationMs, false);
             } else if (decision instanceof AgentDecision.Fail fail) {
                 emitAudit(execution, ExecutionEventType.TOOL_FAILED, toolName,
@@ -271,7 +279,8 @@ public class DefaultAgentToolExecutor implements AgentToolExecutor, AgentToolExe
             }
 
             if (cache != null && executionBudget.toolCacheEnabled() && isCacheable(tool)
-                    && decision instanceof AgentDecision.ToolCompleted completed) {
+                    && decision instanceof AgentDecision.ToolCompleted completed
+                    && completed.result().isSuccess()) {
                 String inputHash = ExecutionCache.hashTool(toolName, invocation.arguments());
                 Instant expires = ExecutionCache.expiresAt(executionBudget.toolCacheTtl());
                 String toolId = tool.id() != null ? tool.id().toString() : toolName;
