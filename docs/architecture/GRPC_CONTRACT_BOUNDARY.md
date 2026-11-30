@@ -17,7 +17,8 @@ This is a boundary separation, not a reason to move transport-neutral domain con
 ## Evidence from the current repository
 
 - The root Maven reactor currently includes `api/andalus-api-grpc` directly.
-- `andalus-api-grpc` uses the Quarkus Maven plugin with `build` and `generate-code` goals and declares `quarkus-grpc`. The schema is under `src/main/proto`.
+- The root POM imports Quarkus BOM `3.32.2`; `andalus-api-grpc` uses the Quarkus Maven plugin and declares `quarkus-grpc`. The schema is under `src/main/proto`.
+- The Quarkus `3.32.2` upstream parent manages gRPC `1.79.0` and Protobuf `4.33.2`. The isolated proof now pins those same versions rather than its earlier experimental `1.72.0` / `4.30.2` pair.
 - `andalus_api.proto` currently declares package `andalus.api`, Java package `tech.kayys.andalus.api.grpc`, `java_multiple_files = true`, and outer class `AndalusApiProto`.
 - The Java server implementation `AndalusCodeService` extends generated `CodeServiceGrpc.CodeServiceImplBase`. Other service implementations similarly consume generated types. The generated Java package is therefore part of the current source compatibility surface.
 - The current proto combines project/session, code streaming, SDK/provider/model, platform catalog/status, knowledge/evidence, knowledge graph, memory visualization, and operator services in one schema file.
@@ -68,13 +69,15 @@ Do not remove the existing `CodeService` in this extraction. First inventory its
 
 ## Current blockers and caution
 
-The current repository workflow for the preceding transport-boundary PR failed before the Andalus Maven build: the `Publish AQLI SPI & SDK to Maven Local` step failed, and the all-module build was skipped. This is an upstream bootstrap failure, not evidence that the gRPC module itself fails. The extraction must not be declared validated until CI reaches and passes the relevant Maven generation/compile/test steps.
+The earlier transport-boundary PR's CI failed before the Andalus Maven build: the `Publish AQLI SPI & SDK to Maven Local` step failed, and the all-module build was skipped. This is an upstream bootstrap failure, not evidence that the gRPC module itself fails. The extraction must not be declared validated until CI reaches and passes the relevant Maven generation/compile/test steps.
 
 The present Quarkus plugin setup is sufficient evidence that code generation is currently tied to the server module's build. It is not sufficient evidence that a standalone contract artifact can be generated or published correctly. That is why generation isolation is a prerequisite, not an optional cleanup.
 
 ## Isolated generation proof implementation
 
-An experimental standalone Maven build now lives at `api/andalus-grpc-contract-generation-proof`. It points to the existing schema directory rather than copying the `.proto` file, does not inherit the Andalus parent POM, is not included in the production reactor, and declares only protobuf/gRPC Java runtime dependencies plus the code-generation toolchain.
+An experimental standalone Maven build lives at `api/andalus-grpc-contract-generation-proof`. It points to the existing schema directory rather than copying the `.proto` file, does not inherit the Andalus parent POM, is not included in the production reactor, and declares only protobuf/gRPC Java runtime dependencies plus the code-generation toolchain.
+
+The proof pins Protobuf `4.33.2` and gRPC `1.79.0`, matching the versions managed by Quarkus `3.32.2`. The source of truth is the upstream Quarkus `quarkus-project` parent POM for tag `3.32.2`; see [Quarkus 3.32.2 parent POM](https://github.com/quarkusio/quarkus/blob/3.32.2/pom.xml). These pins must be refreshed whenever the repository's Quarkus platform version changes.
 
 Run it with:
 
@@ -87,3 +90,6 @@ The proof has a dedicated path-filtered GitHub Actions workflow. In addition to 
 These tests guard the generated contract's current source-level identity; they do not establish compatibility against a historical descriptor or prove the existing server implementation compiles against a separately packaged contract artifact.
 
 **Promotion gates:** compare generated Java output and generator options with the current Quarkus build; compile the existing server implementations against the generated artifact; add the contract module to the reactor; validate downstream client consumption; and add descriptor-based breaking-change checks against a reviewed baseline.
+The initial isolated workflow passed with the experimental pins. This follow-up aligns the proof with the actual platform-managed versions and reruns generation/compilation. Even with aligned versions, this is not a generated-source equivalence check: Quarkus codegen and the standalone Maven plugin may use different plugin implementations/options.
+
+**Promotion gates:** aligned proof CI green; compare generated Java package/class/service names with current Quarkus output; compile the existing server implementation against the generated artifact; add the contract module to the reactor; validate downstream client consumption.
