@@ -15,7 +15,7 @@ class DockerShadowEvaluationExecutionBoundaryTest {
     @Test
     void malformedExecutablePathFailsReadinessInsteadOfThrowing() {
         DockerShadowEvaluationExecutionBoundary boundary = new DockerShadowEvaluationExecutionBoundary();
-        boundary.dockerExecutable = "bad\u0000docker-path";
+        boundary.dockerExecutable = "bad" + (char) 0 + "docker-path";
         boundary.workerImage = "registry.example/worker@sha256:" + "a".repeat(64);
         boundary.imageValidated = true;
         boundary.daemonValidated = true;
