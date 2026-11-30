@@ -1,0 +1,95 @@
+# API Compatibility and Dependency Governance
+
+Status: consumer-side policy baseline; coordinated with `andalus-framework`.
+Scope: all Runtime modules, published artifacts, APIs, and integrations.
+
+## 1. Ownership and dependency direction
+
+- `andalus-framework` owns portable public contracts and SPIs.
+- `andalus` owns deployment wiring, concrete adapters, persistence, transport endpoints, operational services, and product-neutral runtime behavior.
+- Runtime modules must consume Framework artifacts through declared public APIs. Do not copy Framework classes or depend on Framework implementation internals.
+- Framework must not depend on Runtime. Runtime-to-Framework is the only permitted repository dependency direction.
+- Product repositories (Cifr, Farabi, Dalang, Kabayan) integrate through stable Framework contracts or documented Runtime APIs; they must not require Runtime internals.
+
+## 2. Runtime public surface
+
+Classify each artifact/package as:
+- Public API (intended for external callers).
+- SPI/adapter extension point.
+- Transport contract (REST/gRPC/CLI/wire DTO).
+- Internal implementation (not supported for external use).
+
+Do not expose persistence entities, Quarkus/CDI types, vendor SDK classes, or internal backend objects as neutral public contracts. REST/gRPC schemas and persisted execution/checkpoint formats require independent compatibility review.
+
+## 3. Compatibility rules
+
+- Prefer additive API and schema evolution.
+- Treat method signatures, constructors, configuration keys, REST/gRPC fields, event payloads, checkpoint formats, lifecycle semantics, and error contracts as compatibility-sensitive.
+- Do not silently change cancellation, retry, timeout, idempotency, authorization, tenant propagation, or model pin/fallback semantics.
+- For breaking changes, provide deprecation where feasible, migration guidance, affected artifact list, and a coordinated Framework/Runtime release plan.
+- Do not infer that a 0.y.z version guarantees compatibility. State compatibility impact explicitly in release notes.
+- Never update a Framework dependency to a mutable SNAPSHOT for a release build.
+
+## 4. Framework compatibility
+
+Maintain an explicit tested compatibility matrix between Runtime and Framework versions. The Runtime CI must compile and run contract/conformance tests against the intended Framework release, not merely rely on a locally installed artifact.
+
+When Framework public contracts change:
+1. Identify Runtime consumers and implementations.
+2. Update adapters and tests in the same coordinated change or provide a temporary compatibility adapter.
+3. Run affected module tests and the Runtime reactor verification.
+4. Record the minimum compatible Framework version and migration notes.
+
+Do not add Runtime-local duplicate contracts to work around a Framework API gap without first proposing the canonical Framework change.
+
+## 5. Dependency governance
+
+- Centralize versions in parent dependencyManagement or imported BOMs.
+- Pin Maven plugin versions; avoid dynamic versions and version ranges for release dependencies.
+- Keep dependencies scoped to the narrowest module that needs them.
+- Keep transport, persistence, Quarkus/CDI, broker, provider SDK, and vendor dependencies out of neutral API modules.
+- Prefer Framework API/SPI artifacts over Framework implementation artifacts.
+- Keep optional integrations optional; do not make AQLI, Aljabr, Gamelan, MCP, a database, or a broker mandatory unless the Runtime module explicitly represents that adapter.
+- Avoid dependency cycles and duplicate classes across modules.
+- Review transitive dependency changes, licenses, vulnerabilities, and runtime footprint when introducing or upgrading dependencies.
+
+## 6. Maven enforcement rollout
+
+- Preserve and expand targeted Maven Enforcer rules for prohibited dependencies where the owning module category is known.
+- Use dependency convergence and upper-bound checks in report-only mode during M0; make them blocking after intentional BOM mediation and existing conflicts are classified.
+- Use dependency analysis to find unused/undeclared dependencies, reviewing reflection, service loading, CDI and generated-code cases before removal.
+- Maintain narrow, documented exceptions with owner, reason, and expiry.
+- Never disable an existing enforcement rule to accommodate an unrelated dependency conflict without an approved exception.
+
+## 7. Compatibility and contract tests
+
+- Run Runtime adapter conformance tests against Framework SPIs.
+- Test REST/gRPC compatibility and schema evolution independently of Java binary compatibility.
+- Test persisted checkpoint/state migration across supported Runtime releases.
+- Verify tenant/security/execution context propagation through asynchronous and remote boundaries.
+- Test cancellation, retries, idempotency, duplicate delivery, and partial failures.
+- Keep contract tests infrastructure-independent; isolate integration tests requiring databases, brokers, or model providers.
+
+## 8. Release checklist
+
+- [ ] Runtime public surface and transport/schema changes classified.
+- [ ] Framework version is immutable and within the supported matrix.
+- [ ] Framework SPI conformance tests pass.
+- [ ] API/schema/checkpoint compatibility reviewed.
+- [ ] Dependency convergence and upper-bound reports reviewed.
+- [ ] No prohibited dependency direction or accidental vendor leakage.
+- [ ] Dependency/license/security changes reviewed.
+- [ ] Migration notes and compatibility matrix updated.
+- [ ] Tests actually run and environmental exclusions recorded.
+
+## 9. M0 evidence required
+
+M0 should establish:
+- Runtime module/artifact classification and external package inventory;
+- Framework artifacts consumed by each Runtime module;
+- direct/transitive dependency graph and duplicate-class report;
+- version skew, convergence, and upper-bound findings;
+- REST/gRPC/configuration/checkpoint compatibility surfaces;
+- supported Framework/Runtime release matrix.
+
+This policy deliberately does not add speculative global Maven bans or claim compatibility checks are already active. Enforcement must be based on the verified M0 baseline.
