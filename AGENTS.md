@@ -157,6 +157,7 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Record compatibility impact, downstream consumers, migration guidance, and tests in every public-contract change.
 
 
+## Coordinated Andalus foundation consolidation
 ## API and dependency governance
 
 - Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API, wire-schema, configuration and dependency changes.
@@ -165,11 +166,11 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Treat `api/andalus-api-grpc/src/main/proto/andalus_api.proto` as a compatibility-sensitive wire contract. Preserve field numbers and existing RPCs; use additive/versioned migrations and generated-code compatibility tests.
 ## Andalus-only consolidation workstream
 
-The active repository-local plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md`.
+The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and covers both `andalus-ai/andalus` and `andalus-ai/andalus-framework`.
 
-- Keep implementation changes in this repository unless a required portable contract is demonstrably missing; in that case document a Framework follow-up rather than adding a competing public contract here.
-- Other dependency repositories may be under active development. Do not block Andalus-owned source audits, local adapters, tests, lifecycle fixes or documentation on their completion.
-- Do not edit external repositories as part of this workstream.
+- Work in Runtime and Framework proceeds in parallel. Framework owns portable contracts and reusable framework implementations; Runtime owns deployment, CDI, persistence, provider adapters and runtime orchestration.
+- Make changes in the repository that owns the concern. For cross-boundary changes, create paired, compatible PRs and validate each repository independently before claiming integration success.
+- Do not edit Aljabr or downstream product repositories as part of this workstream.
 - Preserve public compatibility: map imports, CDI wiring, service loaders, reflection/native-image metadata, configuration, serialization and published artifact exposure before removing or relocating a type.
 - Prioritize duplicate-contract ownership, plugin/capability lifecycle correctness, then checkpoint/recovery authority. Avoid broad package moves or artifact-coordinate changes without consumer evidence.
 - Keep Andalus product-neutral and retain embedded, sidecar and remote hosting options; MCP/A2A are interoperability boundaries, not mandatory internal transport.
