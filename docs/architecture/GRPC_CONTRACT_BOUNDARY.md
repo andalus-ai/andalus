@@ -85,6 +85,11 @@ Run it with:
 mvn -B -f api/andalus-grpc-contract-generation-proof/pom.xml clean verify
 ```
 
+The proof has a dedicated path-filtered GitHub Actions workflow. In addition to independent generation and compilation, the build has smoke tests for the protobuf/Java package identity, outer class, all eight service descriptors, representative RPC streaming shapes, and representative field numbers. The standalone proof now pins protobuf 4.33.2 and gRPC 1.79.0, matching the versions managed by the Quarkus 3.32.2 platform BOM used by the production parent. This aligns the generator/runtime version inputs, but exact generated-source parity still needs to be verified because Quarkus may apply its own generator options and code-generation lifecycle.
+
+These tests guard the generated contract's current source-level identity; they do not establish compatibility against a historical descriptor or prove the existing server implementation compiles against a separately packaged contract artifact.
+
+**Promotion gates:** compare generated Java output and generator options with the current Quarkus build; compile the existing server implementations against the generated artifact; add the contract module to the reactor; validate downstream client consumption; and add descriptor-based breaking-change checks against a reviewed baseline.
 The initial isolated workflow passed with the experimental pins. This follow-up aligns the proof with the actual platform-managed versions and reruns generation/compilation. Even with aligned versions, this is not a generated-source equivalence check: Quarkus codegen and the standalone Maven plugin may use different plugin implementations/options.
 
 **Promotion gates:** aligned proof CI green; compare generated Java package/class/service names with current Quarkus output; compile the existing server implementation against the generated artifact; add the contract module to the reactor; validate downstream client consumption.
