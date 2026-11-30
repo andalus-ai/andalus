@@ -107,3 +107,12 @@ The reports are uploaded as a short-lived CI artifact (`runtime-dependency-gover
 This is not yet an API compatibility gate, a complete SBOM, or proof that every module resolved successfully. Review the artifact logs and compare the captured graph with the M0 module inventory before promoting any check to blocking status.
 
 The repository already has a targeted Maven Enforcer rule against `tech.kayys.gamelan:gamelan-engine-core`. Preserve that existing guard. Broader convergence, upper-bound, and banned-dependency rules should be introduced only after their module-specific scope and current exceptions are verified.
+
+
+## Dependency ownership review
+
+The initial evidence-based ownership review is maintained in docs/governance/DEPENDENCY_OWNERSHIP_REVIEW.md. CI also attempts to generate a direct first-party Maven dependency graph in governance-reports/first-party-dependency-graph.json and .md.
+
+This graph is report-only. It scans first-party Maven POMs and identifies direct dependencies between artifacts in this repository. It does not expand Maven properties, parent dependency management, or transitive resolution. Review it alongside the Maven dependency-tree artifact. It is not a substitute for the resolved graph or an SBOM.
+
+The first review classifies andalus-api-rest and andalus-api-grpc as server transport/composition adapters, not lightweight client contract modules. Their runtime implementation dependencies may be valid for deployment composition, but external transport schemas and client-facing contracts should remain independently consumable.
