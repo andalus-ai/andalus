@@ -11,11 +11,13 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Default implementation of ExecutionStateStore.
  */
-public class DefaultExecutionStateStore implements ExecutionStateStore {
+public class DefaultExecutionStateStore implements ExecutionStateStore {\n\n    private static final Logger LOG = Logger.getLogger(DefaultExecutionStateStore.class.getName());
 
     private final CheckpointStore checkpointStore;
     private final EventLedger eventLedger;
@@ -224,13 +226,24 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         });
 
         if (eventLedger != null) {
-            eventLedger.record(ExecutionEvent.of(
-                    executionId,
-                    eventSeq.getAndIncrement(),
-                    ExecutionEventType.CHECKPOINT_CREATED,
-                    checkpoint.checkpointId().value(),
-                    Map.of("phase", state.phase().name(), "status", state.status().name())
-            ));
+            try {
+                eventLedger.record(ExecutionEvent.of(
+                        executionId,
+                        eventSeq.getAndIncrement(),
+                        ExecutionEventType.CHECKPOINT_CREATED,
+                        checkpoint.checkpointId().value(),
+                        Map.of("phase", state.phase().name(), "status", state.status().name())
+                ));
+            } catch (RuntimeException ledgerFailure) {
+                // The checkpoint is already committed and its ID is published in
+                // the state projection. A secondary audit/metrics sink failure
+                // must not make callers treat that committed checkpoint as failed
+                // (or skip subsequent compatibility-store writes).
+                LOG.log(Level.WARNING,
+                        "Checkpoint {0} committed for execution {1}, but event-ledger append failed",
+                        new Object[] { checkpoint.checkpointId().value(), executionId });
+                LOG.log(Level.FINE, "Checkpoint event-ledger failure", ledgerFailure);
+            }
         }
 
         return checkpoint;
