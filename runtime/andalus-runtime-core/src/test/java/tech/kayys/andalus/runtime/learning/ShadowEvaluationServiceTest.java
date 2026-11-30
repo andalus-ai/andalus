@@ -234,11 +234,12 @@ class ShadowEvaluationServiceTest {
                 request, report(request, ShadowEvaluationRunner.fingerprint(dataset())));
         ShadowEvaluationService service = configuredService(jdbc, reviews, boundary);
 
-        assertThatThrownBy(() -> service.evaluateAndRecord(request, "reviewer-1")
-                .toCompletableFuture().join())
-                .isInstanceOf(java.util.concurrent.CompletionException.class)
-                .hasCauseInstanceOf(IllegalStateException.class)
-                .hasCauseMessage("Unable to append shadow evaluation evidence");
+        java.util.concurrent.CompletionException failure = org.junit.jupiter.api.Assertions.assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> service.evaluateAndRecord(request, "reviewer-1").toCompletableFuture().join());
+        org.junit.jupiter.api.Assertions.assertInstanceOf(IllegalStateException.class, failure.getCause());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "Unable to append shadow evaluation evidence", failure.getCause().getMessage());
         assertNoShadowRows(jdbc);
     }
 
