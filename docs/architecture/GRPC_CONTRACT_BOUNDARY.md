@@ -17,8 +17,8 @@ This is a boundary separation, not a reason to move transport-neutral domain con
 ## Evidence from the current repository
 
 - The root Maven reactor currently includes `api/andalus-api-grpc` directly.
-- The root POM imports Quarkus BOM `3.32.2`; `andalus-api-grpc` uses the Quarkus Maven plugin and declares `quarkus-grpc`. The schema is under `src/main/proto`.
-- The Quarkus `3.32.2` upstream parent manages gRPC `1.79.0` and Protobuf `4.33.2`. The isolated proof now pins those same versions rather than its earlier experimental `1.72.0` / `4.30.2` pair.
+- The root POM imports Quarkus BOM `4.0.1`; `andalus-api-grpc` uses the Quarkus Maven plugin and declares `quarkus-grpc`. The schema is under `src/main/proto`.
+- The Quarkus `4.0.1` upstream parent manages gRPC `1.81.0` and Protobuf `4.35.1`. The isolated proof now pins those same versions.
 - `andalus_api.proto` currently declares package `andalus.api`, Java package `tech.kayys.andalus.api.grpc`, `java_multiple_files = true`, and outer class `AndalusApiProto`.
 - The Java server implementation `AndalusCodeService` extends generated `CodeServiceGrpc.CodeServiceImplBase`. Other service implementations similarly consume generated types. The generated Java package is therefore part of the current source compatibility surface.
 - The current proto combines project/session, code streaming, SDK/provider/model, platform catalog/status, knowledge/evidence, knowledge graph, memory visualization, and operator services in one schema file.
@@ -83,6 +83,6 @@ Run it with:
 mvn -B -f api/andalus-grpc-contract-generation-proof/pom.xml clean verify
 ```
 
-A path-filtered GitHub Actions workflow runs this command when the schema or proof changes. This is a deliberately narrow first experiment: it checks independent generation and compilation, not server compatibility or production dependency alignment. The pinned protobuf/gRPC versions must be reconciled with the supported Quarkus BOM before this proof can be promoted into a published contract artifact.
+A path-filtered GitHub Actions workflow runs this command when the schema or proof changes. This is a deliberately narrow first experiment: it checks independent generation and compilation, not server compatibility or production dependency alignment. The pinned protobuf/gRPC versions are aligned to Quarkus 4.0.1 (`4.35.1` / `1.81.0`) and must be rechecked on every platform upgrade before this proof can be promoted into a published contract artifact.
 
 **Promotion gates remain:** CI green; compare generated Java class/package/service names against the current Quarkus-generated output; compile the existing server implementation against the generated artifact; then add the contract module to the reactor and validate downstream client consumption.
