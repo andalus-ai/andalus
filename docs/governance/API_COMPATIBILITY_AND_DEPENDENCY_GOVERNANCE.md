@@ -107,3 +107,12 @@ The reports are uploaded as a short-lived CI artifact (`runtime-dependency-gover
 This is not yet an API compatibility gate, a complete SBOM, or proof that every module resolved successfully. Review the artifact logs and compare the captured graph with the M0 module inventory before promoting any check to blocking status.
 
 The repository already has a targeted Maven Enforcer rule against `tech.kayys.gamelan:gamelan-engine-core`. Preserve that existing guard. Broader convergence, upper-bound, and banned-dependency rules should be introduced only after their module-specific scope and current exceptions are verified.
+
+
+## Provisional API surface inventory and automated consistency check
+
+A first-pass inventory is maintained in `docs/governance/api-surface-inventory.json`. It identifies the REST API, gRPC API, and SDK as externally visible candidate surfaces. This is not an exhaustive list of Runtime contracts: configuration, events, checkpoint formats, and persisted state require their own explicit classification.
+
+CI runs `scripts/verify-api-surface-inventory.py` to ensure each listed module remains declared in the designated Maven reactor and its artifactId still matches the module POM. This catches inventory drift; it does not detect binary, wire, or source incompatibility.
+
+There are currently no published GitHub Releases to serve as a trustworthy prior-version API baseline. Therefore Revapi/japicmp comparison remains deferred until a reviewed baseline artifact and package-level public API inventory exist. REST/gRPC schema compatibility should be added as a separate check once the canonical schema source and compatibility rules are confirmed.
