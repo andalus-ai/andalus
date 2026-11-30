@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -25,12 +26,24 @@ public class InMemoryExecutionCheckpointStore
 
     @Override
     public void save(ExecutionCheckpoint checkpoint) {
-        checkpoints
-            .computeIfAbsent(
-                checkpoint.executionId(),
-                ignored -> new CopyOnWriteArrayList<>()
-            )
-            .add(checkpoint);
+        Objects.requireNonNull(checkpoint, "checkpoint");
+        List<ExecutionCheckpoint> history = checkpoints.computeIfAbsent(
+            checkpoint.executionId(),
+            ignored -> new CopyOnWriteArrayList<>()
+        );
+
+        // Check-and-add must be atomic per execution. A duplicate checkpoint ID
+        // makes load(executionId, checkpointId) ambiguous and can hide retries.
+        synchronized (history) {
+            boolean duplicateId = history.stream()
+                .anyMatch(existing -> existing.checkpointId().equals(checkpoint.checkpointId()));
+            if (duplicateId) {
+                throw new IllegalStateException(
+                    "Checkpoint ID already exists for execution " + checkpoint.executionId()
+                );
+            }
+            history.add(checkpoint);
+        }
     }
 
     @Override
