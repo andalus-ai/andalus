@@ -17,7 +17,9 @@ import java.util.logging.Logger;
 /**
  * Default implementation of ExecutionStateStore.
  */
-public class DefaultExecutionStateStore implements ExecutionStateStore {\n\n    private static final Logger LOG = Logger.getLogger(DefaultExecutionStateStore.class.getName());
+public class DefaultExecutionStateStore implements ExecutionStateStore {
+
+    private static final Logger LOG = Logger.getLogger(DefaultExecutionStateStore.class.getName());
 
     private final CheckpointStore checkpointStore;
     private final EventLedger eventLedger;
