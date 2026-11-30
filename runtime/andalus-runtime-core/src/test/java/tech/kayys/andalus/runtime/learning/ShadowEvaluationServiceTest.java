@@ -237,8 +237,8 @@ class ShadowEvaluationServiceTest {
         assertThatThrownBy(() -> service.evaluateAndRecord(request, "reviewer-1")
                 .toCompletableFuture().join())
                 .isInstanceOf(java.util.concurrent.CompletionException.class)
-                .hasRootCauseInstanceOf(IllegalStateException.class)
-                .hasRootCauseMessage("Unable to append shadow evaluation evidence");
+                .hasCauseInstanceOf(IllegalStateException.class)
+                .hasCauseMessage("Unable to append shadow evaluation evidence");
         assertNoShadowRows(jdbc);
     }
 
