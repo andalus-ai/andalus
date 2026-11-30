@@ -93,3 +93,17 @@ M0 should establish:
 - supported Framework/Runtime release matrix.
 
 This policy deliberately does not add speculative global Maven bans or claim compatibility checks are already active. Enforcement must be based on the verified M0 baseline.
+
+
+## Implementation status — report-only CI baseline
+
+The CI workflow now attempts to capture:
+- the verbose Maven reactor dependency tree;
+- the root effective POM;
+- logs describing report-generation failures.
+
+The reports are uploaded as a short-lived CI artifact (`runtime-dependency-governance-baseline`, 14-day retention). Collection is deliberately best-effort and does not fail the build. This provides concrete dependency evidence while M0 inventories module ownership and intentional dependency mediation.
+
+This is not yet an API compatibility gate, a complete SBOM, or proof that every module resolved successfully. Review the artifact logs and compare the captured graph with the M0 module inventory before promoting any check to blocking status.
+
+The repository already has a targeted Maven Enforcer rule against `tech.kayys.gamelan:gamelan-engine-core`. Preserve that existing guard. Broader convergence, upper-bound, and banned-dependency rules should be introduced only after their module-specific scope and current exceptions are verified.
