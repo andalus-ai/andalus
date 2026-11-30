@@ -37,6 +37,7 @@ import tech.kayys.andalus.tool.Tool;
 import tech.kayys.andalus.tool.ToolInvocation;
 import tech.kayys.andalus.tool.ToolResult;
 import tech.kayys.andalus.tool.ToolContext;
+import tech.kayys.andalus.tool.ToolProvider;
 import tech.kayys.andalus.tool.SimpleToolContext;
 
 /**
@@ -62,6 +63,14 @@ public class DefaultAgentToolExecutor implements AgentToolExecutor, AgentToolExe
     /** Tools wired via CDI — each Tool bean registers itself automatically. */
     @Inject
     Instance<Tool> toolInstances;
+
+    /**
+     * Optional dynamic tool providers contributed by framework extensions.
+     * Providers are an additive source of tools; execution still passes through
+     * this executor's schema, policy, approval, budget and audit pipeline.
+     */
+    @Inject
+    Instance<ToolProvider> toolProviderInstances;
 
     /**
      * Optional guardrail check — provided by {@code andalus-guardrails-runtime} when deployed.
@@ -111,11 +120,74 @@ public class DefaultAgentToolExecutor implements AgentToolExecutor, AgentToolExe
 
     @Override
     public java.util.List<Tool> availableTools() {
-        java.util.List<Tool> tools = new java.util.ArrayList<>();
+        return registeredTools();
+    }
+
+    /**
+     * Combines directly registered CDI tools and tools supplied by Framework
+     * ToolProvider SPIs. A duplicate name from distinct implementations is
+     * ambiguous and is excluded rather than making provider order an authority
+     * or allowing the model-facing name to select an arbitrary implementation.
+     */
+    private java.util.List<Tool> registeredTools() {
+        java.util.List<Tool> direct = new java.util.ArrayList<>();
         if (toolInstances != null) {
-            toolInstances.forEach(tools::add);
+            toolInstances.forEach(direct::add);
         }
-        return tools;
+        java.util.List<ToolProvider> providers = new java.util.ArrayList<>();
+        if (toolProviderInstances != null) {
+            toolProviderInstances.forEach(providers::add);
+        }
+        java.util.List<Tool> merged = collectAvailableTools(direct, providers);
+        if (merged.size() < direct.size()) {
+            LOG.warning("One or more duplicate or invalid tool descriptors were excluded from the agent tool catalog.");
+        }
+        return merged;
+    }
+
+    /**
+     * Pure merge function kept package-visible for provider contract tests.
+     * A tool is addressable by its descriptor name, which is the same name
+     * exposed to the model and used by ToolInvocation.
+     */
+    static java.util.List<Tool> collectAvailableTools(
+            Iterable<Tool> directTools,
+            Iterable<ToolProvider> providers) {
+        java.util.Map<String, Tool> unique = new java.util.LinkedHashMap<>();
+        java.util.Set<String> ambiguous = new java.util.HashSet<>();
+
+        if (directTools != null) {
+            for (Tool tool : directTools) {
+                addToolCandidate(unique, ambiguous, tool);
+            }
+        }
+        if (providers != null) {
+            for (ToolProvider provider : providers) {
+                if (provider == null || provider.getTools() == null) {
+                    continue;
+                }
+                for (Tool tool : provider.getTools()) {
+                    addToolCandidate(unique, ambiguous, tool);
+                }
+            }
+        }
+        ambiguous.forEach(unique::remove);
+        return java.util.List.copyOf(unique.values());
+    }
+
+    private static void addToolCandidate(
+            java.util.Map<String, Tool> unique,
+            java.util.Set<String> ambiguous,
+            Tool tool) {
+        if (tool == null || tool.descriptor() == null
+                || tool.descriptor().name() == null || tool.descriptor().name().isBlank()) {
+            return;
+        }
+        String name = tool.descriptor().name();
+        Tool previous = unique.putIfAbsent(name, tool);
+        if (previous != null && previous != tool) {
+            ambiguous.add(name);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -297,10 +369,12 @@ public class DefaultAgentToolExecutor implements AgentToolExecutor, AgentToolExe
     // -------------------------------------------------------------------------
 
     private Tool resolveTool(String name) {
-        if (toolInstances == null) return null;
-        for (Tool t : toolInstances) {
-            if (name.equals(t.descriptor().name())) {
-                return t;
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        for (Tool tool : registeredTools()) {
+            if (name.equals(tool.descriptor().name())) {
+                return tool;
             }
         }
         return null;
