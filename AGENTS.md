@@ -155,3 +155,15 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Framework owns portable contracts; Runtime consumes Framework public artifacts and must not copy Framework types or depend on implementation internals.
 - Do not introduce speculative global Maven bans before M0 inventories module categories and existing dependency conflicts.
 - Record compatibility impact, downstream consumers, migration guidance, and tests in every public-contract change.
+
+
+## Andalus-only consolidation workstream
+
+The active repository-local plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md`.
+
+- Keep implementation changes in this repository unless a required portable contract is demonstrably missing; in that case document a Framework follow-up rather than adding a competing public contract here.
+- Other dependency repositories may be under active development. Do not block Andalus-owned source audits, local adapters, tests, lifecycle fixes or documentation on their completion.
+- Do not edit external repositories as part of this workstream.
+- Preserve public compatibility: map imports, CDI wiring, service loaders, reflection/native-image metadata, configuration, serialization and published artifact exposure before removing or relocating a type.
+- Prioritize duplicate-contract ownership, plugin/capability lifecycle correctness, then checkpoint/recovery authority. Avoid broad package moves or artifact-coordinate changes without consumer evidence.
+- Keep Andalus product-neutral and retain embedded, sidecar and remote hosting options; MCP/A2A are interoperability boundaries, not mandatory internal transport.

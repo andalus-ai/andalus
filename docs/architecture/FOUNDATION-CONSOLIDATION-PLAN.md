@@ -1,0 +1,75 @@
+# Andalus Foundation Consolidation Plan
+
+Status: active implementation plan
+Scope: `andalus-ai/andalus` repository only
+Baseline: `main` at `8a29d6aba2b5023716f63fcd4aeb7ccbdea7bac0`
+Date: 2026-11-30
+
+## Objective
+
+Consolidate the Andalus runtime around explicit, reusable ownership boundaries without waiting for concurrent work in Andalus Framework or Aljabr. This workstream changes only code and documentation owned by this repository; external dependency changes are treated as independent inputs.
+
+Andalus remains a neutral agent/runtime foundation. It must not absorb product-specific workflows or become coupled to Cifr, Farabi, Dalang, Kabayan, AQLI, or Aljabr as mandatory dependencies.
+
+## Operating constraints
+
+1. Keep public API changes additive wherever possible.
+2. Do not delete or relocate compatibility classes until source consumers, constructor calls, CDI injection points, service-loader declarations, reflection/native-image metadata, configuration keys, serialized forms, Maven coordinates and published artifact usage are mapped.
+3. Keep Framework-owned portable contracts distinct from Runtime implementations and adapters. If a required contract is absent, use a local adapter behind the existing seam and record the Framework follow-up; do not fork a new public contract.
+4. Do not change Framework or Aljabr repositories in this workstream.
+5. Do not claim a full reactor build is green while external artifacts are unavailable or their builds are still in progress. Run the narrowest Andalus-owned validation and record blocked integration gates separately.
+6. Prefer small PRs grouped by one architectural concern, each with tests and rollback/migration notes.
+
+## Workstreams
+
+### M1.1 — Runtime ownership and duplicate-contract consolidation
+
+- Reconcile `docs/architecture/CONTRACT_INVENTORY.md` with current source and package ownership.
+- Trace every runtime compatibility copy to direct imports, constructor calls, CDI injection points, service-loader declarations, reflection/native-image metadata, configuration keys and serialized payloads.
+- Classify each copy as canonical runtime implementation, compatibility facade, deprecated adapter, or removable duplicate.
+- Add a source-parity/duplicate-contract check with explicit scope and intentional-adapter allowlisting.
+- Remove only copies proven unused and outside a published compatibility surface. Prefer delegating facades over duplicate logic.
+
+Acceptance: every retained copy has an owner and documented reason; every removed copy has zero in-repository consumers and an explicit compatibility decision.
+
+### M1.2 — Plugin lifecycle and capability registration
+
+- Trace actual plugin install/activate/deactivate/uninstall paths and every registry implementation.
+- Ensure activation and capability publication are one coherent lifecycle operation, with rollback/cleanup on partial failure.
+- Depend on registry interfaces rather than concrete default implementations.
+- Make duplicate plugin/capability identity handling deterministic and observable.
+- Add lifecycle tests for install, activation failure, repeated activation, deactivation, uninstall, capability cleanup and registry replacement.
+
+Acceptance: install cannot report success while declared capabilities remain undiscoverable; deactivation cannot leave stale capabilities; custom registry implementations can replace the default through the public seam.
+
+### M1.3 — Execution context, checkpoint and lifecycle boundary
+
+- Keep execution phase telemetry distinct from execution lifecycle status.
+- Map checkpoint stores and identify the authoritative resume source before changing persistence behavior.
+- Preserve checkpoint serialization and runtime API compatibility through adapters and versioned migrations.
+- Add conformance tests for duplicate checkpoint IDs, monotonic sequence, stale state, resume, cancellation and partial failure.
+
+Acceptance: one authoritative recovery path is documented and tested; no persisted checkpoint format is silently changed.
+
+### M1.4 — Integration and deployment seams
+
+- Preserve embedded/in-process, sidecar and remote runtime deployment modes.
+- Keep MCP and A2A as interoperability options, not mandatory internal call paths.
+- Keep transport, CDI, persistence and provider-specific code in runtime adapters; keep portable semantics in existing Framework contracts.
+- Avoid a new generic plugin, registry, tool or agent abstraction where an existing one can be reused.
+
+Acceptance: neutral runtime contracts can be hosted in-process or remotely without product-specific dependencies.
+
+## Execution order
+
+1. Complete M1.1 evidence map and automated guardrails.
+2. Implement M1.2 lifecycle correctness using existing interfaces.
+3. Implement M1.3 checkpoint/lifecycle adapters and tests after identifying the authoritative store.
+4. Tighten module boundaries and dependency declarations only after consumer maps exist.
+5. Validate embedded and remote integration seams, then update architecture diagrams and compatibility matrix.
+
+## Validation policy
+
+For each PR, record exact Maven Wrapper commands, tests actually executed, externally blocked build gates, API/binary compatibility impact, and migration/rollback notes.
+
+A source audit, targeted test or successful compile does not prove the complete repository reactor or downstream compatibility matrix is green.
