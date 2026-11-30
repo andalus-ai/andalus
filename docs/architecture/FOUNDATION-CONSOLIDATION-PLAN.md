@@ -1,13 +1,13 @@
 # Andalus Foundation Consolidation Plan
 
 Status: active implementation plan
-Scope: `andalus-ai/andalus` repository only
+Scope: coordinated changes across `andalus-ai/andalus` and `andalus-ai/andalus-framework`; Aljabr and downstream products excluded
 Baseline: `main` at `8a29d6aba2b5023716f63fcd4aeb7ccbdea7bac0`
 Date: 2026-11-30
 
 ## Objective
 
-Consolidate the Andalus runtime around explicit, reusable ownership boundaries without waiting for concurrent work in Andalus Framework or Aljabr. This workstream changes only code and documentation owned by this repository; external dependency changes are treated as independent inputs.
+Consolidate Andalus as a coordinated two-repository foundation. Work in `andalus-ai/andalus` and `andalus-ai/andalus-framework` proceeds in parallel: Framework owns portable contracts and reusable framework implementations; Runtime owns deployment, CDI, persistence, provider adapters and runtime orchestration. Neither repository waits for the other to finish before progressing. Aljabr and downstream product repositories are outside this workstream.
 
 Andalus remains a neutral agent/runtime foundation. It must not absorb product-specific workflows or become coupled to Cifr, Farabi, Dalang, Kabayan, AQLI, or Aljabr as mandatory dependencies.
 
@@ -15,10 +15,10 @@ Andalus remains a neutral agent/runtime foundation. It must not absorb product-s
 
 1. Keep public API changes additive wherever possible.
 2. Do not delete or relocate compatibility classes until source consumers, constructor calls, CDI injection points, service-loader declarations, reflection/native-image metadata, configuration keys, serialized forms, Maven coordinates and published artifact usage are mapped.
-3. Keep Framework-owned portable contracts distinct from Runtime implementations and adapters. If a required contract is absent, use a local adapter behind the existing seam and record the Framework follow-up; do not fork a new public contract.
-4. Do not change Framework or Aljabr repositories in this workstream.
-5. Do not claim a full reactor build is green while external artifacts are unavailable or their builds are still in progress. Run the narrowest Andalus-owned validation and record blocked integration gates separately.
-6. Prefer small PRs grouped by one architectural concern, each with tests and rollback/migration notes.
+3. Keep Framework-owned portable contracts distinct from Runtime implementations and adapters. Change the owning repository directly; coordinate cross-repository changes through paired PRs and compatible branch/release targets.
+4. Do not change Aljabr or downstream product repositories in this workstream.
+5. Do not claim a full cross-repository build is green while an artifact, reactor or downstream compatibility gate remains unverified. Run the narrowest relevant validation in each repository and record blocked integration gates separately.
+6. Prefer small PRs grouped by one architectural concern, with paired PRs where a contract and its implementation must change together, including tests and rollback/migration notes.
 
 ## Workstreams
 
