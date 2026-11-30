@@ -12,7 +12,7 @@ def value(parent, path):
     node = parent.find(path, NS)
     return (node.text or "").strip() if node is not None else None
 
-def read_project(path):
+def read_project(path, repo):
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, OSError):
@@ -31,7 +31,7 @@ def read_project(path):
                 deps.append({"group_id": dg, "artifact_id": da, "version": value(dep, "m:version"),
                              "scope": value(dep, "m:scope") or "compile",
                              "optional": value(dep, "m:optional") == "true"})
-    return {"pom": str(path), "group_id": group, "artifact_id": artifact, "version": version,
+    return {"pom": path.relative_to(repo).as_posix(), "group_id": group, "artifact_id": artifact, "version": version,
             "packaging": value(root, "m:packaging") or "jar", "dependencies": deps}
 
 def main():
@@ -46,10 +46,10 @@ def main():
     for pom in sorted(repo.rglob("pom.xml")):
         if any(part in skip for part in pom.relative_to(repo).parts):
             continue
-        item = read_project(pom)
+        item = read_project(pom, repo)
         if item:
             projects.append(item)
-    root = read_project(repo / "pom.xml") if (repo / "pom.xml").is_file() else None
+    root = read_project(repo / "pom.xml", repo) if (repo / "pom.xml").is_file() else None
     group = root["group_id"] if root else "tech.kayys.andalus"
     projects = [p for p in projects if p["group_id"] == group]
     by_artifact = defaultdict(list)
