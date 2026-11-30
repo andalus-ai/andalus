@@ -163,3 +163,13 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Review `docs/governance/DEPENDENCY_OWNERSHIP_REVIEW.md` before changing REST/gRPC transport boundaries, the Runtime SDK dependency set, or Framework contract dependencies.
 - Keep server composition separate from independently consumable protocol contracts. Do not extract modules or remove dependencies without tracing public signatures, resolved Maven dependencies and consumers.
 - Treat `api/andalus-api-grpc/src/main/proto/andalus_api.proto` as a compatibility-sensitive wire contract. Preserve field numbers and existing RPCs; use additive/versioned migrations and generated-code compatibility tests.
+## Andalus-only consolidation workstream
+
+The active repository-local plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md`.
+
+- Keep implementation changes in this repository unless a required portable contract is demonstrably missing; in that case document a Framework follow-up rather than adding a competing public contract here.
+- Other dependency repositories may be under active development. Do not block Andalus-owned source audits, local adapters, tests, lifecycle fixes or documentation on their completion.
+- Do not edit external repositories as part of this workstream.
+- Preserve public compatibility: map imports, CDI wiring, service loaders, reflection/native-image metadata, configuration, serialization and published artifact exposure before removing or relocating a type.
+- Prioritize duplicate-contract ownership, plugin/capability lifecycle correctness, then checkpoint/recovery authority. Avoid broad package moves or artifact-coordinate changes without consumer evidence.
+- Keep Andalus product-neutral and retain embedded, sidecar and remote hosting options; MCP/A2A are interoperability boundaries, not mandatory internal transport.
