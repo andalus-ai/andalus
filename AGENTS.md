@@ -174,3 +174,32 @@ The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and cove
 - Preserve public compatibility: map imports, CDI wiring, service loaders, reflection/native-image metadata, configuration, serialization and published artifact exposure before removing or relocating a type.
 - Prioritize duplicate-contract ownership, plugin/capability lifecycle correctness, then checkpoint/recovery authority. Avoid broad package moves or artifact-coordinate changes without consumer evidence.
 - Keep Andalus product-neutral and retain embedded, sidecar and remote hosting options; MCP/A2A are interoperability boundaries, not mandatory internal transport.
+
+
+## Checkpoint API ownership and migration guardrails
+
+Before changing execution checkpoint or recovery code, review the cross-repository consumer map in
+`andalus-framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` and ADR-0002 in the
+Framework repository.
+
+- The current `tech.kayys.andalus.execution.CheckpointStore` used by `AgentExecutionService`
+  is the Framework `andalus-runtime-spi` contract carrying `String executionId ↔ AgentContext`.
+  Do not redeclare this FQN or introduce another Runtime-owned interface with the same semantics.
+- Runtime's `ExecutionCheckpointStore` and `ExecutionCheckpoint` are a distinct lifecycle model.
+  Keep the difference explicit until an approved migration replaces it; do not conflate the two
+  stores by name.
+- Reuse the existing schema-v1 `AgentContextCheckpointCodec`,
+  `ExecutionCheckpointEnvelopeCodec`, and `EncodedExecutionCheckpointStore`. Do not add Java
+  serialization or a second object-graph codec.
+- The Framework `andalus-execution-api` checkpoint contract is an immutable byte-payload port
+  with sequence and integrity semantics. It is not a drop-in replacement for either Runtime store.
+  Any migration needs a versioned envelope adapter, stable attempt/sequence mapping, integrity
+  verification, atomic append/history behavior, and explicit reconciliation for the current
+  sequential dual-write path.
+- Preserve the legacy resume path and its consumers until the new path has contract tests,
+  restart/round-trip coverage, an explicit compatibility window, and a coordinated Framework +
+  Runtime release decision.
+- Do not remove `andalus-engine` as a whole to address the old checkpoint FQN collision:
+  Runtime's `DefaultExecutionEngine` implements the Framework engine `ExecutionEngine`
+  contract. The Framework-side fix is to remove only the unused colliding engine
+  `CheckpointStore` declaration.
