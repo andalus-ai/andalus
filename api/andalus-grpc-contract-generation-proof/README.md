@@ -1,36 +1,36 @@
 # gRPC contract generation proof
 
-This is an isolated build proof, **not yet the published contract artifact**.
+This is an isolated build proof, not yet the published contract artifact. It compiles the existing schema from `../andalus-api-grpc/src/main/proto` using standalone protobuf tooling.
 
-It compiles the current schema from:
+The proof deliberately does not inherit `andalus-parent`, join the production reactor, or depend on Quarkus/runtime modules. It reuses the existing schema so there is no second copy to drift.
 
-`../andalus-api-grpc/src/main/proto`
+## Version alignment
 
-using the standalone protobuf Maven plugin. The proof intentionally does not inherit `andalus-parent`, join its reactor, or depend on Quarkus or Andalus runtime modules. Keeping the schema in its current location avoids maintaining a second copy during this experiment.
+The standalone generator and runtime versions are pinned to the versions managed by the repository's current Quarkus platform:
+
+| Component | Version | Source |
+| --- | --- | --- |
+| Quarkus platform | `3.32.2` | `quarkus.platform.version` in the Andalus root POM |
+| Protobuf compiler/runtime | `4.33.2` | `protoc.version` / `protobuf-java.version` in Quarkus `quarkus-project` |
+| gRPC compiler/runtime | `1.79.0` | `grpc.version` in Quarkus `quarkus-project` |
+
+The versions are intentionally explicit here because this proof is standalone and does not import the Quarkus BOM. When the platform version changes, update this matrix from the corresponding Quarkus upstream release and rerun the proof. The versions do not establish that the Quarkus code-generation plugin and this standalone plugin produce byte-for-byte identical sources.
 
 ## Run locally
-
-From the repository root:
 
 ```bash
 mvn -B -f api/andalus-grpc-contract-generation-proof/pom.xml clean verify
 ```
 
-The build should generate protobuf message classes and gRPC Java stubs, then compile them into the proof JAR.
+The build generates and compiles protobuf messages and gRPC Java stubs, then runs generated-contract smoke tests covering:
 
-## What this proves
+- protobuf package, Java package, and outer-class identity;
+- the current eight service descriptor names;
+- representative unary/server-streaming RPC shapes;
+- representative protobuf field numbers.
 
-A successful `verify` demonstrates that the current schema can be generated and compiled with only protobuf/gRPC Java runtime dependencies, independently of Quarkus server wiring.
+The proof pins protobuf **4.33.2** and gRPC **1.79.0**, matching the versions managed by the Quarkus **3.32.2** platform BOM used by the production parent. This aligns the declared toolchain and generated-code dependencies, but does not by itself prove that the Quarkus build invokes identical generator options or that all production server implementations compile against a separately packaged contract artifact.
 
-It does **not** yet prove:
+These tests are not a historical descriptor compatibility check. That requires a reviewed descriptor baseline and a breaking-change comparison.
+A successful `verify` demonstrates independent generation and compilation of protobuf messages and gRPC Java stubs with the platform-aligned versions. It does not yet prove generated-class compatibility with the current Quarkus plugin output, production server compatibility, publication, client consumption, or wire compatibility against a historical release.
 
-- compatibility with the generated classes currently emitted by the Quarkus plugin;
-- compatibility with the exact gRPC/protobuf versions resolved by the production Quarkus BOM;
-- compatibility of the production server implementation against this artifact;
-- publication, downstream client consumption, or wire compatibility against a historical released baseline.
-
-Those are explicit gates before moving schema ownership or adding a production contract module to the root reactor.
-
-## Version policy
-
-Generator/runtime versions are pinned in this proof POM so the experiment is reproducible. They are deliberately not inherited from Quarkus dependency management. Before promoting this into a published artifact, reconcile these versions with the supported Quarkus/runtime matrix and document the compatibility range.

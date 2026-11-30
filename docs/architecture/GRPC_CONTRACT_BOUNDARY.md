@@ -17,11 +17,12 @@ This is a boundary separation, not a reason to move transport-neutral domain con
 ## Evidence from the current repository
 
 - The root Maven reactor currently includes `api/andalus-api-grpc` directly.
-- `andalus-api-grpc` uses the Quarkus Maven plugin with `build` and `generate-code` goals and declares `quarkus-grpc`. The schema is under `src/main/proto`.
+- The root POM imports Quarkus BOM `3.32.2`; `andalus-api-grpc` uses the Quarkus Maven plugin and declares `quarkus-grpc`. The schema is under `src/main/proto`.
+- The Quarkus `3.32.2` upstream parent manages gRPC `1.79.0` and Protobuf `4.33.2`. The isolated proof now pins those same versions rather than its earlier experimental `1.72.0` / `4.30.2` pair.
 - `andalus_api.proto` currently declares package `andalus.api`, Java package `tech.kayys.andalus.api.grpc`, `java_multiple_files = true`, and outer class `AndalusApiProto`.
 - The Java server implementation `AndalusCodeService` extends generated `CodeServiceGrpc.CodeServiceImplBase`. Other service implementations similarly consume generated types. The generated Java package is therefore part of the current source compatibility surface.
 - The current proto combines project/session, code streaming, SDK/provider/model, platform catalog/status, knowledge/evidence, knowledge graph, memory visualization, and operator services in one schema file.
-- The current `CodeService` and `CodeRequest`/ `CodeChunk` messages are coding-oriented. That is a product-boundary concern in a neutral runtime, but deleting or renaming them in place would be an incompatible wire change.
+- The current `CodeService` and `CodeRequest`/`CodeChunk` messages are coding-oriented. That is a product-boundary concern in a neutral runtime, but deleting or renaming them in place would be an incompatible wire change.
 
 ## Target module shape
 
@@ -68,7 +69,7 @@ Do not remove the existing `CodeService` in this extraction. First inventory its
 
 ## Current blockers and caution
 
-The current repository workflow for the preceding transport-boundary PR failed before the Andalus Maven build: the `Publish AQLI SPI & SDK to Maven Local` step failed, and the all-module build was skipped. This is an upstream bootstrap failure, not evidence that the gRPC module itself fails. The extraction must not be declared validated until CI reaches and passes the relevant Maven generation/compile/test steps.
+The earlier transport-boundary PR's CI failed before the Andalus Maven build: the `Publish AQLI SPI & SDK to Maven Local` step failed, and the all-module build was skipped. This is an upstream bootstrap failure, not evidence that the gRPC module itself fails. The extraction must not be declared validated until CI reaches and passes the relevant Maven generation/compile/test steps.
 
 The present Quarkus plugin setup is sufficient evidence that code generation is currently tied to the server module's build. It is not sufficient evidence that a standalone contract artifact can be generated or published correctly. That is why generation isolation is a prerequisite, not an optional cleanup.
 
