@@ -146,3 +146,12 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - Do not claim budget enforcement is production-ready until a durable transactional store, schema migrations, multi-instance concurrency tests, idempotency tests, and provider lifecycle integration are present.
 - Do not ship a process-local or no-op store as a production CDI default.
 \n\n## JDBC model usage ledger\n\n- Use the transactional JDBC store backed by the host DataSource; never use process-local state for monetary budget enforcement.\n- Apply versioned database migrations in production. initializeSchema is for controlled tests/development only.\n- Configure budgets through an authenticated operator path; never let model output choose budget limits or scope identities.\n- Preserve deterministic scope lock ordering, exact currency matching, durable idempotency, and transactionally atomic multi-scope updates.\n- Unknown/incomplete pricing persists a usage event with no amount and keeps its reservation held.\n- Validate concurrency and idempotency against PostgreSQL before enabling hard budget gates.\n
+
+## API compatibility and dependency governance
+
+Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API classification, compatibility review, dependency direction, Maven enforcement rollout, and coordinated Framework/Runtime releases.
+
+- Treat Java APIs, REST/gRPC schemas, configuration keys, events, and persisted checkpoint/state formats as compatibility-sensitive.
+- Framework owns portable contracts; Runtime consumes Framework public artifacts and must not copy Framework types or depend on implementation internals.
+- Do not introduce speculative global Maven bans before M0 inventories module categories and existing dependency conflicts.
+- Record compatibility impact, downstream consumers, migration guidance, and tests in every public-contract change.
