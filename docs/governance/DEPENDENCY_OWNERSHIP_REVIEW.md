@@ -42,3 +42,19 @@ The POMs cited above were inspected directly. CI additionally generates:
 - dependency-tree.txt and effective-pom.xml: Maven resolution evidence, where the workflow can resolve dependencies.
 
 The Python graph does not resolve properties, parent dependency management, transitive dependencies, or cross-repository artifacts. It must not be used alone to assert that a module is dependency-free or that a particular version is resolved.
+
+## gRPC contract extraction — source-level follow-up
+
+The current `andalus-api-grpc` POM combines `quarkus-grpc`, Quarkus security, the Quarkus Maven code-generation plugin, and application implementation dependencies (orchestration, project, HITL, knowledge, memory, and AQLI SDK). Its `src/main/proto/andalus_api.proto` is compiled as part of that server module's Quarkus build. Server classes such as `AndalusCodeService` extend generated service implementation bases directly.
+
+This confirms that the current module is a deployable server composition, not a standalone client contract artifact. It does **not** prove that simply moving the proto file will produce an independently consumable artifact.
+
+Decision and staged extraction criteria are documented in [gRPC contract and server boundary](../architecture/GRPC_CONTRACT_BOUNDARY.md). In summary:
+
+- Keep the current server module intact while proving standalone protobuf/gRPC code generation.
+- Extract schema and generated types together into a contract artifact only after reactor, publication, and client-fixture validation.
+- Preserve current Java package/class names and wire service/message/field identities for the initial extraction.
+- Add descriptor-based compatibility CI against a reviewed baseline; do not rely on text diffs.
+- Keep the coding-oriented `CodeService` for compatibility during extraction. Assess a Cifr-owned replacement separately and migrate additively rather than deleting an existing RPC.
+
+The preceding transport-boundary PR's CI failed at the upstream AQLI SPI/SDK Maven-local bootstrap step, before the Andalus Maven build; the all-module build was skipped. That run therefore provides no pass/fail evidence for gRPC code generation or compilation.
