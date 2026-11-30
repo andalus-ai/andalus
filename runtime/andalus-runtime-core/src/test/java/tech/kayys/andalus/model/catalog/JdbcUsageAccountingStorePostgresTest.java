@@ -134,6 +134,30 @@ class JdbcUsageAccountingStorePostgresTest {
         }
     }
 
+    @Test
+    void reservationCanBeRecoveredAndReconciledByAnotherRuntimeInstance() {
+        var request = request("pg-recovery-reservation", "pg-recovery-invocation",
+                new BigDecimal("2.00"));
+        assertEquals(UsageAccountingStore.ReservationStatus.RESERVED, first.reserve(request).status());
+
+        var recovered = second.findReservation(request.reservationId()).orElseThrow();
+        assertEquals(UsageAccountingStore.ReservationState.HELD, recovered.state());
+        assertEquals(new BigDecimal("2.00"), recovered.remainingReserved());
+
+        ModelUsage usage = new ModelUsage("provider", "model", Optional.empty(),
+                12, 4, 0, 0, ModelUsage.Source.PROVIDER_REPORTED, Instant.now());
+        var reconciliation = new UsageAccountingStore.ReconciliationRequest(
+                request.reservationId(), "pg-recovery-event", request.invocationId(),
+                usage, "USD", new BigDecimal("1.25"), Instant.now());
+
+        assertEquals(UsageAccountingStore.ReconciliationStatus.RECONCILED,
+                second.reconcile(reconciliation).status());
+        assertEquals(UsageAccountingStore.ReservationState.RECONCILED,
+                first.findReservation(request.reservationId()).orElseThrow().state());
+        assertEquals(BigDecimal.ZERO,
+                first.findReservation(request.reservationId()).orElseThrow().remainingReserved());
+    }
+
     private UsageAccountingStore.ReservationRequest request(
             String reservationId, String invocationId, BigDecimal amount) {
         return new UsageAccountingStore.ReservationRequest(
