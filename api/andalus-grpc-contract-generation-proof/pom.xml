@@ -9,12 +9,13 @@
     <version>0.0.1-SNAPSHOT</version>
     <packaging>jar</packaging>
     <name>Andalus gRPC Contract Generation Proof</name>
-    <description>Standalone generation/compilation proof for the current Andalus protobuf schema.</description>
+    <description>Standalone generation/compilation proof using the Quarkus-managed protobuf and gRPC versions.</description>
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <protobuf.version>4.30.2</protobuf.version>
-        <grpc.version>1.72.0</grpc.version>
+        <!-- Keep these aligned with Quarkus 3.32.2's upstream quarkus-project properties. -->
+        <protobuf.version>4.33.2</protobuf.version>
+        <grpc.version>1.79.0</grpc.version>
         <protobuf.maven.plugin.version>0.6.1</protobuf.maven.plugin.version>
         <os.maven.plugin.version>1.7.1</os.maven.plugin.version>
         <maven.compiler.plugin.version>3.13.0</maven.compiler.plugin.version>
