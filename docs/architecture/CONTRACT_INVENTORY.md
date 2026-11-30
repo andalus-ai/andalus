@@ -48,3 +48,19 @@ The runtime-core POM depends on both `andalus-execution-api` and `andalus-engine
 ## Scope limitation
 
 This is a source-definition and POM-level inventory, not a complete usage graph. Consumer mapping, resolved dependency tree, persisted data formats and build/test outcomes remain to be established before implementation changes.
+
+
+## M1 consolidation update — checkpoint ownership and identity
+
+The two runtime checkpoint abstractions currently serve different payload contracts and must not be mechanically merged:
+
+- `CheckpointStore` stores `AgentContext` snapshots used by the existing ReAct/resume integration. `InMemoryCheckpointStore` additionally records execution-cache references.
+- `ExecutionCheckpointStore` stores lifecycle checkpoints containing checkpoint identity, execution status, phase, attempt, iteration, context and metadata. `EncodedExecutionCheckpointStore` adapts that domain contract to versioned persistence values.
+
+The separate stores are therefore not proven duplicate APIs. The unresolved architectural issue is which store is authoritative for recovery and how the AgentContext resume path relates to the newer lifecycle checkpoint path. Consolidation must proceed through a compatibility adapter and a tested migration, not by deleting one store.
+
+**Runtime-owned correctness fix started:** `InMemoryExecutionCheckpointStore.save` now rejects a duplicate checkpoint ID within the same execution. Without this invariant, `load(executionId, checkpointId)` returns the first matching checkpoint while `load(executionId)` returns the last appended value, making identity lookup ambiguous. The check-and-add is synchronized per execution to prevent concurrent duplicate insertion. The same checkpoint ID remains valid for different executions because checkpoint identity is scoped by execution ID.
+
+A regression test covers duplicate rejection and cross-execution ID scoping. The change does not impose a monotonic attempt/iteration rule: the current checkpoint model has no global sequence field, and multiple phases may legitimately be recorded at the same iteration. A sequence invariant must not be invented until the lifecycle semantics define one.
+
+**Next consolidation gate:** trace every writer and reader of both stores, especially resume, pause, completion, retry and cancellation. Then define the authoritative recovery record and an adapter that preserves existing AgentContext checkpoint consumers and persisted formats.
