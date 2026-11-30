@@ -71,3 +71,17 @@ Do not remove the existing `CodeService` in this extraction. First inventory its
 The current repository workflow for the preceding transport-boundary PR failed before the Andalus Maven build: the `Publish AQLI SPI & SDK to Maven Local` step failed, and the all-module build was skipped. This is an upstream bootstrap failure, not evidence that the gRPC module itself fails. The extraction must not be declared validated until CI reaches and passes the relevant Maven generation/compile/test steps.
 
 The present Quarkus plugin setup is sufficient evidence that code generation is currently tied to the server module's build. It is not sufficient evidence that a standalone contract artifact can be generated or published correctly. That is why generation isolation is a prerequisite, not an optional cleanup.
+
+## Isolated generation proof implementation
+
+The repository now has an experimental standalone Maven build at `api/andalus-grpc-contract-generation-proof`. It points to the existing schema directory rather than copying the `.proto` file, does not inherit the Andalus parent POM, is not included in the production reactor, and declares only protobuf/gRPC Java runtime dependencies plus the code-generation toolchain.
+
+Run it with:
+
+```bash
+mvn -B -f api/andalus-grpc-contract-generation-proof/pom.xml clean verify
+```
+
+A path-filtered GitHub Actions workflow runs this command when the schema or proof changes. This is a deliberately narrow first experiment: it checks independent generation and compilation, not server compatibility or production dependency alignment. The pinned protobuf/gRPC versions must be reconciled with the supported Quarkus BOM before this proof can be promoted into a published contract artifact.
+
+**Promotion gates remain:** CI green; compare generated Java class/package/service names against the current Quarkus-generated output; compile the existing server implementation against the generated artifact; then add the contract module to the reactor and validate downstream client consumption.
