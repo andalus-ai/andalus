@@ -160,6 +160,33 @@ jobs:
       - name: Build and Test (all modules)
         run: ./mvnw clean verify -DskipTests=false -Pci -q
 
+
+      - name: Capture first-party dependency graph (report-only)
+        if: always()
+        continue-on-error: true
+        run: python3 scripts/dependency-graph-report.py --output-dir governance-reports
+
+      # Report-only dependency baseline. Run after external repositories have been
+      # bootstrapped and the reactor has been built. This is evidence collection,
+      # not a new release gate; M0 will classify intentional version mediation.
+      - name: Capture dependency governance baseline (report-only)
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p governance-reports
+          ./mvnw -B -ntp -Pci dependency:tree -Dverbose > governance-reports/dependency-tree.txt 2>&1 || true
+          ./mvnw -B -ntp -N help:effective-pom -Doutput=governance-reports/effective-pom.xml > governance-reports/effective-pom.log 2>&1 || true
+          printf 'Generated report-only dependency baseline. Review logs for resolution failures.\\n' > governance-reports/README.txt
+
+      - name: Upload dependency governance baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-dependency-governance-baseline
+          path: governance-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
