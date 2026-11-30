@@ -46,9 +46,10 @@ installed as documented in CI:
 ./mvnw -B -ntp -Pci -DskipTests=false verify
 ```
 
-Also validate the isolated gRPC contract generation proof. Its protobuf and
-gRPC compiler/runtime versions must be checked against the effective Quarkus 4
-BOM, not copied forward from the Quarkus 3 platform.
+Also validate the isolated gRPC contract generation proof. The Quarkus 4.0.1
+upstream BOM manages protobuf/protoc `4.35.1` and gRPC `1.81.0`; the standalone
+proof pins those versions explicitly because it intentionally does not import
+the Quarkus BOM. Reconcile them again on every platform upgrade.
 
 ## Current status
 
