@@ -158,6 +158,13 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 
 
 ## Coordinated Andalus foundation consolidation
+## API and dependency governance
+
+- Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API, wire-schema, configuration and dependency changes.
+- Review `docs/governance/DEPENDENCY_OWNERSHIP_REVIEW.md` before changing REST/gRPC transport boundaries, the Runtime SDK dependency set, or Framework contract dependencies.
+- Keep server composition separate from independently consumable protocol contracts. Do not extract modules or remove dependencies without tracing public signatures, resolved Maven dependencies and consumers.
+- Treat `api/andalus-api-grpc/src/main/proto/andalus_api.proto` as a compatibility-sensitive wire contract. Preserve field numbers and existing RPCs; use additive/versioned migrations and generated-code compatibility tests.
+## Andalus-only consolidation workstream
 
 The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and covers both `andalus-ai/andalus` and `andalus-ai/andalus-framework`.
 
