@@ -161,6 +161,11 @@ jobs:
         run: ./mvnw clean verify -DskipTests=false -Pci -q
 
 
+      - name: Capture first-party dependency graph (report-only)
+        if: always()
+        continue-on-error: true
+        run: python3 scripts/dependency-graph-report.py --output-dir governance-reports
+
       # Report-only dependency baseline. Run after external repositories have been
       # bootstrapped and the reactor has been built. This is evidence collection,
       # not a new release gate; M0 will classify intentional version mediation.
