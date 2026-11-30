@@ -1,8 +1,8 @@
-# Dependency ownership review — initial findings
+# Dependency ownership review — source-level findings
 
-**Status:** evidence-based first pass; review required before enforcement.
+**Status:** evidence-based first pass; structural extraction is deliberately deferred until module consumers and compatibility requirements are fully mapped.
 
-This review separates module naming from actual dependency direction. CI generates a direct first-party Maven dependency graph. It is intentionally not a resolved transitive graph and must be read alongside the Maven dependency-tree artifact.
+This review separates module naming from actual dependency direction. CI generates a direct first-party Maven dependency graph. It is not a resolved transitive graph and must be read alongside the Maven dependency-tree artifact.
 
 ## Framework
 
@@ -10,36 +10,78 @@ This review separates module naming from actual dependency direction. CI generat
 |---|---|---|---|
 | andalus-inference-api | Contract candidate | Its POM currently has no production dependencies on other Framework modules. | Keep as a strong candidate for a stable, provider-neutral API boundary. |
 | andalus-execution-api | Contract candidate | Depends on communication and security API modules. | Plausible contract-to-contract dependency; verify package exports and semantic ownership. |
-| andalus-runtime-spi | Review required | Its POM depends on andalus-core, andalus-agent, andalus-tool, andalus-provider. This is wider than a low-level, implementation-independent SPI boundary. | Identify actual provider extension points; extract only minimal interfaces/value types into a lower-level contract module if usage confirms the need. |
-| andalus-spi | Review required | Depends on andalus-extension, Mutiny, Jackson databind, and YAML. The dependency direction and runtime/library weight deserve scrutiny for a generic SPI. | Inspect public signatures and consumers; separate serialization/reactive adapters from minimal SPI contracts where beneficial. |
-| andalus-schemas module path | Contract/schema candidate | Its actual artifactId is andalus-client-schemas, not andalus-schemas. | Keep module paths and artifact coordinates distinct in inventories; correct the provisional API manifest. |
+| andalus-runtime-spi | Runtime integration contract | Public signatures consume types from andalus-core, andalus-agent, andalus-tool, plus provider-facing types. | Keep these dependencies while the public signatures require them. Treat it as a higher-level runtime integration SPI, not a minimal foundational SPI. |
+| andalus-spi | Shared extension SPI | Mutiny is used directly in public Uni/Multi signatures; andalus-extension supplies public resource/version contracts. Jackson databind and YAML were declared but unused in module source. | Retain Mutiny and andalus-extension; remove unused Jackson/YAML compile dependencies and stale imports. See the focused cleanup PR. |
+| andalus-schemas module path | Contract/schema candidate | Its actual artifactId is andalus-client-schemas, not andalus-schemas. | Keep module paths and artifact coordinates distinct in inventories. |
 
-The concern is not that these dependencies are necessarily invalid. It is that the word SPI currently suggests a narrower dependency promise than the POM expresses. Public contract modules should avoid forcing consumers to pull broad orchestration, provider, or serialization implementations unless those dependencies are genuinely part of the contract.
+A dependency is justified when a public signature exposes that type. It is unnecessary when it exists only as an unused compile dependency. Module names alone do not establish correct dependency direction.
 
-## Runtime
+## Runtime transport modules
 
-| Module | Initial ownership | Observation | Action |
-|---|---|---|---|
-| andalus-sdk | Client SDK candidate | Depends on andalus-spi, andalus-core, execution/state APIs, and AQLI SDK. | Verify whether AQLI SDK belongs in the base SDK or an optional inference extension. |
-| andalus-api-rest | Server transport/composition adapter | Depends on Framework API/core modules, knowledge/memory runtime modules, and andalus-runtime-core. | Keep server composition separate from transport DTO/schema contracts; do not present the deployable adapter as a lightweight client contract. |
-| andalus-api-grpc | Server transport/composition adapter | Depends on orchestration, project, HITL, knowledge/memory and runtime-facing Framework modules. | Isolate protobuf/service contracts from the server assembly if external clients need a stable contract artifact. |
-| runtime/* | Runtime implementation | Runtime services and backend adapters are expected to depend on Framework contracts and concrete infrastructure. | Map each implementation module to the minimal Framework contract set it implements or consumes. |
-| modules/* | Feature integration | Product-neutral feature capabilities may have different deployment and dependency needs. | Classify as feature adapters/extensions, not automatically as public APIs. |
+### REST
+
+The `api/andalus-api-rest` module is a deployable Quarkus server adapter, not a lightweight client-contract artifact. Its POM directly combines:
+
+- HTTP/JSON and security runtime dependencies (`quarkus-rest-jackson`, `quarkus-security`);
+- Framework API contracts and execution/state APIs;
+- runtime implementations for knowledge, memory and execution;
+- the AQLI SDK.
+
+Its source contains JAX-RS resources, CDI/security integration, mapping/sanitization code, and endpoint-local request/response records. Examples include agent execution and skills, execution lifecycle/recovery, checkpoint, sandbox, knowledge, memory, state and operator resources. There is no independent REST DTO/schema source module in the inspected tree.
+
+**Decision:** keep this module as server composition. Do not extract every endpoint record into a new module merely to make the POM look layered. First identify which HTTP representations are intended as supported external contracts and which are internal implementation details. Where a stable external contract is required, define/version it explicitly (for example OpenAPI plus compatibility checks) rather than exposing arbitrary Java resource records as the SDK contract.
+
+### gRPC
+
+The `api/andalus-api-grpc` module is also a deployable Quarkus server adapter. Its POM combines gRPC server support with orchestration, project, HITL, knowledge and memory runtime dependencies, Framework SPI, security and AQLI SDK.
+
+The module has one large `andalus_api.proto` containing multiple service families and message domains: project/session, code streaming, SDK/provider/model, platform status/catalog, knowledge/evidence, knowledge graph, memory visualization and operator APIs. Java source contains server implementations and mappers, not just generated contract types.
+
+**Decision:** separate the protocol contract artifact from the server adapter only when the build can publish and consume generated protobuf types independently. The likely boundary is a small proto-contract module/artifact (or a separately versioned protocol repository), with `andalus-api-grpc` depending on it and owning Quarkus services. Keep protobuf field numbers, service names, package names and message semantics compatibility-governed. Do not move the proto file yet: the current generated-code and Quarkus plugin setup needs a reactor-level build/test before that structural change.
+
+**Neutrality finding:** `CodeService` / `CodeRequest` / `CodeChunk` are coding-oriented concepts embedded in the otherwise general Andalus protocol. That is a product-boundary warning. Do not silently remove them from the existing proto (wire-breaking); plan a versioned migration or optional service package before moving coding-specific protocol ownership to Cifr.
+
+## Runtime SDK and AQLI coupling
+
+The `api/andalus-sdk` POM directly declares `andalus-aqli-sdk`, while the inspected SDK source tree does not directly import AQLI types. The source currently exposes a facade around Andalus agent, provider, project, session, execution, sandbox and artifact APIs.
+
+This is evidence that the AQLI dependency may be accidental or too broad, but it is not enough to remove it safely: the SDK POM also appears to rely on transitive availability for types such as `AndalusAgent`, `Provider` and `ProjectStore`. Removing AQLI without resolving the full dependency tree and identifying the actual artifact owners could turn an implicit dependency into a compile failure.
+
+**Decision:** do not remove AQLI from the SDK in this documentation-only step. Next, resolve the Maven dependency tree, map every SDK public signature to its owning artifact, add missing direct dependencies if necessary, and then remove AQLI only if it is genuinely unused. If the SDK needs optional local inference, expose that as a separately consumable integration rather than forcing it into a remote/client-only SDK.
+
+Also correct the SDK POM description: it currently claims “no external dependencies,” which is inconsistent with the declared Framework and AQLI dependencies.
+
+## Recommended ownership model
+
+| Artifact | Owns | Must not become |
+|---|---|---|
+| `andalus-api-rest` | Quarkus HTTP endpoints, auth integration, server-side mapping/composition | A generic REST DTO contract library |
+| gRPC protocol contract artifact (future) | Versioned .proto definitions and generated language-neutral protocol types | Quarkus service implementations |
+| `andalus-api-grpc` | Quarkus gRPC services, CDI wiring, server adapters and mappers | The only place external clients can obtain generated protocol types |
+| `andalus-sdk` | Client-facing Java facade and only the APIs its public signatures require | An implicit AQLI runtime distribution |
+| AQLI integration (optional) | Local inference execution integration | A mandatory dependency for all Andalus SDK consumers |
 
 ## Immediate governance decisions
 
-1. Do not add a blanket *-api/*-spi dependency ban. Names alone do not establish correct dependency direction.
+1. Do not add a blanket `*-api`/`*-spi` dependency ban. Names alone do not establish correct dependency direction.
 2. Preserve the existing targeted Gamelan engine-core exclusion.
-3. Review direct Framework dependencies of Runtime transport modules separately from the public transport schema surface.
-4. Decide whether the base Runtime SDK should require AQLI SDK or expose it as an optional integration.
-5. Define minimal-contract rules from package/API classification and actual consumer needs, not module naming alone.
-6. Revisit this review after M0 module ownership and transitive dependency findings are available.
+3. Keep REST and gRPC server composition in Runtime; publish independent protocol contracts only where external reuse is a real requirement.
+4. Treat the monolithic gRPC proto as a versioned wire contract. Any service/domain split must preserve wire compatibility and include generated-code compatibility tests.
+5. Review the coding-oriented gRPC service as a product-neutrality issue; migrate additively, never by silently deleting existing RPCs.
+6. Resolve SDK's dependency tree and public-signature ownership before removing the direct AQLI SDK dependency.
+7. Define minimal-contract rules from package/API classification and actual consumer needs, not module naming alone.
 
 ## Evidence and limitations
 
-The POMs cited above were inspected directly. CI additionally generates:
-- first-party-dependency-graph.json and first-party-dependency-graph.md: direct first-party declarations found by scanning Maven POMs;
-- dependency-tree.txt and effective-pom.xml: Maven resolution evidence, where the workflow can resolve dependencies.
+Inspected directly:
+- Runtime root POM and module list;
+- REST and gRPC POMs;
+- REST resource source and gRPC service/proto source;
+- SDK POM and SDK public source classes.
+
+CI additionally generates:
+- `first-party-dependency-graph.json` and `first-party-dependency-graph.md`: direct first-party declarations found by scanning Maven POMs;
+- `dependency-tree.txt` and `effective-pom.xml`: Maven resolution evidence, where the workflow can resolve dependencies.
 
 The Python graph does not resolve properties, parent dependency management, transitive dependencies, or cross-repository artifacts. It must not be used alone to assert that a module is dependency-free or that a particular version is resolved.
 
