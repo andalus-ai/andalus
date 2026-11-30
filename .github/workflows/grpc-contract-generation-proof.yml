@@ -1,0 +1,32 @@
+name: gRPC contract generation proof
+
+on:
+  pull_request:
+    paths:
+      - "api/andalus-api-grpc/src/main/proto/**"
+      - "api/andalus-grpc-contract-generation-proof/**"
+      - ".github/workflows/grpc-contract-generation-proof.yml"
+  push:
+    branches: [main]
+    paths:
+      - "api/andalus-api-grpc/src/main/proto/**"
+      - "api/andalus-grpc-contract-generation-proof/**"
+      - ".github/workflows/grpc-contract-generation-proof.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Generate and compile protobuf and gRPC Java
+        run: mvn -B -f api/andalus-grpc-contract-generation-proof/pom.xml clean verify
