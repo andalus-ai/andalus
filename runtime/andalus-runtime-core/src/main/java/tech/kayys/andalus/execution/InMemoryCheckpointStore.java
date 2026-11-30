@@ -40,22 +40,20 @@ public class InMemoryCheckpointStore implements CheckpointStore {
     @Inject
     Instance<ExecutionCache> executionCacheInstances;
 
-    // ── CheckpointStore ───────────────────────────────────────────────────────
-
     @Override
     public void save(String executionId, AgentContext context) {
         store.computeIfAbsent(executionId, k -> new CopyOnWriteArrayList<>()).add(context);
 
-        // Record cache entry IDs live at this checkpoint for resume warmup
+        // Record the complete cache snapshot, including an empty snapshot. Leaving
+        // an older non-empty value here would resurrect cache entries that were not
+        // present at this checkpoint.
         ExecutionCache cache = resolveCache();
         if (cache != null) {
             List<String> entryIds = cache.listByExecution(executionId)
                     .stream()
                     .map(ExecutionCacheEntry::cacheId)
-                    .collect(java.util.stream.Collectors.toList());
-            if (!entryIds.isEmpty()) {
-                cacheRefs.put(executionId, entryIds);
-            }
+                    .toList();
+            updateCacheRefs(executionId, entryIds);
         }
     }
 
@@ -80,20 +78,21 @@ public class InMemoryCheckpointStore implements CheckpointStore {
         cacheRefs.remove(executionId);
     }
 
-    // ── Cache reference query ─────────────────────────────────────────────────
+    /**
+     * Replaces the cache-reference snapshot for an execution.
+     * Package-private to keep the compatibility store's public API unchanged.
+     */
+    void updateCacheRefs(String executionId, List<String> entryIds) {
+        cacheRefs.put(executionId, List.copyOf(entryIds));
+    }
 
     /**
      * Returns the cache entry IDs that were recorded at the last checkpoint for
-     * the given execution.  Used during resume to warm the cache.
-     *
-     * @param executionId The execution to query
-     * @return List of cache entry IDs; empty if none were recorded
+     * the given execution. Used during resume to warm the cache.
      */
     public List<String> loadCacheRefs(String executionId) {
         return cacheRefs.getOrDefault(executionId, Collections.emptyList());
     }
-
-    // ── Internal ──────────────────────────────────────────────────────────────
 
     private ExecutionCache resolveCache() {
         if (executionCacheInstances == null || executionCacheInstances.isUnsatisfied()) {
