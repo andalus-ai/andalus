@@ -231,3 +231,6 @@ Rules:
 - Providers must be safe for application scope and concurrent calls. Per-agent, per-tenant and per-execution configuration belongs in immutable execution context/attributes, not mutable provider fields or thread locals.
 - A consumer such as Wayang may own authoring metadata, connection references, operation discovery and explicit tool bindings. It must adapt those bindings to Framework tool providers/descriptors and must not implement another agent tool execution loop.
 - Do not add Wayang-specific document models, connector catalogs, Studio concepts or marketplace behavior to Andalus Runtime or Framework.
+
+- PostgreSQL ledger integration tests must exercise two independently constructed store clients against one shared PostgreSQL database, including concurrent reservations against the same hierarchical scopes and cross-instance idempotent replay.
+- Keep Testcontainers-based PostgreSQL tests enabled in CI environments with Docker; when Docker is unavailable locally, report the tests as skipped rather than treating H2 coverage as equivalent.
