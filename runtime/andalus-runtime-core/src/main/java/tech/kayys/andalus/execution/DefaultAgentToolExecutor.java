@@ -138,11 +138,7 @@ public class DefaultAgentToolExecutor implements AgentToolExecutor, AgentToolExe
         if (toolProviderInstances != null) {
             toolProviderInstances.forEach(providers::add);
         }
-        java.util.List<Tool> merged = collectAvailableTools(direct, providers);
-        if (merged.size() < direct.size()) {
-            LOG.warning("One or more duplicate or invalid tool descriptors were excluded from the agent tool catalog.");
-        }
-        return merged;
+        return collectAvailableTools(direct, providers);
     }
 
     /**
@@ -163,10 +159,14 @@ public class DefaultAgentToolExecutor implements AgentToolExecutor, AgentToolExe
         }
         if (providers != null) {
             for (ToolProvider provider : providers) {
-                if (provider == null || provider.getTools() == null) {
+                if (provider == null) {
                     continue;
                 }
-                for (Tool tool : provider.getTools()) {
+                java.util.List<Tool> supplied = provider.getTools();
+                if (supplied == null) {
+                    continue;
+                }
+                for (Tool tool : supplied) {
                     addToolCandidate(unique, ambiguous, tool);
                 }
             }
