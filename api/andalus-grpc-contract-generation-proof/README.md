@@ -6,8 +6,6 @@ The proof deliberately does not inherit `andalus-parent`, join the production re
 
 ## Run locally
 
-From the repository root:
-
 ```bash
 mvn -B -f api/andalus-grpc-contract-generation-proof/pom.xml clean verify
 ```
@@ -19,6 +17,7 @@ The build generates and compiles protobuf messages and gRPC Java stubs, then run
 - representative unary/server-streaming RPC shapes;
 - representative protobuf field numbers.
 
-These are source-compatibility guardrails for the generated artifact. They are **not** a historical descriptor compatibility test and do not prove that the current Quarkus-generated output or production server implementations use the same generator/runtime versions.
+The proof pins protobuf **4.33.2** and gRPC **1.79.0**, matching the versions managed by the Quarkus **3.32.2** platform BOM used by the production parent. This aligns the declared toolchain and generated-code dependencies, but does not by itself prove that the Quarkus build invokes identical generator options or that all production server implementations compile against a separately packaged contract artifact.
 
-Generator/runtime versions are pinned for reproducibility. They must be reconciled with the supported Quarkus/runtime matrix before promotion into a published contract artifact.
+These tests are not a historical descriptor compatibility check. That requires a reviewed descriptor baseline and a breaking-change comparison.
+
