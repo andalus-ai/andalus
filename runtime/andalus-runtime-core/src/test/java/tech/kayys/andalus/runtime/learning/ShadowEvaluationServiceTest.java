@@ -170,6 +170,121 @@ class ShadowEvaluationServiceTest {
         verify(reviews, times(2)).evaluateForShadow(request.proposal(), "reviewer-1");
     }
 
+
+    @Test
+    void malformedWorkerReportNeverCreatesDurableEvidence() throws Exception {
+        var request = request();
+        FeedbackTrendReviewService reviews = mock(FeedbackTrendReviewService.class);
+        when(reviews.evaluateForShadow(request.proposal(), "reviewer-1")).thenReturn(approved());
+        org.h2.jdbcx.JdbcDataSource jdbc = new org.h2.jdbcx.JdbcDataSource();
+        jdbc.setURL("jdbc:h2:mem:shadow-malformed-" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        createShadowSchema(jdbc);
+        ShadowEvaluationReport malformed = report(request, "wrong-dataset-fingerprint");
+        ShadowEvaluationExecutionBoundary boundary = containerBoundary(request, malformed);
+        ShadowEvaluationService service = configuredService(jdbc, reviews, boundary);
+
+        assertThatThrownBy(() -> service.evaluateAndRecord(request, "reviewer-1")
+                .toCompletableFuture().join())
+                .isInstanceOf(java.util.concurrent.CompletionException.class)
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("isolated worker report does not match the authorized execution request");
+        assertNoShadowRows(jdbc);
+        verify(reviews, times(1)).evaluateForShadow(request.proposal(), "reviewer-1");
+    }
+
+    @Test
+    void revokedApprovalAfterWorkerExecutionNeverCreatesDurableEvidence() throws Exception {
+        var request = request();
+        FeedbackTrendReviewService reviews = mock(FeedbackTrendReviewService.class);
+        when(reviews.evaluateForShadow(request.proposal(), "reviewer-1"))
+                .thenReturn(approved(), new FeedbackAdaptationGate.Result("proposal-1", false,
+                        List.of(FeedbackAdaptationGate.BlockReason.APPROVAL_NOT_FOUND),
+                        null, null, "snapshot-1"));
+        org.h2.jdbcx.JdbcDataSource jdbc = new org.h2.jdbcx.JdbcDataSource();
+        jdbc.setURL("jdbc:h2:mem:shadow-revoked-" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        createShadowSchema(jdbc);
+        ShadowEvaluationExecutionBoundary boundary = containerBoundary(
+                request, report(request, ShadowEvaluationRunner.fingerprint(dataset())));
+        ShadowEvaluationService service = configuredService(jdbc, reviews, boundary);
+
+        assertThatThrownBy(() -> service.evaluateAndRecord(request, "reviewer-1")
+                .toCompletableFuture().join())
+                .isInstanceOf(java.util.concurrent.CompletionException.class)
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("shadow evaluation is not authorized by the current proposal approval");
+        assertNoShadowRows(jdbc);
+        verify(boundary).execute(request);
+        verify(reviews, times(2)).evaluateForShadow(request.proposal(), "reviewer-1");
+    }
+
+    @Test
+    void metricInsertFailureRollsBackHeaderAndAllChildEvidence() throws Exception {
+        var request = request();
+        FeedbackTrendReviewService reviews = mock(FeedbackTrendReviewService.class);
+        when(reviews.evaluateForShadow(request.proposal(), "reviewer-1")).thenReturn(approved(), approved());
+        org.h2.jdbcx.JdbcDataSource jdbc = new org.h2.jdbcx.JdbcDataSource();
+        jdbc.setURL("jdbc:h2:mem:shadow-rollback-" + java.util.UUID.randomUUID() + ";DB_CLOSE_DELAY=-1");
+        createShadowSchema(jdbc);
+        try (java.sql.Connection connection = jdbc.getConnection();
+             java.sql.Statement statement = connection.createStatement()) {
+            statement.execute("ALTER TABLE andalus_feedback_shadow_evaluation_metric "
+                    + "ADD CONSTRAINT reject_quality CHECK (metric_name <> 'quality')");
+        }
+        ShadowEvaluationExecutionBoundary boundary = containerBoundary(
+                request, report(request, ShadowEvaluationRunner.fingerprint(dataset())));
+        ShadowEvaluationService service = configuredService(jdbc, reviews, boundary);
+
+        assertThatThrownBy(() -> service.evaluateAndRecord(request, "reviewer-1")
+                .toCompletableFuture().join())
+                .isInstanceOf(java.util.concurrent.CompletionException.class)
+                .hasRootCauseInstanceOf(IllegalStateException.class)
+                .hasRootCauseMessage("Unable to append shadow evaluation evidence");
+        assertNoShadowRows(jdbc);
+    }
+
+    private static ShadowEvaluationService configuredService(
+            javax.sql.DataSource jdbc, FeedbackTrendReviewService reviews,
+            ShadowEvaluationExecutionBoundary boundary) {
+        ShadowEvaluationService service = new ShadowEvaluationService();
+        service.reviewService = reviews;
+        jakarta.enterprise.inject.Instance<javax.sql.DataSource> dataSources =
+                mock(jakarta.enterprise.inject.Instance.class);
+        when(dataSources.isResolvable()).thenReturn(true);
+        when(dataSources.isAmbiguous()).thenReturn(false);
+        when(dataSources.get()).thenReturn(jdbc);
+        service.dataSources = dataSources;
+        jakarta.enterprise.inject.Instance<ShadowEvaluationExecutionBoundary> boundaries =
+                mock(jakarta.enterprise.inject.Instance.class);
+        when(boundaries.isResolvable()).thenReturn(true);
+        when(boundaries.isAmbiguous()).thenReturn(false);
+        when(boundaries.get()).thenReturn(boundary);
+        service.executionBoundaries = boundaries;
+        return service;
+    }
+
+    private static ShadowEvaluationExecutionBoundary containerBoundary(
+            ShadowEvaluationExecutionBoundary.ExecutionRequest request, ShadowEvaluationReport result) {
+        ShadowEvaluationExecutionBoundary boundary = mock(ShadowEvaluationExecutionBoundary.class);
+        when(boundary.isolationLevel()).thenReturn(ShadowEvaluationExecutionBoundary.IsolationLevel.CONTAINER);
+        when(boundary.execute(request)).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(result));
+        return boundary;
+    }
+
+    private static void assertNoShadowRows(javax.sql.DataSource jdbc) throws Exception {
+        try (java.sql.Connection connection = jdbc.getConnection();
+             java.sql.Statement statement = connection.createStatement()) {
+            for (String table : List.of("andalus_feedback_shadow_evaluation",
+                    "andalus_feedback_shadow_evaluation_metric",
+                    "andalus_feedback_shadow_evaluation_evidence")) {
+                try (java.sql.ResultSet rows = statement.executeQuery("SELECT COUNT(*) FROM " + table)) {
+                    rows.next();
+                    org.assertj.core.api.Assertions.assertThat(rows.getInt(1))
+                            .as("no partial rows in " + table).isZero();
+                }
+            }
+        }
+    }
+
     private static void createShadowSchema(javax.sql.DataSource dataSource) throws Exception {
         try (java.sql.Connection connection = dataSource.getConnection();
              java.sql.Statement statement = connection.createStatement()) {
