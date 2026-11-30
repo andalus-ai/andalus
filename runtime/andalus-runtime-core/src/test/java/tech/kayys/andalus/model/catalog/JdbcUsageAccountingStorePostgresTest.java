@@ -13,7 +13,6 @@ import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -39,12 +38,12 @@ class JdbcUsageAccountingStorePostgresTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        DataSource dataSource = dataSource();
-        first = new JdbcUsageAccountingStore(dataSource);
-        second = new JdbcUsageAccountingStore(dataSource);
+        DataSource schemaDataSource = dataSource();
+        first = new JdbcUsageAccountingStore(dataSource());
+        second = new JdbcUsageAccountingStore(dataSource());
         first.initializeSchema();
 
-        try (Connection connection = dataSource.getConnection();
+        try (Connection connection = schemaDataSource.getConnection();
              Statement statement = connection.createStatement()) {
             statement.executeUpdate("DELETE FROM andalus_model_usage_event");
             statement.executeUpdate("DELETE FROM andalus_model_reservation_scope");
