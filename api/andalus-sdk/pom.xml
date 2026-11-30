@@ -14,8 +14,9 @@
     <artifactId>andalus-sdk</artifactId>
     <name>Andalus SDK</name>
     <description>
-        Abstract base classes, Envelope classes (DomainEnvelope, GenericEnvelopes, EnvelopeBuilder, EnvelopeRegistry),
-        and core infrastructure with no external dependencies.
+        Java client facade for Andalus agent, provider, project, session, execution,
+        sandbox and artifact APIs. Depends on the corresponding Andalus Framework
+        contracts and currently declares the AQLI SDK integration.
     </description>
 
     <dependencies>
