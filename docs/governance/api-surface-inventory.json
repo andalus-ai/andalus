@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "reactor_pom": "pom.xml",
+  "compatibility_mode": "report-only",
+  "description": "Initial inventory of Runtime-facing SDK and network API modules. Internal runtime modules and persisted formats need separate classification.",
+  "modules": [
+    {"path": "api/andalus-api-rest", "artifact_id": "andalus-api-rest", "kind": "http-api", "status": "candidate"},
+    {"path": "api/andalus-api-grpc", "artifact_id": "andalus-api-grpc", "kind": "rpc-api", "status": "candidate"},
+    {"path": "api/andalus-sdk", "artifact_id": "andalus-sdk", "kind": "sdk", "status": "candidate"}
+  ]
+}
