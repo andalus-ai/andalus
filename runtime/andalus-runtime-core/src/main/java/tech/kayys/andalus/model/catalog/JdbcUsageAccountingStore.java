@@ -21,12 +21,30 @@ public final class JdbcUsageAccountingStore implements UsageAccountingStore {
  }
  /** Administrative-only API; authorize scope changes before calling. */
  public void configureBudget(BudgetScope scope,String currency,BigDecimal limit){
+  Objects.requireNonNull(scope,"scope");
   String cur=currency(currency);nonNegative(limit);
-  tx(c->{try(PreparedStatement u=c.prepareStatement("UPDATE andalus_model_budget SET currency=?,budget_limit=? WHERE level_name=? AND scope_id=?")){
-   u.setString(1,cur);u.setBigDecimal(2,limit);u.setString(3,scope.level().name());u.setString(4,scope.scopeId());
-   if(u.executeUpdate()==0)try(PreparedStatement i=c.prepareStatement("INSERT INTO andalus_model_budget VALUES(?,?,?, ?,0,0)")){
+  tx(c->{
+   // Serialize administrative changes with reservations/reconciliation for this scope.
+   try(PreparedStatement q=c.prepareStatement("SELECT currency,spent,reserved FROM andalus_model_budget WHERE level_name=? AND scope_id=? FOR UPDATE")){
+    q.setString(1,scope.level().name());q.setString(2,scope.scopeId());
+    try(ResultSet x=q.executeQuery()){
+     if(x.next()){
+      String existingCurrency=x.getString(1).trim();
+      BigDecimal spent=x.getBigDecimal(2), reserved=x.getBigDecimal(3);
+      if(!existingCurrency.equals(cur)&&(spent.signum()!=0||reserved.signum()!=0))
+       throw new IllegalStateException("budget currency cannot change while spent or reserved balances exist");
+      try(PreparedStatement u=c.prepareStatement("UPDATE andalus_model_budget SET currency=?,budget_limit=? WHERE level_name=? AND scope_id=?")){
+       u.setString(1,cur);u.setBigDecimal(2,limit);u.setString(3,scope.level().name());u.setString(4,scope.scopeId());u.executeUpdate();
+      }
+      return null;
+     }
+    }
+   }
+   try(PreparedStatement i=c.prepareStatement("INSERT INTO andalus_model_budget VALUES(?,?,?, ?,0,0)")){
     i.setString(1,scope.level().name());i.setString(2,scope.scopeId());i.setString(3,cur);i.setBigDecimal(4,limit);i.executeUpdate();
-   }}return null;});
+   }
+   return null;
+  });
  }
  @Override public ReservationResult reserve(ReservationRequest r){return tx(c->{
   ReservationSnapshot old=reservation(c,r.reservationId(),true);if(old!=null)return replay(old,r);
