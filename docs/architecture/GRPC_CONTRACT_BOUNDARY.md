@@ -21,7 +21,7 @@ This is a boundary separation, not a reason to move transport-neutral domain con
 - `andalus_api.proto` currently declares package `andalus.api`, Java package `tech.kayys.andalus.api.grpc`, `java_multiple_files = true`, and outer class `AndalusApiProto`.
 - The Java server implementation `AndalusCodeService` extends generated `CodeServiceGrpc.CodeServiceImplBase`. Other service implementations similarly consume generated types. The generated Java package is therefore part of the current source compatibility surface.
 - The current proto combines project/session, code streaming, SDK/provider/model, platform catalog/status, knowledge/evidence, knowledge graph, memory visualization, and operator services in one schema file.
-- The current `CodeService` and `CodeRequest`/ `CodeChunk` messages are coding-oriented. That is a product-boundary concern in a neutral runtime, but deleting or renaming them in place would be an incompatible wire change.
+- The current `CodeService` and `CodeRequest`/`CodeChunk` messages are coding-oriented. That is a product-boundary concern in a neutral runtime, but deleting or renaming them in place would be an incompatible wire change.
 
 ## Target module shape
 
@@ -82,6 +82,6 @@ Run it with:
 mvn -B -f api/andalus-grpc-contract-generation-proof/pom.xml clean verify
 ```
 
-A path-filtered GitHub Actions workflow runs this command when the schema or proof changes. This first experiment checks independent generation and compilation only; it does not yet establish compatibility with Quarkus-generated output or production server implementations. The pinned protobuf/gRPC versions must be reconciled with the supported Quarkus BOM before promotion.
+The proof has a dedicated path-filtered GitHub Actions workflow. In addition to independent generation and compilation, the build now has smoke tests for the protobuf/Java package identity, outer class, all eight service descriptors, representative RPC streaming shapes, and representative field numbers. These tests guard the generated contract's current source-level identity; they do not establish compatibility against a historical descriptor or with Quarkus-generated output.
 
-**Promotion gates:** CI green; compare generated Java package/class/service names with current Quarkus output; compile the existing server implementation against the generated artifact; add the contract module to the reactor; validate downstream client consumption.
+**Promotion gates:** align the generator/runtime matrix with Quarkus 3.32.2; compare generated Java output with the current Quarkus build; compile the existing server implementations against the generated artifact; add the contract module to the reactor; validate downstream client consumption; and add descriptor-based breaking-change checks against a reviewed baseline.
