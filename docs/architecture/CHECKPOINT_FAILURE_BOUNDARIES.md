@@ -1,48 +1,37 @@
-# Runtime Checkpoint Failure Boundaries
+# Checkpoint Failure Boundaries
 
-## Scope
+## Runtime write sequence
 
-This document records the failure semantics of the Runtime checkpoint path. It does not claim cross-store transactions or process-restart durability for in-memory adapters.
+Runtime lifecycle checkpoints are persisted through `ExecutionCheckpointStore`. The ReAct checkpoint bridge then writes the legacy Framework Runtime-SPI `CheckpointStore` containing only `AgentContext`.
 
-## Commit order
+The operations are sequential and are not a cross-store transaction.
 
-A Runtime lifecycle checkpoint currently follows this order:
+## Failure semantics
 
-1. Construct the lifecycle checkpoint from the current execution state and `AgentContext`.
-2. Save it through `ExecutionCheckpointStore`.
-3. Publish the committed checkpoint ID into the in-memory `AgentExecutionState` projection.
-4. Append `CHECKPOINT_CREATED` to the optional `EventLedger`.
-5. The ReAct checkpoint bridge writes the compatibility `AgentContext` through the Framework Runtime-SPI `CheckpointStore`.
+| Failure | Required/observed behavior |
+|---|---|
+| Primary lifecycle checkpoint store rejects save | Propagate failure; do not publish checkpoint ID or append history |
+| In-memory state projection update | Checkpoint already committed; reconcile from the committed checkpoint if this projection fails |
+| Optional event-ledger append after primary commit | Log failure; do not report the already committed checkpoint as failed |
+| Compatibility AgentContext store save | Separate sequential write; failure remains visible and can leave a lifecycle checkpoint without a matching compatibility snapshot |
+| Process restart with in-memory stores | No crash durability guarantee |
 
-The lifecycle checkpoint store is the authoritative Runtime resume source when a lifecycle checkpoint is present. The Runtime service falls back to the Runtime-SPI context store only when no lifecycle checkpoint exists.
-
-## Failure policy
-
-| Failure point | Commit status | Required behavior |
-|---|---|---|
-| Lifecycle checkpoint store rejects save | Not committed | Propagate failure; do not publish the checkpoint ID or write the compatibility snapshot |
-| In-memory state projection update | Checkpoint already committed | Treat as a consistency defect; reconcile from the committed checkpoint |
-| Event ledger append after checkpoint commit | Checkpoint committed | Do not report checkpoint failure solely because the secondary event/metrics sink failed; log the sink failure |
-| Compatibility AgentContext store save | Lifecycle checkpoint may already be committed | Propagate the compatibility write failure for now; do not claim a cross-store transaction |
-| Process restart with in-memory stores | Not durable | Do not claim crash-safe recovery |
-
-The event-ledger policy is implemented in `DefaultExecutionStateStore.checkpoint`: an event-ledger `RuntimeException` is logged after the checkpoint is committed and the state projection is updated. This prevents a secondary audit/metrics failure from making the caller believe that the primary checkpoint was rejected, and prevents it from skipping the subsequent compatibility-store write.
-
-This policy is intentionally narrow. It does not suppress lifecycle checkpoint-store failures, compatibility-store failures, or event-ledger failures on unrelated lifecycle transitions.
+A fault-injection test now verifies that a primary-store exception propagates and leaves the checkpoint ID unpublished. A separate test verifies that an event-ledger exception after commit does not make the primary save appear to fail.
 
 ## Pause and resume limitations
 
-- `pause()` currently transitions the local lifecycle state to `PAUSED` before it writes the checkpoint. A checkpoint failure can therefore leave the in-memory status paused without a matching new checkpoint.
-- `pause()` does not suspend the active model/tool operation.
+- `pause()` changes local lifecycle status to `PAUSED` before checkpoint persistence.
+- If primary checkpoint persistence fails, local status may remain `PAUSED` without a matching new checkpoint.
+- If the lifecycle checkpoint commits but the compatibility store fails, the lifecycle and compatibility stores can diverge.
+- `pause()` does not suspend an active model/tool operation.
 - `resume()` changes `PAUSED` to `RUNNING`; it does not restart the ReAct loop.
-- The current dual-write path is not transactional. A later migration must make one versioned checkpoint record authoritative and retain compatibility writes only as an explicitly managed migration concern.
 
-These are known limitations, not guarantees. Do not build user-facing pause/resume promises on top of these methods until the lifecycle-control work is complete.
+These methods must not be described as durable suspension and continuation until the lifecycle-control implementation closes these gaps.
 
-## Next implementation gates
+## Migration gates
 
-1. Add fault-injection tests for lifecycle-store failure, compatibility-store failure, and event-ledger failure independently.
-2. Define an authoritative checkpoint commit operation for context, lifecycle metadata, cache/resource references and integrity metadata.
-3. Define pause semantics as either cooperative suspension at a safe checkpoint boundary or rename the operation to avoid implying suspension.
-4. Make resume re-enter the execution loop from a validated checkpoint, including tool idempotency and pending approval semantics.
-5. Verify restart behavior using a durable adapter before describing the Runtime as crash-recoverable.
+1. Define one authoritative checkpoint commit boundary for context, lifecycle metadata, cache/resource references and integrity metadata.
+2. Make compatibility-store migration/read fallback explicit rather than relying on uncoordinated dual writes.
+3. Define cooperative pause at a safe execution boundary.
+4. Resume the ReAct loop from a validated checkpoint, including tool idempotency and pending approval semantics.
+5. Prove restart recovery with a durable adapter.
