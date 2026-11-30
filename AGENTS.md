@@ -155,3 +155,11 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Framework owns portable contracts; Runtime consumes Framework public artifacts and must not copy Framework types or depend on implementation internals.
 - Do not introduce speculative global Maven bans before M0 inventories module categories and existing dependency conflicts.
 - Record compatibility impact, downstream consumers, migration guidance, and tests in every public-contract change.
+
+
+## API and dependency governance
+
+- Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API, wire-schema, configuration and dependency changes.
+- Review `docs/governance/DEPENDENCY_OWNERSHIP_REVIEW.md` before changing REST/gRPC transport boundaries, the Runtime SDK dependency set, or Framework contract dependencies.
+- Keep server composition separate from independently consumable protocol contracts. Do not extract modules or remove dependencies without tracing public signatures, resolved Maven dependencies and consumers.
+- Treat `api/andalus-api-grpc/src/main/proto/andalus_api.proto` as a compatibility-sensitive wire contract. Preserve field numbers and existing RPCs; use additive/versioned migrations and generated-code compatibility tests.
