@@ -212,3 +212,22 @@ Framework repository.
 - Do not pin individual Quarkus extension or platform component versions when the platform BOM manages them. Do not work around major-version migration failures by independently downgrading managed components.
 - For Quarkus major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md` and the official Quarkus migration guide. Validate build-time augmentation, configuration, CDI, REST/gRPC, tests, packaging and native-image paths as applicable.
 - Preserve the Java 25 release target unless a separately reviewed compatibility decision changes it. A platform version bump alone is not proof of migration completion.
+
+
+## Tool provider discovery and execution ownership
+
+The canonical tool contracts are owned by `andalus-framework` (`andalus-tool` and `andalus-runtime-spi`). Before changing tool discovery or execution, inspect:
+- `Tool`, `ToolDescriptor`, `ToolInvocation`, `ToolContext`, `ToolExecutionContext`
+- `ToolProvider`, `ToolRegistry`, and `ToolCatalog`
+- `AgentToolExecutor` and `AgentToolExecutionContext`
+- the runtime's `DefaultAgentToolExecutor` governance pipeline
+
+Rules:
+
+- Framework owns portable tool contracts and provider SPIs; this repository owns CDI/runtime integration and concrete runtime adapters.
+- Runtime agent execution must discover both direct CDI `Tool` beans and Framework `ToolProvider` contributions through the same governed execution path. Do not create a second execution pipeline for provider-supplied tools.
+- Tool discovery is not authorization. Every invocation still passes schema validation, tenant/principal-aware policy, approval, guardrails, budgets, cancellation, timeout, audit and result handling.
+- Tool names exposed to the model must resolve unambiguously. If distinct implementations publish the same model-facing name, exclude the ambiguous name/fail closed; never let CDI/provider iteration order select the implementation.
+- Providers must be safe for application scope and concurrent calls. Per-agent, per-tenant and per-execution configuration belongs in immutable execution context/attributes, not mutable provider fields or thread locals.
+- A consumer such as Wayang may own authoring metadata, connection references, operation discovery and explicit tool bindings. It must adapt those bindings to Framework tool providers/descriptors and must not implement another agent tool execution loop.
+- Do not add Wayang-specific document models, connector catalogs, Studio concepts or marketplace behavior to Andalus Runtime or Framework.
