@@ -39,7 +39,7 @@ class CheckpointValueJsonCodecTest {
     }
 
     @Test
-    void usesExplicitTypeTagsAndPreservesIntegerAndDecimalPrecision() {
+    void usesExplicitTypeTagsAndPreservesIntegerAndDecimalPrecision() throws com.fasterxml.jackson.core.JsonProcessingException {
         String integer = codec.encode(new IntegerValue(new BigInteger("999999999999999999999999")));
         String decimal = codec.encode(new DecimalValue(new BigDecimal("0.000000000000000000123")));
 

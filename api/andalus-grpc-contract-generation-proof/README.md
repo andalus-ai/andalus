@@ -34,3 +34,8 @@ The proof pins protobuf **4.35.1** and gRPC **1.81.0**, matching the versions ma
 These tests are not a historical descriptor compatibility check. That requires a reviewed descriptor baseline and a breaking-change comparison.
 A successful `verify` demonstrates independent generation and compilation of protobuf messages and gRPC Java stubs with the platform-aligned versions. It does not yet prove generated-class compatibility with the current Quarkus plugin output, production server compatibility, publication, client consumption, or wire compatibility against a historical release.
 
+
+
+### Native executable classifier selection
+
+The proof uses Maven's built-in operating-system profile activation to select the protoc and gRPC generator classifier. It deliberately avoids the `os-maven-plugin` build extension so Maven can read the project model without first resolving an additional extension artifact. Supported profiles currently cover Linux x86_64/aarch64, macOS x86_64/aarch64, and Windows x86_64.
