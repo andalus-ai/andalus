@@ -120,6 +120,10 @@ public final class ModelReservationEstimator {
             Instant evaluatedAt,
             Optional<Instant> pricingEffectiveFrom,
             Optional<Instant> pricingEffectiveUntil,
+            Optional<BigDecimal> inputRatePerMillion,
+            Optional<BigDecimal> cachedInputRatePerMillion,
+            Optional<BigDecimal> outputRatePerMillion,
+            String pricingSource,
             String reason) {
         public Estimate {
             status = Objects.requireNonNull(status, "status is required");
@@ -134,9 +138,14 @@ public final class ModelReservationEstimator {
             evaluatedAt = Objects.requireNonNull(evaluatedAt, "evaluatedAt is required");
             pricingEffectiveFrom = Objects.requireNonNull(pricingEffectiveFrom, "pricingEffectiveFrom is required");
             pricingEffectiveUntil = Objects.requireNonNull(pricingEffectiveUntil, "pricingEffectiveUntil is required");
+            inputRatePerMillion = Objects.requireNonNull(inputRatePerMillion, "inputRatePerMillion is required");
+            cachedInputRatePerMillion = Objects.requireNonNull(cachedInputRatePerMillion, "cachedInputRatePerMillion is required");
+            outputRatePerMillion = Objects.requireNonNull(outputRatePerMillion, "outputRatePerMillion is required");
+            pricingSource = pricingSource == null ? "" : pricingSource;
             reason = reason == null ? "" : reason;
             if (status == Status.KNOWN && (currency.isEmpty() || amount.isEmpty()
-                    || pricingEffectiveFrom.isEmpty())) {
+                    || pricingEffectiveFrom.isEmpty() || inputRatePerMillion.isEmpty()
+                    || outputRatePerMillion.isEmpty() || pricingSource.isBlank())) {
                 throw new IllegalArgumentException("known estimate requires currency, amount and pricing provenance");
             }
             if (status != Status.KNOWN && amount.isPresent()) {
@@ -149,7 +158,8 @@ public final class ModelReservationEstimator {
                     request.providerId(), request.modelId(), request.modelRevision(),
                     request.inputTokenCeiling(), request.cachedInputTokenCeiling(),
                     request.outputTokenCeiling(), request.evaluatedAt(),
-                    Optional.empty(), Optional.empty(), reason);
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    Optional.empty(), "", reason);
         }
 
         private static Estimate known(Request request, ModelPricingRate rate, BigDecimal amount) {
@@ -157,7 +167,9 @@ public final class ModelReservationEstimator {
                     request.providerId(), request.modelId(), request.modelRevision(),
                     request.inputTokenCeiling(), request.cachedInputTokenCeiling(),
                     request.outputTokenCeiling(), request.evaluatedAt(),
-                    Optional.of(rate.effectiveFrom()), rate.effectiveUntil(), "");
+                    Optional.of(rate.effectiveFrom()), rate.effectiveUntil(),
+                    Optional.of(rate.inputPerMillion()), rate.cachedInputPerMillion(),
+                    Optional.of(rate.outputPerMillion()), "OPERATOR_CONFIGURED", "");
         }
     }
 
