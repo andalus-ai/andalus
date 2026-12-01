@@ -3,6 +3,13 @@ package tech.kayys.andalus.execution;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
 import org.junit.jupiter.api.Test;
 
 import tech.kayys.andalus.agent.AgentContext;
@@ -40,6 +47,61 @@ class InMemoryExecutionCheckpointStoreTest {
 
         assertThat(store.load("execution-1", sharedId)).contains(first);
         assertThat(store.load("execution-2", sharedId)).contains(second);
+    }
+
+    @Test
+    void preservesAppendOrderAndReturnsAnImmutableHistorySnapshot() {
+        InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
+        ExecutionCheckpoint first = checkpoint("execution-1", "checkpoint-1", 1);
+        ExecutionCheckpoint second = checkpoint("execution-1", "checkpoint-2", 2);
+
+        store.save(first);
+        List<ExecutionCheckpoint> snapshot = store.history("execution-1");
+        store.save(second);
+
+        assertThat(store.load("execution-1")).contains(second);
+        assertThat(snapshot).containsExactly(first);
+        assertThatThrownBy(() -> snapshot.add(second))
+            .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void concurrentSavesForOneExecutionAreAllVisibleWithoutDuplicateIds() throws Exception {
+        InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
+        int writers = 24;
+        CountDownLatch ready = new CountDownLatch(writers);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(writers);
+        List<Future<?>> tasks = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < writers; i++) {
+                int iteration = i;
+                tasks.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    store.save(checkpoint(
+                        "execution-concurrent",
+                        "checkpoint-" + iteration,
+                        iteration
+                    ));
+                    return null;
+                }));
+            }
+
+            ready.await();
+            start.countDown();
+            for (Future<?> task : tasks) {
+                task.get();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(store.history("execution-concurrent")).hasSize(writers);
+        assertThat(store.history("execution-concurrent"))
+            .extracting(checkpoint -> checkpoint.checkpointId().value())
+            .doesNotHaveDuplicates();
     }
 
     private static ExecutionCheckpoint checkpoint(
