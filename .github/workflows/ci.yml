@@ -68,10 +68,12 @@ jobs:
           path: _aqli/suling
           ref: main
 
-      - name: Setup Gradle 9.4.0
+      # Gamelan's Quarkus 4.0.1 Gradle plugin requires Gradle 9.6+.
+      # Use the same supported Gradle version for all Gradle bootstrap builds.
+      - name: Setup Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.4.0"
+          gradle-version: "9.6.0"
 
       - name: Cache Gradle packages (AQLI and Aljabr)
         uses: actions/cache@v4
@@ -149,7 +151,6 @@ jobs:
           -am install
           -Dmaven.test.skip=true
 
-
       # Exercise the isolated shadow-worker trust and transport path explicitly.
       # This runs after external repository contracts have been published to Maven Local.
       - name: Verify shadow worker protocol, codec, engine, and process transport
@@ -162,7 +163,6 @@ jobs:
 
       - name: Build and Test (all modules)
         run: ./mvnw clean verify -DskipTests=false -Pci -q
-
 
       - name: Capture first-party dependency graph (report-only)
         if: always()
