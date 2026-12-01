@@ -24,6 +24,9 @@ class ModelReservationEstimatorTest {
         assertEquals("USD", result.currency().orElseThrow());
         assertEquals(new BigDecimal("6.000000000000"), result.amount().orElseThrow());
         assertEquals(Optional.of(NOW), result.pricingEffectiveFrom());
+        assertEquals("OPERATOR_CONFIGURED", result.pricingSource());
+        assertEquals(Optional.of(new BigDecimal("2")), result.inputRatePerMillion());
+        assertEquals(Optional.of(new BigDecimal("8")), result.outputRatePerMillion());
     }
 
     @Test
@@ -109,6 +112,19 @@ class ModelReservationEstimatorTest {
         assertEquals(ModelReservationEstimator.Status.UNKNOWN_RATE, missingRevision.status());
         assertEquals(ModelReservationEstimator.Status.UNKNOWN_RATE, wrongRevision.status());
         assertEquals(ModelReservationEstimator.Status.UNKNOWN_RATE, expired.status());
+    }
+
+
+    @Test
+    void roundsPositiveFractionalReservationAmountsUpRatherThanUnderReserving() {
+        ModelPricingCatalog catalog = new ModelPricingCatalog();
+        catalog.register(rate(Optional.empty(), "0.000000000001", "0", Optional.empty(),
+                NOW, Optional.empty()));
+
+        ModelReservationEstimator.Estimate result = estimator(catalog).estimate(request(
+                Optional.empty(), OptionalLong.of(1), OptionalLong.of(0), OptionalLong.of(0)));
+
+        assertEquals(new BigDecimal("0.000000000001"), result.amount().orElseThrow());
     }
 
     @Test
