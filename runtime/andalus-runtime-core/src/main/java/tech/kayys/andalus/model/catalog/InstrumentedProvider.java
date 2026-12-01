@@ -53,7 +53,7 @@ public final class InstrumentedProvider implements Provider {
     public ProviderStreamHandle streamChatCancellable(
             List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
             double temperature, int maxTokens, Consumer<StreamEvent> onEvent) {
-        return streamChatCancellable(null, messages, systemPrompt, tools, temperature, maxTokens, onEvent);
+        return streamChatCancellable(null, false, messages, systemPrompt, tools, temperature, maxTokens, onEvent);
     }
 
     @Override
@@ -61,12 +61,13 @@ public final class InstrumentedProvider implements Provider {
             tech.kayys.andalus.provider.ProviderInvocationContext invocation,
             List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
             double temperature, int maxTokens, Consumer<StreamEvent> onEvent) {
-        return streamChatCancellable(java.util.Objects.requireNonNull(invocation, "invocation is required"),
+        return streamChatCancellable(java.util.Objects.requireNonNull(invocation, "invocation is required"), true,
                 messages, systemPrompt, tools, temperature, maxTokens, onEvent);
     }
 
     private ProviderStreamHandle streamChatCancellable(
             tech.kayys.andalus.provider.ProviderInvocationContext invocation,
+            boolean invocationAware,
             List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
             double temperature, int maxTokens, Consumer<StreamEvent> onEvent) {
         long started = System.nanoTime();
@@ -78,9 +79,9 @@ public final class InstrumentedProvider implements Provider {
                 observe(event, firstTokenAt, providerError);
                 onEvent.accept(event);
             };
-            handle = invocation == null
-                    ? delegate.streamChatCancellable(messages, systemPrompt, tools, temperature, maxTokens, measuredEvents)
-                    : delegate.streamChatCancellable(invocation, messages, systemPrompt, tools, temperature, maxTokens, measuredEvents);
+            handle = invocationAware
+                    ? delegate.streamChatCancellable(invocation, messages, systemPrompt, tools, temperature, maxTokens, measuredEvents)
+                    : delegate.streamChatCancellable(messages, systemPrompt, tools, temperature, maxTokens, measuredEvents);
         } catch (RuntimeException failure) {
             record(firstTokenAt, true, started, failure);
             throw failure;
