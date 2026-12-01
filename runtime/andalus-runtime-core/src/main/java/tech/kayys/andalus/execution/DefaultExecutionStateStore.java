@@ -130,6 +130,9 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             return next;
         });
 
+        // A retry is a new attempt boundary; the next checkpoint lazily
+        // allocates a fresh identity for the incremented attempt ordinal.
+        attemptIds.remove(executionId);
         return result[0];
     }
 
