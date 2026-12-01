@@ -1,1 +1,11 @@
 # JDBC Model Usage Accounting\n\nJdbcUsageAccountingStore implements UsageAccountingStore with JDBC transactions and row-level locks. Supply a host-managed DataSource, apply the versioned PostgreSQL migration, and configure every applicable budget through an authenticated administrative path before accepting reservations. initializeSchema is for controlled tests/development only.\n\nReservations lock all budget rows in stable hierarchy order and atomically update reserved balances. Reconciliation writes a usage event, releases the reservation, and charges actual cost in one transaction. Unknown-priced usage is stored without a numeric amount and keeps the reservation held; release refuses to free a reservation while unpriced events remain.\n\nThe implementation requires SELECT FOR UPDATE support and exact currency matching. It does not derive scope membership, perform FX conversion, size reservations, or wire provider dispatch. Actual-cost overruns are charged and returned to the caller.\n
+
+## Trusted budget-scope derivation
+
+Budget scopes must be derived from a trusted execution identity snapshot at the authenticated application boundary. The caller, model output, prompt, tool arguments, and arbitrary request/context attributes must never supply a budget scope list.
+
+`TrustedBudgetScopeContext` carries the authoritative tenant, agent, execution, and optional organization/project/application identities. `HierarchicalBudgetScopeResolver` deterministically maps these into organization → tenant → project → application → agent → task scopes. Tenant, agent, and execution identity are mandatory; broader scopes are included only when the host has verified their ownership and supplied them explicitly.
+
+Composite project/application/agent/task scope keys use length-prefixed tenant-qualified encoding so delimiter characters cannot create identity collisions. A host may replace the default resolver to enforce additional ownership and hierarchy rules.
+
+This is a derivation contract, not yet provider-dispatch wiring. The production host must construct the context from verified authentication and authoritative registries, configure every emitted budget scope, and fail closed if context or any required budget configuration is absent. Do not build a production reservation path that accepts caller-provided `List<BudgetScope>` directly.
