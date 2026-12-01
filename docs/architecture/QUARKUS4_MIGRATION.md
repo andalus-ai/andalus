@@ -35,6 +35,15 @@ do not introduce Quarkus dependencies or Quarkus-specific contracts there.
    or gRPC code-generation job alone. Build the affected Quarkus modules and run
    their tests.
 
+## CI build-tool compatibility
+
+The Runtime CI keeps the AQLI/Aljabr bootstrap on its separately validated
+Gradle 9.4.0 toolchain. Gamelan's Quarkus 4.0.1 Gradle plugin requires Gradle
+9.6 or later, so CI switches to Gradle 9.6.0 specifically before building and
+publishing Gamelan artifacts. This isolates the external dependency's plugin
+requirement without changing the Framework Maven/Java contract or silently
+raising the AQLI toolchain.
+
 ## Validation gates
 
 Run in increasing scope after external Framework/AQLI/Gamelan prerequisites are
