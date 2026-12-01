@@ -461,6 +461,9 @@ public class DefaultAgentExecution implements AgentExecution {
                 : new tech.kayys.andalus.model.catalog.InstrumentedProvider(provider, orchestrationMetrics);
         Agent reactAgent = AgentBuilder.create("react")
             .withProvider(executionProvider)
+            // The Framework creates a distinct invocation ID for each actual
+            // provider stream. Supply the exact model selected by this plan.
+            .withModelId(activePlan.selectedModel())
             .withSystemPrompt(systemPrompt)
             .withTools(tools)
             .withAutoApproveTools(true)
