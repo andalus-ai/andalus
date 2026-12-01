@@ -32,8 +32,8 @@ class AgentRuntimeRegistrationGroupTest {
         AgentRuntimeRegistrationStore store = mock(AgentRuntimeRegistrationStore.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         ScheduledFuture<?> heartbeat = mock(ScheduledFuture.class);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(heartbeat);
+        doReturn(heartbeat).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         when(store.acquire(any())).thenAnswer(invocation -> {
             AgentRuntimeRegistrationRequest request = invocation.getArgument(0);
             return Optional.of(lease(token(request), AgentRuntimeStatus.STARTING));
@@ -77,8 +77,8 @@ class AgentRuntimeRegistrationGroupTest {
     void unregistersOneAgentWithoutClosingTheOther() {
         AgentRuntimeRegistrationStore store = mock(AgentRuntimeRegistrationStore.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(mock(ScheduledFuture.class));
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         when(store.acquire(any())).thenAnswer(invocation -> {
             AgentRuntimeRegistrationRequest request = invocation.getArgument(0);
             return Optional.of(lease(token(request), AgentRuntimeStatus.STARTING));
@@ -107,8 +107,8 @@ class AgentRuntimeRegistrationGroupTest {
     void rejectsDuplicateRegistrationIdentity() {
         AgentRuntimeRegistrationStore store = mock(AgentRuntimeRegistrationStore.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(mock(ScheduledFuture.class));
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         when(store.acquire(any())).thenAnswer(invocation -> {
             AgentRuntimeRegistrationRequest request = invocation.getArgument(0);
             return Optional.of(lease(token(request), AgentRuntimeStatus.STARTING));
@@ -127,8 +127,8 @@ class AgentRuntimeRegistrationGroupTest {
     void blockedDatabasePublicationDoesNotHoldGroupMembershipLock() throws Exception {
         AgentRuntimeRegistrationStore store = mock(AgentRuntimeRegistrationStore.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(mock(ScheduledFuture.class));
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         when(store.acquire(any())).thenAnswer(invocation -> {
             AgentRuntimeRegistrationRequest request = invocation.getArgument(0);
             return Optional.of(lease(token(request), AgentRuntimeStatus.STARTING));
@@ -168,8 +168,8 @@ class AgentRuntimeRegistrationGroupTest {
     void closeRacingRegistrationCleansUpTheReservedSupervisor() throws Exception {
         AgentRuntimeRegistrationStore store = mock(AgentRuntimeRegistrationStore.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(mock(ScheduledFuture.class));
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
 
         CountDownLatch acquireEntered = new CountDownLatch(1);
         CountDownLatch allowAcquire = new CountDownLatch(1);
@@ -216,8 +216,8 @@ class AgentRuntimeRegistrationGroupTest {
     void unregisterRacingAvailabilityPublicationEndsWithFencedRevocation() throws Exception {
         AgentRuntimeRegistrationStore store = mock(AgentRuntimeRegistrationStore.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(mock(ScheduledFuture.class));
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         when(store.acquire(any())).thenAnswer(invocation -> {
             AgentRuntimeRegistrationRequest request = invocation.getArgument(0);
             return Optional.of(lease(token(request), AgentRuntimeStatus.STARTING));
@@ -323,8 +323,8 @@ class AgentRuntimeRegistrationGroupTest {
     void reconcileAllReturnsIndependentResultsAndLeavesHealthyRegistrationsUntouched() {
         AgentRuntimeRegistrationStore store = mock(AgentRuntimeRegistrationStore.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(mock(ScheduledFuture.class));
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         when(store.acquire(any())).thenAnswer(invocation -> {
             AgentRuntimeRegistrationRequest request = invocation.getArgument(0);
             return Optional.of(lease(token(request), AgentRuntimeStatus.STARTING));
@@ -369,8 +369,8 @@ class AgentRuntimeRegistrationGroupTest {
     void diagnosticsAggregateCurrentReadinessWithoutExposingRegistrationIdentity() {
         AgentRuntimeRegistrationStore store = mock(AgentRuntimeRegistrationStore.class);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(mock(ScheduledFuture.class));
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         when(store.acquire(any())).thenAnswer(invocation -> {
             AgentRuntimeRegistrationRequest request = invocation.getArgument(0);
             return Optional.of(lease(token(request), AgentRuntimeStatus.STARTING));
