@@ -27,8 +27,17 @@ public record ExecutionCheckpoint(
     public ExecutionCheckpoint {
         Objects.requireNonNull(checkpointId, "checkpointId");
         Objects.requireNonNull(executionId, "executionId");
+        if (executionId.isBlank()) {
+            throw new IllegalArgumentException("executionId must not be blank");
+        }
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(phase, "phase");
+        if (attempt < 0) {
+            throw new IllegalArgumentException("attempt must not be negative");
+        }
+        if (iteration < 0) {
+            throw new IllegalArgumentException("iteration must not be negative");
+        }
         Objects.requireNonNull(context, "context");
         Objects.requireNonNull(createdAt, "createdAt");
 
