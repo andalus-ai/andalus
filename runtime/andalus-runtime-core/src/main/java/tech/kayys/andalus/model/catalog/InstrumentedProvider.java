@@ -81,14 +81,6 @@ public final class InstrumentedProvider implements Provider {
             handle = invocation == null
                     ? delegate.streamChatCancellable(messages, systemPrompt, tools, temperature, maxTokens, measuredEvents)
                     : delegate.streamChatCancellable(invocation, messages, systemPrompt, tools, temperature, maxTokens, measuredEvents);
-            /*
-             * Keep the invocation-aware overload all the way to the selected
-             * provider; otherwise this metrics decorator would erase identity.
-             */
-            /* legacy and invocation-aware paths share the same event wrapper */
-            /*
-                        observe(event, firstTokenAt, providerError);
-                        onEvent.accept(event);
         } catch (RuntimeException failure) {
             record(firstTokenAt, true, started, failure);
             throw failure;
