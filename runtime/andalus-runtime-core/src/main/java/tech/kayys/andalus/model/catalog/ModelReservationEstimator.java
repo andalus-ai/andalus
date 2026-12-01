@@ -148,8 +148,20 @@ public final class ModelReservationEstimator {
                     || outputRatePerMillion.isEmpty() || pricingSource.isBlank())) {
                 throw new IllegalArgumentException("known estimate requires currency, amount and pricing provenance");
             }
-            if (status != Status.KNOWN && amount.isPresent()) {
-                throw new IllegalArgumentException("unknown estimate must not carry a numeric amount");
+            if (status == Status.KNOWN) {
+                String code = currency.orElseThrow();
+                if (!code.matches("[A-Z]{3}") || amount.orElseThrow().signum() < 0
+                        || inputRatePerMillion.orElseThrow().signum() < 0
+                        || outputRatePerMillion.orElseThrow().signum() < 0
+                        || cachedInputRatePerMillion.filter(value -> value.signum() < 0).isPresent()) {
+                    throw new IllegalArgumentException("known estimate contains invalid currency or negative monetary values");
+                }
+            }
+            if (status != Status.KNOWN && (amount.isPresent() || currency.isPresent()
+                    || pricingEffectiveFrom.isPresent() || inputRatePerMillion.isPresent()
+                    || cachedInputRatePerMillion.isPresent() || outputRatePerMillion.isPresent()
+                    || !pricingSource.isBlank())) {
+                throw new IllegalArgumentException("unknown estimate must not carry numeric or pricing provenance");
             }
         }
 
