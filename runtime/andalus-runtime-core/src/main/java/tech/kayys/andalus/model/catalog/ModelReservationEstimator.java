@@ -69,13 +69,13 @@ public final class ModelReservationEstimator {
         }
 
         BigDecimal outputCost = price(output, rate.outputPerMillion());
-        BigDecimal amount = inputCost.add(outputCost).setScale(SCALE, RoundingMode.HALF_UP);
+        BigDecimal amount = inputCost.add(outputCost).setScale(SCALE, RoundingMode.CEILING);
         return Estimate.known(request, rate, amount);
     }
 
     private static BigDecimal price(long tokens, BigDecimal perMillion) {
         return BigDecimal.valueOf(tokens).multiply(perMillion)
-                .divide(TOKENS_PER_MILLION, SCALE, RoundingMode.HALF_UP);
+                .divide(TOKENS_PER_MILLION, SCALE, RoundingMode.CEILING);
     }
 
     public record Request(
