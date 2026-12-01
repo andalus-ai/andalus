@@ -11,4 +11,26 @@ class DockerShadowEvaluationExecutionBoundaryTest {
         DockerShadowEvaluationExecutionBoundary boundary = new DockerShadowEvaluationExecutionBoundary();
         assertEquals(ShadowEvaluationExecutionBoundary.IsolationLevel.NONE, boundary.isolationLevel());
     }
+
+    @Test
+    void malformedExecutablePathFailsReadinessInsteadOfThrowing() {
+        DockerShadowEvaluationExecutionBoundary boundary = new DockerShadowEvaluationExecutionBoundary();
+        boundary.dockerExecutable = "bad" + (char) 0 + "docker-path";
+        boundary.workerImage = "registry.example/worker@sha256:" + "a".repeat(64);
+        boundary.imageValidated = true;
+        boundary.daemonValidated = true;
+
+        assertEquals(ShadowEvaluationExecutionBoundary.IsolationLevel.NONE, boundary.isolationLevel());
+    }
+
+    @Test
+    void relativeExecutablePathFailsClosed() {
+        DockerShadowEvaluationExecutionBoundary boundary = new DockerShadowEvaluationBoundary();
+        boundary.dockerExecutable = "docker";
+        boundary.workerImage = "registry.example/worker@sha256:" + "a".repeat(64);
+        boundary.imageValidated = true;
+        boundary.daemonValidated = true;
+
+        assertEquals(ShadowEvaluationExecutionBoundary.IsolationLevel.NONE, boundary.isolationLevel());
+    }
 }

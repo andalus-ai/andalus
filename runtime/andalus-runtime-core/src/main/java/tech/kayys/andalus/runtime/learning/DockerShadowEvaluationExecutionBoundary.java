@@ -114,13 +114,22 @@ public class DockerShadowEvaluationExecutionBoundary implements ShadowEvaluation
         }
     }
 
+    /**
+     * Invalid deployment configuration must make readiness DOWN, not throw from a health check.
+     * Path.of can throw for malformed platform-specific path strings, so the entire predicate is
+     * intentionally defensive and treats every configuration/runtime validation failure as false.
+     */
     private boolean configured() {
-        return nonBlank(dockerExecutable) && java.nio.file.Path.of(dockerExecutable).isAbsolute()
-                && java.nio.file.Files.isExecutable(java.nio.file.Path.of(dockerExecutable))
-                && workerImage != null && workerImage.matches("[a-zA-Z0-9][a-zA-Z0-9._/:@-]*@sha256:[a-f0-9]{64}")
-                && imageValidated && daemonValidated
-                && unique(manifestVerifiers) && unique(trustRegistries) && unique(artifactResolvers)
-                && validLimits();
+        try {
+            return nonBlank(dockerExecutable) && java.nio.file.Path.of(dockerExecutable).isAbsolute()
+                    && java.nio.file.Files.isExecutable(java.nio.file.Path.of(dockerExecutable))
+                    && workerImage != null && workerImage.matches("[a-zA-Z0-9][a-zA-Z0-9._/:@-]*@sha256:[a-f0-9]{64}")
+                    && imageValidated && daemonValidated
+                    && unique(manifestVerifiers) && unique(trustRegistries) && unique(artifactResolvers)
+                    && validLimits();
+        } catch (RuntimeException invalidConfiguration) {
+            return false;
+        }
     }
 
     private boolean validLimits() {
