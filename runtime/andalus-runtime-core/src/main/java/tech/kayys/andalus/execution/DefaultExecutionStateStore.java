@@ -26,6 +26,8 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     private final ExecutionCheckpointStore executionCheckpointStore;
     private final Map<String, AgentExecutionState> states = new ConcurrentHashMap<>();
     private final AtomicLong eventSeq = new AtomicLong();
+    /** Stable attempt identity shared by checkpoints in the current attempt. */
+    private final Map<String, ExecutionAttemptId> attemptIds = new ConcurrentHashMap<>();
 
     public DefaultExecutionStateStore(CheckpointStore checkpointStore, EventLedger eventLedger) {
         this(checkpointStore, eventLedger, new InMemoryExecutionCheckpointStore());
@@ -128,6 +130,9 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             return next;
         });
 
+        // A retry is a new attempt boundary; the next checkpoint lazily
+        // allocates a fresh identity for the incremented attempt ordinal.
+        attemptIds.remove(executionId);
         return result[0];
     }
 
@@ -191,11 +196,24 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             String executionId, AgentContext context, Map<String, Object> metadata) {
         AgentExecutionState state = get(executionId);
 
+        ExecutionAttemptId attemptId = attemptIds.compute(executionId, (id, current) -> {
+            if (current != null) {
+                return current;
+            }
+            // Restore the attempt identity after process/service reconstruction
+            // when the latest persisted checkpoint belongs to this same attempt.
+            return executionCheckpointStore.load(id)
+                    .filter(previous -> previous.attempt() == state.attempt())
+                    .map(ExecutionCheckpoint::attemptId)
+                    .orElseGet(ExecutionAttemptId::create);
+        });
+
         ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
                 executionId,
                 state.status(),
                 state.phase(),
                 state.attempt(),
+                attemptId,
                 state.iteration(),
                 context,
                 metadata
