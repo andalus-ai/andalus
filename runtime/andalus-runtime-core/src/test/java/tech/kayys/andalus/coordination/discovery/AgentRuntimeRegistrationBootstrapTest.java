@@ -59,8 +59,8 @@ class AgentRuntimeRegistrationBootstrapTest {
         when(store.publishStatus(TOKEN, AgentRuntimeStatus.AVAILABLE, TTL))
                 .thenReturn(Optional.of(lease(TOKEN, AgentRuntimeStatus.AVAILABLE)));
         when(store.revoke(TOKEN)).thenReturn(true);
-        when(scheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
-                .thenReturn(heartbeat);
+        doReturn(heartbeat).when(scheduler).scheduleWithFixedDelay(
+                any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
 
         AgentRuntimeRegistrationBootstrap bootstrap = new AgentRuntimeRegistrationBootstrap();
         set(bootstrap, "hosts", hosts);
