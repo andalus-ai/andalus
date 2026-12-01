@@ -2,6 +2,7 @@ package tech.kayys.andalus.model.catalog;
 
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.harness.inference.planning.DefaultInferencePlanner;
+import tech.kayys.andalus.harness.inference.planning.InferenceCandidate;
 import tech.kayys.andalus.inference.catalog.ModelDescriptor;
 import tech.kayys.andalus.inference.catalog.ModelDescriptorBatch;
 import tech.kayys.andalus.inference.catalog.ModelDescriptorSource;
