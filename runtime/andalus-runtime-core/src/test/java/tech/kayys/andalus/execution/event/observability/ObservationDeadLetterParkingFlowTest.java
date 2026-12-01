@@ -59,7 +59,7 @@ class ObservationDeadLetterParkingFlowTest {
 
         assertTrue(result.reactivated());
         assertEquals(0, store.size());
-        assertEquals("recover", queue.poll().event().eventId());
+        assertEquals("recover", queue.poll().event().id());
     }
 
     private static ObservationDeadLetter letter(String id) {
