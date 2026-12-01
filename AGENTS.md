@@ -243,3 +243,17 @@ Rules:
 - Preserve deterministic hierarchy order and collision-free tenant-qualified composite scope IDs. Never silently drop a required scope or fall back to an unscoped reservation.
 - Configure every emitted budget scope before accepting reservations. Missing configuration, missing trusted identity, or failed ownership resolution must fail closed.
 - This resolver is not provider-dispatch integration. Do not claim hard model-budget enforcement until the trusted context is wired to the actual dispatch boundary and reserve/reconcile/release lifecycle.
+
+
+## Conservative model reservation estimates
+
+- Reuse `ModelPricingCatalog` and exact provider/model/revision effective-dated rates; do not add a second pricing catalog or infer prices from model names.
+- Read `docs/architecture/MODEL_RESERVATION_ESTIMATION.md` before changing reservation estimates.
+- Reservation estimates require explicit input and output token ceilings. Unknown ceilings return an unknown result; never default to zero, context-window guesses, or `InferencePlan.estimatedCost()`.
+- Cached input is a subset of input. When cached-token count is unknown, reserve at the maximum of the ordinary-input and cached-input rates; if cached pricing is missing while cached usage is possible, fail closed as incomplete.
+- When a cached-token ceiling is supplied, compare the zero-cache and maximum-cache endpoints and reserve the higher cost. Do not assume the maximum cached count will occur when cached pricing is cheaper.
+- Use `BigDecimal` and upward rounding for reservation ceilings. Never round a positive reservation estimate downward.
+- Keep exact currency, provider/model/revision, evaluation timestamp, effective interval, rate values, token ceilings, and pricing source in the estimate for auditability.
+- A known zero-cost estimate is not a positive reservation. Handle it explicitly in a future coordinator; do not invent a minimum charge.
+- The estimator is pure calculation, not proof that token ceilings are enforceable. Provider adapters must enforce the same ceilings before dispatch.
+- Unknown or incomplete estimates fail closed for hard monetary budgets. Do not include modality-specific billing until explicit bounds and exact rates are modeled.
