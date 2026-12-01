@@ -243,3 +243,12 @@ Rules:
 - Preserve deterministic hierarchy order and collision-free tenant-qualified composite scope IDs. Never silently drop a required scope or fall back to an unscoped reservation.
 - Configure every emitted budget scope before accepting reservations. Missing configuration, missing trusted identity, or failed ownership resolution must fail closed.
 - This resolver is not provider-dispatch integration. Do not claim hard model-budget enforcement until the trusted context is wired to the actual dispatch boundary and reserve/reconcile/release lifecycle.
+
+
+## Provider invocation identity propagation
+
+- When building a ReAct agent from a resolved `InferencePlan`, pass the exact selected model ID through `AgentBuilder.withModelId`; do not infer a model ID from provider identity.
+- Preserve the execution ID from the trusted runtime execution/checkpoint boundary. Framework generates a separate fresh invocation ID for each actual provider stream.
+- Any provider decorator (including metrics/observability wrappers) must override and forward the context-aware `Provider.streamChatCancellable(ProviderInvocationContext, ...)` overload. Never let a decorator silently downgrade to the legacy overload and discard invocation identity.
+- Keep model revision explicitly unknown until an authoritative source supplies it. Do not synthesize revisions from aliases or provider configuration labels.
+- Legacy provider implementations remain compatible, but their usage evidence is not sufficient for hard-budget reconciliation unless invocation-scoped attribution is independently established.
