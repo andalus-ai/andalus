@@ -13,6 +13,22 @@ import tech.kayys.andalus.execution.AgentCallerContext;
 
 class FrameworkAgentClientAdapterTest {
     @Test
+    void legacyClientWithoutExplicitSelectionFailsClosed() {
+        AgentClient legacy = request -> Uni.createFrom().item(
+                tech.kayys.andalus.agent.spi.AgentResponse.builder()
+                        .answer("must not execute")
+                        .successful(true)
+                        .build());
+        var adapter = new FrameworkAgentClientAdapter(legacy);
+        var request = AgentRequest.builder().content("Hello").build();
+        var caller = AgentCallerContext.user("tenant-a", "user-a", Set.of(), Set.of());
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                java.util.concurrent.CompletionException.class,
+                () -> adapter.execute(request, caller, "agent-a").toCompletableFuture().join());
+    }
+
+    @Test
     void adaptsCanonicalRequestAndPreservesTrustedCaller() {
         AtomicReference<tech.kayys.andalus.agent.spi.AgentRequest> legacyRequest = new AtomicReference<>();
         AtomicReference<AgentCallerContext> callerRef = new AtomicReference<>();
