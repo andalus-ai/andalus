@@ -77,6 +77,9 @@ class FrameworkAgentClientAdapterTest {
         assertEquals("user-a", legacyRequest.get().userId());
         assertEquals(OrchestrationStrategy.REACT, legacyRequest.get().strategy());
         assertEquals("tenant-a", callerRef.get().tenantId());
+        assertEquals("user-a", callerRef.get().userId());
+        assertEquals(Set.of("member"), callerRef.get().roles());
+        assertEquals(Set.of("agent:run"), callerRef.get().permissions());
         assertEquals("avatar-agent", agentIdRef.get());
         assertEquals("Hello from runtime", response.content());
         assertEquals(17, response.responseTimeMs());
