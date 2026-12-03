@@ -48,9 +48,9 @@ public class FrameworkAgentClientAdapter implements tech.kayys.andalus.agent.cli
                 .tenantId(caller.tenantId())
                 .userId(caller.userId())
                 .strategy(OrchestrationStrategy.REACT)
-                .context(request.parameters());
+                .context(request.parameters() == null ? Map.of() : request.parameters());
 
-        Map<String, Object> metadata = request.metadata();
+        Map<String, Object> metadata = request.metadata() == null ? Map.of() : request.metadata();
         Object modelId = metadata.get("modelId");
         if (modelId instanceof String value && !value.isBlank()) {
             builder.modelId(value);
