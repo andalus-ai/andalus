@@ -33,6 +33,7 @@ public interface AgentClient {
         if (agentId == null || agentId.isBlank()) {
             return Uni.createFrom().failure(new IllegalArgumentException("agentId is required"));
         }
-        return execute(request, caller);
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+                "AgentClient implementation does not support explicit agent selection"));
     }
 }
