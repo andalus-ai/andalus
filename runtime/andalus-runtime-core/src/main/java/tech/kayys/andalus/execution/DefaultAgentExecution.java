@@ -345,7 +345,8 @@ public class DefaultAgentExecution implements AgentExecution {
         final long inferenceStartTime = System.currentTimeMillis();
         try {
             long contextTokens = budget != null ? budget.contextTokens() : 8192;
-            boolean requiresToolCalling = (toolExecutor instanceof AgentToolExecutor.ToolAware ta && !ta.availableTools().isEmpty());
+            boolean requiresToolCalling = (toolExecutor instanceof AgentToolExecutor.ToolAware ta
+                    && !AgentToolAllowList.filter(ta.availableTools(), AgentToolAllowList.of(agent)).isEmpty());
             boolean requiresReasoning = (agent != null && agent.reasoner() != null);
             InferenceRequirements requirements = InferenceRequirements.of(
                     java.util.Set.of(tech.kayys.andalus.resource.Modality.TEXT),
@@ -423,9 +424,11 @@ public class DefaultAgentExecution implements AgentExecution {
         throwIfCancellationRequested();
 
         // Resolve tools from the tool executor if available.
+        // The agent definition's own tool list, when it has one, narrows the deployment's global tool set (offered and callable).
+        java.util.Set<String> allowedTools = AgentToolAllowList.of(agent);
         List<Tool> tools = new ArrayList<>();
         if (toolExecutor instanceof AgentToolExecutor.ToolAware ta) {
-            tools.addAll(ta.availableTools());
+            tools.addAll(AgentToolAllowList.filter(ta.availableTools(), allowedTools));
         }
 
         // Extract optional system prompt from agent metadata.
@@ -437,7 +440,7 @@ public class DefaultAgentExecution implements AgentExecution {
         // only permits direct fallback when the executor explicitly returns
         // ExecuteTool; approval and unknown decisions are refusals.
         tech.kayys.andalus.agent.react.BaseReActAgent.ToolExecutorBridge policyBridge =
-            ToolPolicyBridge.of(toolExecutor, toolExecutionContext, cancellationToken);
+            ToolPolicyBridge.of(toolExecutor, toolExecutionContext, cancellationToken, allowedTools);
 
         // Checkpoint bridge: persists agent context before/after each model step.
         tech.kayys.andalus.agent.react.BaseReActAgent.CheckpointBridge cpBridge =
