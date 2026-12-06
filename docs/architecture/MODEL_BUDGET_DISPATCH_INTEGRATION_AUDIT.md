@@ -181,3 +181,30 @@ Hard monetary enforcement must remain disabled until all gates pass:
 - **B5 — End-to-end validation:** provider fakes, PostgreSQL concurrency, crash/replay, partial usage, timeout and cancellation.
 
 Do not report hard monetary budget enforcement as implemented until B1–B5 are complete and validated.
+
+
+## 8. B1 implementation: invocation identity propagation
+
+The coordinated Framework change is proposed in
+[andalus-framework PR #310](https://github.com/andalus-ai/andalus-framework/pull/310).
+It adds `ProviderInvocationContext` and an additive context-aware provider
+stream overload. `BaseReActAgent` creates a fresh invocation ID for each
+actual provider stream, rather than reusing the outer execution ID.
+
+The Runtime companion change passes `InferencePlan.selectedModel()` into
+`AgentBuilder.withModelId(...)`, so the Framework invocation context receives
+the exact selected model identifier when it is available. The context carries
+the current execution ID from the checkpoint bridge. Model revision remains
+explicitly unknown until the selected plan/provider supplies an authoritative
+revision.
+
+The existing `InstrumentedProvider` decorator forwards the invocation-aware
+overload to the selected provider rather than falling back to the legacy
+overload and accidentally dropping the context. Its existing metrics behavior
+remains unchanged.
+
+This establishes identity propagation only. It does not yet prove that a
+provider adapter reports authoritative invocation-scoped usage or revision.
+Legacy providers continue to work through the compatibility overload, but
+hard-budget accounting must not treat their aggregate usage callbacks as
+invocation-scoped actual usage.

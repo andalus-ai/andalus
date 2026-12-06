@@ -245,6 +245,13 @@ Rules:
 - This resolver is not provider-dispatch integration. Do not claim hard model-budget enforcement until the trusted context is wired to the actual dispatch boundary and reserve/reconcile/release lifecycle.
 
 
+## Provider invocation identity propagation
+
+- When building a ReAct agent from a resolved `InferencePlan`, pass the exact selected model ID through `AgentBuilder.withModelId`; do not infer a model ID from provider identity.
+- Preserve the execution ID from the trusted runtime execution/checkpoint boundary. Framework generates a separate fresh invocation ID for each actual provider stream.
+- Any provider decorator (including metrics/observability wrappers) must override and forward the context-aware `Provider.streamChatCancellable(ProviderInvocationContext, ...)` overload. Never let a decorator silently downgrade to the legacy overload and discard invocation identity.
+- Keep model revision explicitly unknown until an authoritative source supplies it. Do not synthesize revisions from aliases or provider configuration labels.
+- Legacy provider implementations remain compatible, but their usage evidence is not sufficient for hard-budget reconciliation unless invocation-scoped attribution is independently established.
 ## Model budget dispatch integration
 
 - Read `docs/architecture/MODEL_BUDGET_DISPATCH_INTEGRATION_AUDIT.md` before wiring monetary reservations into agent/provider dispatch.
