@@ -105,6 +105,21 @@ class DefaultAgentToolExecutorToolProviderTest {
             public List<Tool> getTools() {
                 return java.util.Arrays.asList(tools);
             }
+
+            @Override
+            public tech.kayys.andalus.identity.ResourceId id() {
+                return null;
+            }
+
+            @Override
+            public tech.kayys.andalus.resource.ResourceType type() {
+                return null;
+            }
+
+            @Override
+            public tech.kayys.andalus.extension.Metadata metadata() {
+                return null;
+            }
         };
     }
 
