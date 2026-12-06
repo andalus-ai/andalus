@@ -252,3 +252,16 @@ Rules:
 - Any provider decorator (including metrics/observability wrappers) must override and forward the context-aware `Provider.streamChatCancellable(ProviderInvocationContext, ...)` overload. Never let a decorator silently downgrade to the legacy overload and discard invocation identity.
 - Keep model revision explicitly unknown until an authoritative source supplies it. Do not synthesize revisions from aliases or provider configuration labels.
 - Legacy provider implementations remain compatible, but their usage evidence is not sufficient for hard-budget reconciliation unless invocation-scoped attribution is independently established.
+## Model budget dispatch integration
+
+- Read `docs/architecture/MODEL_BUDGET_DISPATCH_INTEGRATION_AUDIT.md` before wiring monetary reservations into agent/provider dispatch.
+- The active agent path is `AgentExecutionService` → `DefaultAgentExecution` → runtime `tech.kayys.andalus.provider.Provider` → ReAct listener. Do not assume Framework `InferenceProvider` dispatch is authoritative for this path.
+- Budget accounting must be per actual provider invocation, not inferred from one aggregate agent execution. A ReAct run may invoke a provider multiple times.
+- Do not build `ModelUsage` by combining the selected model with aggregate `AndalusAgentListener.onUsage` counts; that callback lacks exact per-call provider/model/revision and usage provenance.
+- Do not treat `InferencePlan.estimatedCost()` as a conservative monetary reservation unless a reviewed contract establishes exact currency, pricing identity, validity, and an enforceable upper bound.
+- Hard budgets require a conservative, provenance-bearing pre-dispatch estimate. Unknown or incomplete estimates fail closed; unknown is never zero.
+- Construct invocation identity from authenticated caller context, authoritative agent identity, and execution identity. Optional organization/project/application scopes require authoritative host ownership resolution; never read them from prompts, model output, tool arguments, request metadata, or arbitrary attributes.
+- Reserve before provider invocation. Reconcile exact invocation-scoped usage idempotently. Release only when the adapter proves no billable dispatch began. After dispatch may have begun, unknown usage/cost keeps the reservation held for recovery.
+- Preserve stream, completion, error, timeout and cancellation semantics. Handle synchronous throws, null handles/stages, duplicate terminal callbacks, partial usage and process recovery.
+- Keep provider decorators/CDI wiring in Runtime. Before adding public per-invocation usage or dispatch contracts, inspect Framework SPIs and extend the canonical contract owner only where existing contracts are insufficient.
+- Do not enable or claim production hard-budget enforcement until invocation-scoped usage, estimator, durable recovery, PostgreSQL concurrency and end-to-end provider lifecycle tests pass.
