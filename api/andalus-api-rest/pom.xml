@@ -39,6 +39,12 @@
 
 
 
+        <dependency>
+            <groupId>tech.kayys.andalus</groupId>
+            <artifactId>andalus-runtime-spi</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <!-- Active agent execution and skill contracts -->
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
