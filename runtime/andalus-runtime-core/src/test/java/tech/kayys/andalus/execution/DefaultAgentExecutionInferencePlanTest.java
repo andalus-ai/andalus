@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -25,9 +26,24 @@ class DefaultAgentExecutionInferencePlanTest {
 
     private static class StubProvider implements Provider {
         private final String id;
+        private final List<ProviderInvocationContext> invocationContexts = new CopyOnWriteArrayList<>();
 
         public StubProvider(String id) {
             this.id = id;
+        }
+
+        @Override
+        public ProviderStreamHandle streamChatCancellable(
+                ProviderInvocationContext invocation,
+                List<ChatMessage> messages,
+                String systemPrompt,
+                List<ToolSpec> tools,
+                double temperature,
+                int maxTokens,
+                Consumer<StreamEvent> onEvent) {
+            invocationContexts.add(invocation);
+            return Provider.super.streamChatCancellable(
+                    invocation, messages, systemPrompt, tools, temperature, maxTokens, onEvent);
         }
 
         @Override
@@ -95,6 +111,15 @@ class DefaultAgentExecutionInferencePlanTest {
         AgentResponse response = execution.execute().toCompletableFuture().join();
         assertNotNull(response);
         assertTrue(response.success());
+        List<ProviderInvocationContext> observed = availableProviders.stream()
+                .map(provider -> (StubProvider) provider)
+                .flatMap(provider -> provider.invocationContexts.stream())
+                .toList();
+        assertFalse(observed.isEmpty());
+        assertTrue(observed.stream().allMatch(context ->
+                context.executionId().orElseThrow().equals("exec-101")));
+        assertTrue(observed.stream().map(ProviderInvocationContext::invocationId).distinct().count()
+                == observed.size());
     }
 
     @Test
