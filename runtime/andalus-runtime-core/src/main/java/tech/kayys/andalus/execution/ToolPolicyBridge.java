@@ -21,10 +21,26 @@ final class ToolPolicyBridge {
             AgentToolExecutor executor,
             AgentToolExecutionContext context,
             CancellationToken cancellation) {
+        return of(executor, context, cancellation, null);
+    }
+
+    /**
+     * @param allowedTools the tool names the agent definition lists ({@link AgentToolAllowList}), or null for no restriction. A call to any other
+     *                     tool is refused before it reaches the executor, so a model that names a tool it was not offered gets nothing.
+     */
+    static BaseReActAgent.ToolExecutorBridge of(
+            AgentToolExecutor executor,
+            AgentToolExecutionContext context,
+            CancellationToken cancellation,
+            java.util.Set<String> allowedTools) {
         if (executor == null) {
             return null;
         }
         return (invocation, directFallback) -> {
+            if (!AgentToolAllowList.permits(allowedTools, invocation.name())) {
+                throw new ToolExecutionDeniedException(
+                        "Tool " + invocation.name() + " is not in this agent's tool list and was not run");
+            }
             AgentDecision decision = executor.execute(invocation, context, cancellation).toCompletableFuture().get();
             return switch (decision) {
                 case AgentDecision.ToolCompleted tc -> tc.result();
