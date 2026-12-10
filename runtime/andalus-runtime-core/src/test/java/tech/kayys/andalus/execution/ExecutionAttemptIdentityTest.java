@@ -37,6 +37,55 @@ class ExecutionAttemptIdentityTest {
         assertThat(retry.attemptId()).isNotEqualTo(first.attemptId());
     }
 
+
+    @Test
+    void reconstructingExecutionHydratesLifecyclePositionAndStableAttemptIdentity() {
+        InMemoryExecutionCheckpointStore checkpoints = new InMemoryExecutionCheckpointStore();
+        ExecutionAttemptId attemptId = ExecutionAttemptId.of("attempt-restored-4");
+        ExecutionCheckpoint persisted = ExecutionCheckpoint.of(
+                "execution-restore",
+                ExecutionStatus.PAUSED,
+                ExecutionPhase.TOOL,
+                4,
+                attemptId,
+                17,
+                CONTEXT,
+                Map.of());
+        checkpoints.save(persisted);
+
+        DefaultAgentExecution execution = new DefaultAgentExecution(
+                "execution-restore",
+                null,
+                CONTEXT,
+                ExecutionBudget.fast(),
+                null,
+                checkpoints,
+                null,
+                java.util.List.of(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+
+        AgentExecutionState restored = execution.stateStore().get("execution-restore");
+        assertThat(execution.status()).isEqualTo(ExecutionStatus.PAUSED);
+        assertThat(restored.status()).isEqualTo(ExecutionStatus.PAUSED);
+        assertThat(restored.phase()).isEqualTo(ExecutionPhase.TOOL);
+        assertThat(restored.attempt()).isEqualTo(4);
+        assertThat(restored.iteration()).isEqualTo(17);
+        assertThat(restored.checkpointId()).isEqualTo(persisted.checkpointId().value());
+
+        ExecutionCheckpoint next = execution.stateStore().checkpoint("execution-restore", CONTEXT, Map.of());
+        assertThat(next.attemptId()).isEqualTo(attemptId);
+        assertThat(next.attempt()).isEqualTo(4);
+        assertThat(next.iteration()).isEqualTo(17);
+        assertThat(next.phase()).isEqualTo(ExecutionPhase.TOOL);
+        assertThat(next.status()).isEqualTo(ExecutionStatus.PAUSED);
+    }
+
     @Test
     void reconstructingStateStoreReusesLatestIdentityForSameAttempt() {
         InMemoryExecutionCheckpointStore checkpoints = new InMemoryExecutionCheckpointStore();
