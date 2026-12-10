@@ -105,3 +105,17 @@ flowchart TD
 - The existing Runtime checkpoint and Framework checkpoint models are not losslessly mappable today.
 - The compatibility AgentContext write is separate from the lifecycle checkpoint commit.
 - `pause()` does not suspend an active operation, and `resume()` does not restart the ReAct loop. This plan does not claim those semantics are fixed.
+
+## Runtime lifecycle hydration increment (2026-12-10)
+
+The Runtime lifecycle projection now hydrates on first access from the latest lifecycle checkpoint when one exists. Hydration restores only fields explicitly carried by that checkpoint:
+
+- execution status and phase;
+- attempt ordinal and stable ExecutionAttemptId;
+- iteration and checkpoint ID.
+
+The checkpoint timestamp is used as the best available restored timestamp for the projection. Model identity, token counters, deadline, idempotency key, heartbeat history and execution semantics are not encoded by the current checkpoint record; hydration deliberately does not claim to restore them.
+
+Retry remains a distinct operation: incrementAttempt advances the ordinal and invalidates the in-memory attempt identity so the next checkpoint receives a new identity. Reconstructing the state store and reading/checkpointing the same attempt retains the persisted identity.
+
+This is **state projection hydration**, not complete operation replay. It does not restore a provider stream, tool side effects, pending approvals, or a safe ReAct continuation point. Durable restart recovery and cooperative pause/resume remain gated on the Framework adapter contract, operation journal semantics, and safe-point implementation.
