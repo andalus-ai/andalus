@@ -72,9 +72,11 @@ flowchart TD
 - Test deterministic encoding, defensive copies, checksum rejection, schema-v1 migration behavior, and schema-v2 attempt-identity round trips.
 - Add Framework CheckpointStore contract tests for concurrent writers, stale sequence, duplicate ID, atomic visibility and immutable history.
 
-### C2 — Runtime adapter
+### C2 — Runtime adapter and lifecycle hydration
 
-- Implement the adapter only after C0/C1 are accepted.
+- Restore persisted status, phase, integer attempt, iteration, checkpoint ID and stable attempt identity into the in-memory execution state before exposing a reconstructed execution.
+- Treat restoration as hydration, not as a live transition: it must not emit duplicate lifecycle events or re-run transition policy.
+- Implement the Framework adapter only after C0/C1 are accepted.
 - Keep the adapter in Runtime; depend only on Framework execution API.
 - Reuse `AgentContextCheckpointCodec` and `ExecutionCheckpointEnvelopeCodec` for compatibility. Do not introduce a competing serialization stack.
 - Ensure persistence transaction owns sequence allocation and append.
@@ -94,7 +96,7 @@ flowchart TD
 - Attempt identity survives schema-v2 round trips and durable restart; retry allocates a distinct identity. Sequence is strictly increasing under concurrent writers and remains correct after restart.
 - No successful save is visible partially in point lookup/history.
 - Payload bytes are immutable to callers and verified before decode.
-- All AgentContext and lifecycle fields needed for recovery round-trip without defaults replacing persisted values.
+- All AgentContext and lifecycle fields needed for recovery round-trip without defaults replacing persisted values. Reconstructed state must hydrate phase, status, attempt, iteration and checkpoint identity before further writes.
 - Tenant/user/security identity and pending approval/tool semantics survive restart.
 - Existing schema-v1 records remain readable throughout migration. Because v1 did not store attempt identity, the first v1 decode allocates a new identity; the next checkpoint write persists it as v2.
 - Failure injection proves no successful pause/checkpoint response when the authoritative write fails.

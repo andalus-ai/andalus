@@ -231,8 +231,8 @@ public class DefaultAgentExecution implements AgentExecution {
         this.stateStore     = new DefaultExecutionStateStore(checkpointStore, eventLedger, this.executionCheckpointStore);
         var cp = this.executionCheckpointStore.load(id);
         if (cp.isPresent()) {
-            this.status = cp.get().status();
-            this.stateStore.changeStatus(id, this.status);
+            AgentExecutionState restored = this.stateStore.restore(cp.get());
+            this.status = restored.status();
         } else {
             AgentExecutionState existingState = this.stateStore.get(id);
             this.status = existingState != null ? existingState.status() : ExecutionStatus.PENDING;
