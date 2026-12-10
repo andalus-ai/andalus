@@ -375,26 +375,56 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         }
     }
 
+    /**
+     * Hydrates the in-memory projection from the latest lifecycle checkpoint.
+     * Fields not represented by ExecutionCheckpoint intentionally retain their
+     * documented defaults; they are not inferred from unrelated metadata.
+     */
     private AgentExecutionState newInitialState(String executionId) {
-        Instant now = Instant.now();
-        return new AgentExecutionState(
-                executionId,
-                ExecutionStatus.PENDING,
-                ExecutionPhase.INPUT,
-                0,
-                0,
-                null,
-                null,
-                null,
-                0,
-                0,
-                now,
-                now,
-                null,
-                now,
-                null,
-                ExecutionSemantics.AT_LEAST_ONCE
-        );
+        return executionCheckpointStore.load(executionId)
+                .map(checkpoint -> {
+                    Instant restoredAt = checkpoint.createdAt();
+                    attemptIds.putIfAbsent(executionId, checkpoint.attemptId());
+                    return new AgentExecutionState(
+                            executionId,
+                            checkpoint.status(),
+                            checkpoint.phase(),
+                            checkpoint.attempt(),
+                            checkpoint.iteration(),
+                            checkpoint.checkpointId().value(),
+                            null,
+                            null,
+                            0,
+                            0,
+                            restoredAt,
+                            restoredAt,
+                            null,
+                            restoredAt,
+                            null,
+                            ExecutionSemantics.AT_LEAST_ONCE
+                    );
+                })
+                .orElseGet(() -> {
+                    Instant now = Instant.now();
+                    return new AgentExecutionState(
+                            executionId,
+                            ExecutionStatus.PENDING,
+                            ExecutionPhase.INPUT,
+                            0,
+                            0,
+                            null,
+                            null,
+                            null,
+                            0,
+                            0,
+                            now,
+                            now,
+                            null,
+                            now,
+                            null,
+                            ExecutionSemantics.AT_LEAST_ONCE
+                    );
+                });
     }
 
     private AgentExecutionState copyWithStatus(AgentExecutionState state, ExecutionStatus status) {
