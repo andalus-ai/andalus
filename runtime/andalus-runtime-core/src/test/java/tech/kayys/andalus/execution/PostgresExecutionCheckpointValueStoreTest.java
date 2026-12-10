@@ -1,0 +1,172 @@
+package tech.kayys.andalus.execution;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.postgresql.ds.PGSimpleDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tech.kayys.andalus.agent.AgentContext;
+import tech.kayys.andalus.execution.snapshot.AgentContextCheckpointCodec;
+import tech.kayys.andalus.execution.snapshot.AgentMessageCheckpointCodec;
+import tech.kayys.andalus.execution.snapshot.ArtifactCheckpointCodec;
+import tech.kayys.andalus.execution.snapshot.CheckpointValueCodec;
+import tech.kayys.andalus.execution.snapshot.ContextDataCheckpointCodec;
+import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointEnvelopeCodec;
+import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointValueJsonCodec;
+import tech.kayys.andalus.execution.snapshot.OutputResultCheckpointCodec;
+
+@Testcontainers(disabledWithoutDocker = true)
+class PostgresExecutionCheckpointValueStoreTest {
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    private static DataSource dataSource;
+    private static PostgresExecutionCheckpointValueStore firstNode;
+    private static PostgresExecutionCheckpointValueStore secondNode;
+
+    @BeforeAll
+    static void initializeDatabase() throws Exception {
+        PGSimpleDataSource postgres = new PGSimpleDataSource();
+        postgres.setURL(POSTGRES.getJdbcUrl());
+        postgres.setUser(POSTGRES.getUsername());
+        postgres.setPassword(POSTGRES.getPassword());
+        dataSource = postgres;
+
+        try (var connection = dataSource.getConnection();
+             var statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE andalus_execution_checkpoints (
+                        checkpoint_order BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                        execution_id VARCHAR(512) NOT NULL,
+                        checkpoint_id VARCHAR(512) NOT NULL,
+                        schema_version INTEGER NOT NULL CHECK (schema_version > 0),
+                        created_at TIMESTAMPTZ NOT NULL,
+                        checkpoint_json JSONB NOT NULL,
+                        CONSTRAINT uq_andalus_execution_checkpoint UNIQUE (execution_id, checkpoint_id)
+                    )
+                    """);
+            statement.execute("""
+                    CREATE INDEX idx_andalus_execution_checkpoints_history
+                    ON andalus_execution_checkpoints (execution_id, checkpoint_order ASC)
+                    """);
+            statement.execute("""
+                    CREATE INDEX idx_andalus_execution_checkpoints_latest
+                    ON andalus_execution_checkpoints (execution_id, checkpoint_order DESC)
+                    """);
+        }
+
+        ExecutionCheckpointValueJsonCodec codec =
+                new ExecutionCheckpointValueJsonCodec(new ObjectMapper());
+        firstNode = new PostgresExecutionCheckpointValueStore(dataSource, codec);
+        secondNode = new PostgresExecutionCheckpointValueStore(dataSource, codec);
+    }
+
+    @BeforeEach
+    void clearCheckpoints() throws Exception {
+        try (var connection = dataSource.getConnection();
+             var statement = connection.createStatement()) {
+            statement.execute("DELETE FROM andalus_execution_checkpoints");
+        }
+    }
+
+    @Test
+    void persistsAcrossIndependentStoreInstancesAndPreservesAppendOrder() {
+        var first = checkpoint("exec-a", "cp-1", 1, "2026-12-10T09:00:00Z");
+        var second = checkpoint("exec-a", "cp-2", 2, "2026-12-10T08:00:00Z");
+        firstNode.save(first);
+        secondNode.save(second);
+
+        assertEquals(second, firstNode.loadLatest("exec-a").orElseThrow());
+        assertEquals(first, secondNode.load("exec-a", "cp-1").orElseThrow());
+        assertEquals(List.of(first, second), firstNode.history("exec-a"));
+    }
+
+    @Test
+    void rejectsDuplicateCheckpointIdentityWithoutReplacingOriginal() {
+        var original = checkpoint("exec-b", "cp-1", 1, "2026-12-10T09:00:00Z");
+        firstNode.save(original);
+
+        assertThrows(IllegalStateException.class,
+                () -> secondNode.save(checkpoint("exec-b", "cp-1", 2, "2026-12-10T10:00:00Z")));
+        assertEquals(List.of(original), firstNode.history("exec-b"));
+    }
+
+    @Test
+    void isolatesExecutionsAndDeletesOnlyRequestedHistory() {
+        var a = checkpoint("exec-a", "cp-a", 1, "2026-12-10T09:00:00Z");
+        var b = checkpoint("exec-b", "cp-b", 1, "2026-12-10T09:00:00Z");
+        firstNode.save(a);
+        firstNode.save(b);
+
+        firstNode.delete("exec-a");
+
+        assertTrue(firstNode.history("exec-a").isEmpty());
+        assertFalse(firstNode.history("exec-b").isEmpty());
+        assertTrue(firstNode.loadLatest("exec-a").isEmpty());
+    }
+
+    @Test
+    void concurrentWritersKeepACompleteDeterministicHistory() {
+        List<CompletableFuture<Void>> writes = IntStream.range(0, 24)
+                .mapToObj(index -> CompletableFuture.runAsync(() ->
+                        secondNode.save(checkpoint("exec-concurrent", "cp-" + index,
+                                index, "2026-12-10T09:00:00Z"))))
+                .toList();
+        CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new)).join();
+
+        List<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> history =
+                firstNode.history("exec-concurrent");
+        assertEquals(24, history.size());
+        assertEquals(history.get(history.size() - 1),
+                firstNode.loadLatest("exec-concurrent").orElseThrow());
+        assertEquals(24, history.stream().map(
+                ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue::checkpointId).distinct().count());
+    }
+
+    @Test
+    void validatesIdentifiersAndSchemaBeforeWriting() {
+        assertThrows(IllegalArgumentException.class, () -> firstNode.loadLatest(" "));
+        var valid = checkpoint("exec-c", "cp-c", 1, "2026-12-10T09:00:00Z");
+        var unsupported = new ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue(
+                99, valid.checkpointId(), valid.executionId(), valid.status(), valid.phase(),
+                valid.attempt(), valid.iteration(), valid.context(), valid.createdAt(), valid.metadata());
+        assertThrows(IllegalArgumentException.class, () -> firstNode.save(unsupported));
+    }
+
+    private static ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue checkpoint(
+            String executionId, String checkpointId, int iteration, String createdAt) {
+        CheckpointValueCodec values = new CheckpointValueCodec();
+        ArtifactCheckpointCodec artifacts = new ArtifactCheckpointCodec(values);
+        AgentContextCheckpointCodec contexts = new AgentContextCheckpointCodec(
+                values, artifacts,
+                new AgentMessageCheckpointCodec(values, artifacts),
+                new ContextDataCheckpointCodec(values),
+                new OutputResultCheckpointCodec(values, artifacts));
+        ExecutionCheckpointEnvelopeCodec envelope = new ExecutionCheckpointEnvelopeCodec(contexts, values);
+        ExecutionCheckpoint checkpoint = new ExecutionCheckpoint(
+                new ExecutionCheckpointId(checkpointId),
+                executionId,
+                ExecutionStatus.RUNNING,
+                ExecutionPhase.INFERENCE,
+                1,
+                iteration,
+                AgentContext.builder().sessionId("session-" + executionId).build(),
+                Instant.parse(createdAt),
+                Map.of("tenantId", "tenant-1", "attempt", iteration));
+        return envelope.encode(checkpoint);
+    }
+}
