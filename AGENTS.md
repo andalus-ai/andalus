@@ -33,6 +33,7 @@ This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GU
 - Keep dependency versions in parent dependency management/BOMs where practical. Do not add an ad-hoc version if the project already manages it.
 - Avoid adding direct dependencies to Quarkus or infrastructure libraries in modules that should remain framework-neutral.
 - Do not change artifact coordinates, publishing destinations, module membership or release versions without checking both repositories and documenting the migration.
+- Runtime CI, publishing and Javadoc workflows must install the complete direct Framework dependency closure before building the Runtime reactor. The gRPC API consumes `andalus-project`, `andalus-orchestration` and `andalus-hitl`; update all three bootstrap lists when that closure changes. Do not add new `tech.kayys.andalus:andalus-aqli-sdk` dependencies. The gRPC module does not need it; remaining legacy API/CLI consumers must be migrated separately. New AQLI integrations use canonical `tech.kayys.aqli` coordinates.
 
 ## Tests and quality
 
