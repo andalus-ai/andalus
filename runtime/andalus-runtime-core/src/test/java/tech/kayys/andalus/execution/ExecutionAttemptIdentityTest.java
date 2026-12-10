@@ -52,25 +52,32 @@ class ExecutionAttemptIdentityTest {
     @Test
     void reconstructingStateStoreHydratesNonZeroAttemptAndExecutionPosition() {
         InMemoryExecutionCheckpointStore checkpoints = new InMemoryExecutionCheckpointStore();
-        DefaultExecutionStateStore firstState = new DefaultExecutionStateStore(null, null, checkpoints);
-
-        firstState.transitionStatus("execution-2", ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
-        firstState.incrementAttempt("execution-2");
-        firstState.transition("execution-2", ExecutionPhase.TOOL, Map.of());
-        ExecutionCheckpoint persisted = firstState.checkpoint("execution-2", CONTEXT, Map.of());
+        ExecutionAttemptId attemptId = ExecutionAttemptId.create();
+        ExecutionCheckpoint persisted = ExecutionCheckpoint.of(
+                "execution-2",
+                ExecutionStatus.RUNNING,
+                ExecutionPhase.TOOL,
+                4,
+                attemptId,
+                9,
+                CONTEXT,
+                Map.of()
+        );
+        checkpoints.save(persisted);
 
         DefaultExecutionStateStore reconstructed =
                 new DefaultExecutionStateStore(null, null, checkpoints);
         AgentExecutionState restored = reconstructed.get("execution-2");
         ExecutionCheckpoint next = reconstructed.checkpoint("execution-2", CONTEXT, Map.of());
 
-        assertThat(restored.status()).isEqualTo(persisted.status());
-        assertThat(restored.phase()).isEqualTo(persisted.phase());
-        assertThat(restored.attempt()).isEqualTo(1);
-        assertThat(restored.iteration()).isEqualTo(persisted.iteration());
+        assertThat(restored.status()).isEqualTo(ExecutionStatus.RUNNING);
+        assertThat(restored.phase()).isEqualTo(ExecutionPhase.TOOL);
+        assertThat(restored.attempt()).isEqualTo(4);
+        assertThat(restored.iteration()).isEqualTo(9);
         assertThat(restored.checkpointId()).isEqualTo(persisted.checkpointId().value());
-        assertThat(next.attempt()).isEqualTo(persisted.attempt());
-        assertThat(next.attemptId()).isEqualTo(persisted.attemptId());
+        assertThat(next.attempt()).isEqualTo(4);
+        assertThat(next.iteration()).isEqualTo(9);
+        assertThat(next.attemptId()).isEqualTo(attemptId);
     }
 
     @Test
