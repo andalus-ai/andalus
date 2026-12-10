@@ -1,6 +1,6 @@
 # Runtime–Framework Checkpoint Migration Plan
 
-- **Status:** Design and source-evidence checkpoint; implementation not yet approved
+- **Status:** Runtime attempt identity and schema-v2 persistence implemented; Framework adapter and durable recovery remain pending
 - **Date:** 2026-11-30
 - **Repositories:** `andalus-ai/andalus`, `andalus-ai/andalus-framework`
 - **Framework decision:** [ADR-0004 — Runtime adapter boundary](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/ADR-0004-runtime-checkpoint-adapter-boundary.md)
@@ -8,7 +8,7 @@
 
 ## Executive decision
 
-Do not replace Runtime's current checkpoint stores with a thin adapter over Framework `CheckpointStore` yet. The Framework API requires stable `AttemptId`, monotonically increasing sequence, immutable payload bytes and an integrity manifest. Runtime's current lifecycle checkpoint has integer attempt/iteration fields and an `AgentContext`, but no Framework attempt identity, sequence or manifest. A direct mapping would invent or lose recovery semantics.
+Do not replace Runtime's current checkpoint stores with a thin adapter over Framework `CheckpointStore` yet. The Framework API requires stable `AttemptId`, monotonically increasing sequence, immutable payload bytes and an integrity manifest. Runtime lifecycle checkpoints now carry a stable `ExecutionAttemptId`, and envelope schema v2 persists it. Runtime still has no Framework sequence or manifest on its lifecycle record, so a direct adapter would still invent or lose recovery semantics.
 
 The next implementation slice is therefore **contract preparation and conformance**, not a speculative adapter.
 
@@ -16,8 +16,8 @@ The next implementation slice is therefore **contract preparation and conformanc
 
 | Runtime source | Current responsibility | Limitation |
 |---|---|---|
-| `ExecutionCheckpoint` | Runtime lifecycle ID, execution ID, status, phase, integer attempt/iteration, AgentContext, timestamp, metadata | No stable AttemptId, sequence or manifest |
-| `ExecutionCheckpointEnvelopeCodec` | Schema-v1 explicit encoding of lifecycle envelope | Does not encode Framework attempt/sequence/manifest fields |
+| `ExecutionCheckpoint` | Runtime lifecycle ID, execution ID, status, phase, integer attempt/iteration, stable `ExecutionAttemptId`, AgentContext, timestamp, metadata | No Framework sequence or manifest |
+| `ExecutionCheckpointEnvelopeCodec` | Schema-v2 explicit encoding; persists `ExecutionAttemptId`; reads schema-v1 | Does not encode Framework sequence or manifest. A v1 record has no persisted attempt identity; decode allocates a new identity, which is persisted on the next checkpoint write |
 | `AgentContextCheckpointCodec` | Schema-v1 allow-listed AgentContext value encoding | Must remain the source for legacy payload compatibility |
 | `EncodedExecutionCheckpointStore` | Encodes Runtime checkpoints into `ExecutionCheckpointValueStore` | Persistence semantics are delegated to that store |
 | `ExecutionCheckpointValueStore` | Save/load/latest/history/delete for Runtime DTOs | Interface documentation does not itself guarantee atomic sequence allocation, idempotency or crash durability |
@@ -27,7 +27,7 @@ The Framework canonical port is `tech.kayys.andalus.execution.checkpoint.Checkpo
 
 ## Non-negotiable design constraints
 
-1. Preserve schema-v1 decoding for all existing Runtime checkpoint records.
+1. Preserve schema-v1 decoding for all existing Runtime checkpoint records; schema v2 is the write format and includes the stable attempt identity.
 2. Do not use Java native serialization, Jackson default typing, class-name-based instantiation or lossy stringification.
 3. Do not map integer attempt to `AttemptId` without a stable identity contract.
 4. Do not allocate sequence from wall-clock timestamps, list size, or a process-local counter.
@@ -58,7 +58,7 @@ flowchart TD
 
 ### C0 — Contract readiness
 
-- Specify stable attempt identity across retry and restart.
+- Preserve the Runtime `ExecutionAttemptId` unchanged across checkpoints in one attempt; allocate a new identity at a retry boundary and persist it in envelope schema v2. Framework `AttemptId` mapping must preserve the exact value.
 - Specify sequence allocation and atomicity boundary.
 - Specify idempotency behavior for same checkpoint ID and conflicting content.
 - Define canonical manifest population and missing external-resource behavior.
@@ -66,15 +66,17 @@ flowchart TD
 
 ### C1 — Codec and conformance
 
-- Define a versioned Runtime checkpoint payload DTO that composes the existing AgentContext value DTO rather than creating a second context codec.
+- Define a versioned Runtime checkpoint payload DTO that composes the existing AgentContext value DTO rather than creating a second context codec. Schema v2 includes `ExecutionAttemptId`; schema v1 remains readable but cannot recover an identity absent from the stored record.
 - Preserve status, phase, attempt, iteration, timestamps and metadata.
 - Reject unsupported schema versions and unknown value tags.
-- Test deterministic encoding, defensive copies, checksum rejection and complete round trips.
+- Test deterministic encoding, defensive copies, checksum rejection, schema-v1 migration behavior, and schema-v2 attempt-identity round trips.
 - Add Framework CheckpointStore contract tests for concurrent writers, stale sequence, duplicate ID, atomic visibility and immutable history.
 
-### C2 — Runtime adapter
+### C2 — Runtime adapter and lifecycle hydration
 
-- Implement the adapter only after C0/C1 are accepted.
+- Restore persisted status, phase, integer attempt, iteration, checkpoint ID and stable attempt identity into the in-memory execution state before exposing a reconstructed execution.
+- Treat restoration as hydration, not as a live transition: it must not emit duplicate lifecycle events or re-run transition policy.
+- Implement the Framework adapter only after C0/C1 are accepted.
 - Keep the adapter in Runtime; depend only on Framework execution API.
 - Reuse `AgentContextCheckpointCodec` and `ExecutionCheckpointEnvelopeCodec` for compatibility. Do not introduce a competing serialization stack.
 - Ensure persistence transaction owns sequence allocation and append.
@@ -91,12 +93,12 @@ flowchart TD
 ## Acceptance criteria
 
 - Same checkpoint ID + same payload is idempotent; same ID + different payload is rejected.
-- Sequence is strictly increasing under concurrent writers and remains correct after restart.
+- Attempt identity survives schema-v2 round trips and durable restart; retry allocates a distinct identity. Sequence is strictly increasing under concurrent writers and remains correct after restart.
 - No successful save is visible partially in point lookup/history.
 - Payload bytes are immutable to callers and verified before decode.
-- All AgentContext and lifecycle fields needed for recovery round-trip without defaults replacing persisted values.
+- All AgentContext and lifecycle fields needed for recovery round-trip without defaults replacing persisted values. Reconstructed state must hydrate phase, status, attempt, iteration and checkpoint identity before further writes.
 - Tenant/user/security identity and pending approval/tool semantics survive restart.
-- Existing schema-v1 records remain readable throughout migration.
+- Existing schema-v1 records remain readable throughout migration. Because v1 did not store attempt identity, the first v1 decode allocates a new identity; the next checkpoint write persists it as v2.
 - Failure injection proves no successful pause/checkpoint response when the authoritative write fails.
 
 ## Current limitations
