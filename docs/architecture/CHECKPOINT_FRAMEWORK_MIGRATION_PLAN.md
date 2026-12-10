@@ -119,3 +119,12 @@ The checkpoint timestamp is used as the best available restored timestamp for th
 Retry remains a distinct operation: incrementAttempt advances the ordinal and invalidates the in-memory attempt identity so the next checkpoint receives a new identity. Reconstructing the state store and reading/checkpointing the same attempt retains the persisted identity.
 
 This is **state projection hydration**, not complete operation replay. It does not restore a provider stream, tool side effects, pending approvals, or a safe ReAct continuation point. Durable restart recovery and cooperative pause/resume remain gated on the Framework adapter contract, operation journal semantics, and safe-point implementation.
+
+
+## Lifecycle status mutation hardening (2026-12-10)
+
+The `ExecutionStateStore.changeStatus(executionId, status)` method was an unconditional state assignment and could bypass `ExecutionLifecycleRules`. The method is retained for source compatibility but deprecated. The default implementation now reads the current status and delegates to `transitionStatus(executionId, expectedCurrent, newStatus)`, which validates the transition and performs the expected-state comparison atomically under the per-execution state-map computation.
+
+New and migrated callers should use `transitionStatus` directly and supply the expected current status. A concurrent state change between the compatibility wrapper's read and transition is rejected as a stale transition; callers must re-read and make an explicit decision rather than silently overwriting newer state.
+
+Checkpoint hydration remains a separate reconstruction path and does not emit live lifecycle transition events. It is not exposed as an unrestricted status setter. The compatibility method is not removed in this increment because downstream and external implementations may still compile against the interface; removal requires a separately reviewed breaking-change window.
