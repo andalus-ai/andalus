@@ -57,7 +57,7 @@ Do not add Runtime-local duplicate contracts to work around a Framework API gap 
 
 The Runtime root reactor consumes Framework modules that are built in a separate repository. CI, publishing, and aggregate Javadoc workflows must install the full direct Framework dependency closure before invoking the Runtime reactor. The gRPC transport module currently consumes `andalus-project`, `andalus-orchestration`, and `andalus-hitl` in addition to the shared runtime/agent contracts; keep those modules in all three bootstrap lists.
 
-The old `tech.kayys.andalus:andalus-aqli-sdk` coordinate is not an AQLI-published artifact and is not referenced by gRPC source. Do not reintroduce it as a Maven dependency. AQLI SPI/SDK artifacts are bootstrapped from the AQLI Gradle composite build using their canonical `tech.kayys.aqli` coordinates.
+The old `tech.kayys.andalus:andalus-aqli-sdk` coordinate is not an AQLI-published artifact and is not referenced by gRPC source, so the gRPC module must not depend on it. A few legacy API/CLI modules still declare it and require a separate migration to canonical `tech.kayys.aqli` SDK artifacts; retain the parent version property until those consumers are migrated. New AQLI SPI/SDK integrations must use the canonical `tech.kayys.aqli` coordinates bootstrapped from the AQLI Gradle composite build.
 
 ## 6. Maven enforcement rollout
 
