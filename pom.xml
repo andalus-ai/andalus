@@ -30,7 +30,6 @@
         <maven.compiler.release>25</maven.compiler.release>
         <aqli.version>0.1.0-SNAPSHOT</aqli.version>
         <gamelan.version>1.0.0-SNAPSHOT</gamelan.version>
-        <andalus-aqli-sdk.version>1.0.0-SNAPSHOT</andalus-aqli-sdk.version>
         <maven.compiler.plugin.version>3.13.0</maven.compiler.plugin.version>
         <jandex.maven.plugin.version>3.2.7</jandex.maven.plugin.version>
         <quarkus.platform.version>4.0.1</quarkus.platform.version>
@@ -59,11 +58,6 @@
                 <groupId>tech.kayys.andalus</groupId>
                 <artifactId>andalus-tool</artifactId>
                 <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>tech.kayys.andalus</groupId>
-                <artifactId>andalus-aqli-sdk</artifactId>
-                <version>${andalus-aqli-sdk.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
