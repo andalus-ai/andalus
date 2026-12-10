@@ -140,6 +140,25 @@ class DurableAgentLifecycleTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
+    void testChangeStatusCompatibilityWrapperUsesLifecycleRules() {
+        String execId = "exec-change-status-guarded";
+
+        AgentExecutionState running = stateStore.changeStatus(execId, ExecutionStatus.RUNNING);
+        assertEquals(ExecutionStatus.RUNNING, running.status());
+
+        AgentExecutionState paused = stateStore.changeStatus(execId, ExecutionStatus.PAUSED);
+        assertEquals(ExecutionStatus.PAUSED, paused.status());
+
+        stateStore.changeStatus(execId, ExecutionStatus.RUNNING);
+        stateStore.changeStatus(execId, ExecutionStatus.COMPLETED);
+
+        assertThrows(InvalidExecutionTransitionException.class,
+                () -> stateStore.changeStatus(execId, ExecutionStatus.RUNNING));
+        assertEquals(ExecutionStatus.COMPLETED, stateStore.get(execId).status());
+    }
+
+    @Test
     void testChangeStatusAndAttempt() {
         String execId = "exec-attempt-1";
         stateStore.get(execId);
