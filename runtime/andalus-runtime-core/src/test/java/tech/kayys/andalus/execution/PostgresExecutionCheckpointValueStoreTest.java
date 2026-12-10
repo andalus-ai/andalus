@@ -96,7 +96,19 @@ class PostgresExecutionCheckpointValueStoreTest {
     }
 
     @Test
-    void rejectsDuplicateCheckpointIdentityWithoutReplacingOriginal() {
+    void acceptsIdenticalReplayAfterUncertainCommitWithoutAppendingHistory() {
+        var original = checkpoint("exec-b", "cp-1", 1, "2026-12-10T09:00:00Z");
+        firstNode.save(original);
+
+        // A second node may retry after losing the first commit acknowledgement.
+        secondNode.save(original);
+
+        assertEquals(original, firstNode.loadLatest("exec-b").orElseThrow());
+        assertEquals(List.of(original), firstNode.history("exec-b"));
+    }
+
+    @Test
+    void rejectsConflictingReuseOfCheckpointIdentityWithoutReplacingOriginal() {
         var original = checkpoint("exec-b", "cp-1", 1, "2026-12-10T09:00:00Z");
         firstNode.save(original);
 
