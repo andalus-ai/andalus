@@ -200,6 +200,13 @@ Framework repository.
 - Preserve the legacy resume path and its consumers until the new path has contract tests,
   restart/round-trip coverage, an explicit compatibility window, and a coordinated Framework +
   Runtime release decision.
+- The default CDI lifecycle checkpoint store is `InMemoryExecutionCheckpointStore`. PostgreSQL
+  persistence is opt-in with the build-time property `andalus.execution.checkpoint-store=postgres`;
+  the host application must provide a PostgreSQL DataSource/driver and apply the Runtime migration.
+- The PostgreSQL value store orders Runtime envelopes with a database-generated identity and must
+  accept semantically identical `(executionId, checkpointId)` replays while rejecting conflicting
+  content. This order is not Framework `SequencedCheckpointStore` sequence and must not be mapped
+  implicitly. Durable envelope storage is not full ReAct loop recovery.
 - Do not remove `andalus-engine` as a whole to address the old checkpoint FQN collision:
   Runtime's `DefaultExecutionEngine` implements the Framework engine `ExecutionEngine`
   contract. The Framework-side fix is to remove only the unused colliding engine

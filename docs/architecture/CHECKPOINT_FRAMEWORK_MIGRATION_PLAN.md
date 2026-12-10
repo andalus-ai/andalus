@@ -1,6 +1,6 @@
 # Runtime–Framework Checkpoint Migration Plan
 
-- **Status:** Runtime attempt identity and schema-v2 persistence implemented; Framework adapter and durable recovery remain pending
+- **Status:** Runtime schema-v2 persistence and opt-in PostgreSQL value-store wiring implemented; Framework-native checkpoint adapter and full execution recovery remain pending
 - **Date:** 2026-11-30
 - **Repositories:** `andalus-ai/andalus`, `andalus-ai/andalus-framework`
 - **Framework decision:** [ADR-0004 — Runtime adapter boundary](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/ADR-0004-runtime-checkpoint-adapter-boundary.md)
@@ -20,7 +20,7 @@ The next implementation slice is therefore **contract preparation and conformanc
 | `ExecutionCheckpointEnvelopeCodec` | Schema-v2 explicit encoding; persists `ExecutionAttemptId`; reads schema-v1 | Does not encode Framework sequence or manifest. A v1 record has no persisted attempt identity; decode allocates a new identity, which is persisted on the next checkpoint write |
 | `AgentContextCheckpointCodec` | Schema-v1 allow-listed AgentContext value encoding | Must remain the source for legacy payload compatibility |
 | `EncodedExecutionCheckpointStore` | Encodes Runtime checkpoints into `ExecutionCheckpointValueStore` | Persistence semantics are delegated to that store |
-| `ExecutionCheckpointValueStore` | Save/load/latest/history/delete for Runtime DTOs | Interface documentation does not itself guarantee atomic sequence allocation, idempotency or crash durability |
+| `ExecutionCheckpointValueStore` | Runtime DTO persistence; PostgreSQL implementation commits JSONB envelopes transactionally, orders by a database-generated identity and accepts identical replay | PostgreSQL is opt-in via `andalus.execution.checkpoint-store=postgres`; the host must provide a PostgreSQL DataSource/driver and apply the migration. Its order is not the Framework sequence/manifest contract |
 | Runtime-SPI `CheckpointStore` | Legacy semantic AgentContext snapshot path | Separate sequential write; can diverge from lifecycle checkpoint |
 
 The Framework canonical port is `tech.kayys.andalus.execution.checkpoint.CheckpointStore` in `andalus-execution-api`. Its record carries checkpoint ID, execution ID, Framework `AttemptId`, sequence, payload bytes, manifest, timestamp and metadata. Its store contract requires atomic append and strictly increasing accepted sequences.
@@ -103,7 +103,7 @@ flowchart TD
 
 ## Current limitations
 
-- The current default stores are in-memory; no crash-durability claim is made.
+- In-memory remains the default when `andalus.execution.checkpoint-store` is absent. PostgreSQL persistence is opt-in with `andalus.execution.checkpoint-store=postgres` and a host-provided PostgreSQL DataSource/driver. Even when enabled, this Runtime value store is not yet the Framework `SequencedCheckpointStore` adapter, and complete execution-loop recovery is not proven.
 - The existing Runtime checkpoint and Framework checkpoint models are not losslessly mappable today.
 - The compatibility AgentContext write is separate from the lifecycle checkpoint commit.
 - `pause()` does not suspend an active operation, and `resume()` does not restart the ReAct loop. This plan does not claim those semantics are fixed.

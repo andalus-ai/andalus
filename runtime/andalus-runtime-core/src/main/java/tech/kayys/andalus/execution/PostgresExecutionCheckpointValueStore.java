@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
 import jakarta.enterprise.context.ApplicationScoped;
+import io.quarkus.arc.properties.IfBuildProperty;
 import jakarta.inject.Inject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Connection;
@@ -27,6 +28,7 @@ import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointValueJsonCodec;
  * between runtime nodes.</p>
  */
 @ApplicationScoped
+@IfBuildProperty(name = "andalus.execution.checkpoint-store", stringValue = "postgres")
 public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpointValueStore {
     private static final String LOCK_EXECUTION = """
             SELECT pg_advisory_xact_lock(hashtextextended(?, 0))
@@ -46,6 +48,11 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
             """;
     private static final String SELECT_ONE = """
             SELECT checkpoint_json::text
+            FROM andalus_execution_checkpoints
+            WHERE execution_id = ? AND checkpoint_id = ?
+            """;
+    private static final String SELECT_IDENTICAL = """
+            SELECT schema_version = ? AND checkpoint_json = ?::jsonb
             FROM andalus_execution_checkpoints
             WHERE execution_id = ? AND checkpoint_id = ?
             """;
@@ -90,8 +97,9 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
                 statement.setInt(3, checkpoint.schemaVersion());
                 statement.setTimestamp(4, Timestamp.from(Instant.parse(checkpoint.createdAt())));
                 statement.setString(5, json);
-                if (statement.executeUpdate() != 1) {
-                    throw new IllegalStateException("Execution checkpoint already exists: "
+                if (statement.executeUpdate() != 1 && !isIdenticalReplay(
+                        connection, checkpoint, json)) {
+                    throw new IllegalStateException("Conflicting execution checkpoint identity: "
                             + checkpoint.executionId() + "/" + checkpoint.checkpointId());
                 }
                 connection.commit();
@@ -163,6 +171,24 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
             }
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to delete execution checkpoints", exception);
+        }
+    }
+
+    /**
+     * Accepts a retry after an uncertain commit only when the existing row is
+     * semantically identical. PostgreSQL JSONB equality ignores object-key
+     * ordering and insignificant JSON whitespace.
+     */
+    private static boolean isIdenticalReplay(
+            Connection connection, ExecutionCheckpointValue checkpoint, String json) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(SELECT_IDENTICAL)) {
+            statement.setInt(1, checkpoint.schemaVersion());
+            statement.setString(2, json);
+            statement.setString(3, checkpoint.executionId());
+            statement.setString(4, checkpoint.checkpointId());
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() && result.getBoolean(1);
+            }
         }
     }
 

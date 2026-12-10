@@ -15,6 +15,8 @@ The operations are sequential and are not a cross-store transaction.
 | Optional event-ledger append after primary commit | Log failure; do not report the already committed checkpoint as failed |
 | Compatibility AgentContext store save | Separate sequential write; failure remains visible and can leave a lifecycle checkpoint without a matching compatibility snapshot |
 | Process restart with in-memory stores | No crash durability guarantee |
+| PostgreSQL value store selected | Versioned Runtime envelope is committed transactionally in JSONB; identical checkpoint replay is idempotent and conflicting identity reuse is rejected |
+| PostgreSQL value store not selected | Runtime uses the process-local `InMemoryExecutionCheckpointStore`; PostgreSQL class presence alone does not make persistence active |
 
 A fault-injection test now verifies that a primary-store exception propagates and leaves the checkpoint ID unpublished. A separate test verifies that an event-ledger exception after commit does not make the primary save appear to fail.
 
