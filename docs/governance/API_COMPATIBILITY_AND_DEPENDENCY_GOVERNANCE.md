@@ -53,6 +53,12 @@ Do not add Runtime-local duplicate contracts to work around a Framework API gap 
 - Avoid dependency cycles and duplicate classes across modules.
 - Review transitive dependency changes, licenses, vulnerabilities, and runtime footprint when introducing or upgrading dependencies.
 
+## 5a. Framework dependency bootstrap in Runtime CI
+
+The Runtime root reactor consumes Framework modules that are built in a separate repository. CI, publishing, and aggregate Javadoc workflows must install the full direct Framework dependency closure before invoking the Runtime reactor. The gRPC transport module currently consumes `andalus-project`, `andalus-orchestration`, and `andalus-hitl` in addition to the shared runtime/agent contracts; keep those modules in all three bootstrap lists.
+
+The old `tech.kayys.andalus:andalus-aqli-sdk` coordinate is not an AQLI-published artifact and is not referenced by gRPC source. Do not reintroduce it as a Maven dependency. AQLI SPI/SDK artifacts are bootstrapped from the AQLI Gradle composite build using their canonical `tech.kayys.aqli` coordinates.
+
 ## 6. Maven enforcement rollout
 
 - Preserve and expand targeted Maven Enforcer rules for prohibited dependencies where the owning module category is known.
