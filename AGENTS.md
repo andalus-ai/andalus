@@ -200,6 +200,13 @@ Framework repository.
 - Preserve the legacy resume path and its consumers until the new path has contract tests,
   restart/round-trip coverage, an explicit compatibility window, and a coordinated Framework +
   Runtime release decision.
+- The PostgreSQL `ExecutionCheckpointValueStore` persists versioned Runtime envelopes in JSONB
+  using a database-generated append order. Identical `(executionId, checkpointId)` replays must be
+  idempotent; conflicting content under the same identity must be rejected. This Runtime ordering
+  is not the Framework `SequencedCheckpointStore` sequence and must not be mapped to it implicitly.
+- PostgreSQL envelope durability does not prove full agent recovery: reconstruction must hydrate the
+  lifecycle position, and a separate, validated execution-loop continuation protocol is still
+  required before claiming resumable execution.
 - Do not remove `andalus-engine` as a whole to address the old checkpoint FQN collision:
   Runtime's `DefaultExecutionEngine` implements the Framework engine `ExecutionEngine`
   contract. The Framework-side fix is to remove only the unused colliding engine
