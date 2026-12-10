@@ -133,22 +133,18 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         return result[0];
     }
 
+    /**
+     * Compatibility wrapper that preserves the historical method signature
+     * without bypassing lifecycle validation. If another caller changes the
+     * state after the read, transitionStatus rejects the stale expectation.
+     *
+     * @deprecated Prefer transitionStatus with an explicit expected status.
+     */
     @Override
+    @Deprecated(since = "2026.12", forRemoval = false)
     public AgentExecutionState changeStatus(String executionId, ExecutionStatus status) {
-        final AgentExecutionState[] result = new AgentExecutionState[1];
-        final ExecutionStatus[] from = new ExecutionStatus[1];
-
-        states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
-            from[0] = actual.status();
-            AgentExecutionState next = actual.withStatus(status);
-            result[0] = next;
-            return next;
-        });
-
-        recordStatusChange(executionId, from[0], status);
-
-        return result[0];
+        AgentExecutionState current = get(executionId);
+        return transitionStatus(executionId, current.status(), status);
     }
 
     @Override
