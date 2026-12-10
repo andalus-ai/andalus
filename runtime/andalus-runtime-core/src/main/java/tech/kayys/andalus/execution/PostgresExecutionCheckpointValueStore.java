@@ -6,7 +6,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import javax.sql.DataSource;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Connection;
+import java.sql.Timestamp;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -22,7 +26,8 @@ import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointValueJsonCodec;
  * and latest-checkpoint semantics even when timestamps are equal or clocks differ
  * between runtime nodes.</p>
  */
-public final class PostgresExecutionCheckpointValueStore implements ExecutionCheckpointValueStore {
+@ApplicationScoped
+public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpointValueStore {
     private static final String INSERT = """
             INSERT INTO andalus_execution_checkpoints
                 (execution_id, checkpoint_id, schema_version, created_at, checkpoint_json)
@@ -54,6 +59,11 @@ public final class PostgresExecutionCheckpointValueStore implements ExecutionChe
     private final DataSource dataSource;
     private final ExecutionCheckpointValueJsonCodec codec;
 
+    @Inject
+    public PostgresExecutionCheckpointValueStore(DataSource dataSource, ObjectMapper objectMapper) {
+        this(dataSource, new ExecutionCheckpointValueJsonCodec(objectMapper));
+    }
+
     public PostgresExecutionCheckpointValueStore(
             DataSource dataSource, ExecutionCheckpointValueJsonCodec codec) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
@@ -71,7 +81,7 @@ public final class PostgresExecutionCheckpointValueStore implements ExecutionChe
                 statement.setString(1, checkpoint.executionId());
                 statement.setString(2, checkpoint.checkpointId());
                 statement.setInt(3, checkpoint.schemaVersion());
-                statement.setObject(4, Instant.parse(checkpoint.createdAt()));
+                statement.setTimestamp(4, Timestamp.from(Instant.parse(checkpoint.createdAt())));
                 statement.setString(5, json);
                 if (statement.executeUpdate() != 1) {
                     throw new IllegalStateException("Execution checkpoint already exists: "
