@@ -142,10 +142,25 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
     @Override
     public void delete(String executionId) {
         requireExecutionId(executionId);
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(DELETE)) {
-            statement.setString(1, executionId);
-            statement.executeUpdate();
+        try (Connection connection = dataSource.getConnection()) {
+            boolean previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
+                    lock.setString(1, executionId);
+                    lock.execute();
+                }
+                try (PreparedStatement statement = connection.prepareStatement(DELETE)) {
+                    statement.setString(1, executionId);
+                    statement.executeUpdate();
+                }
+                connection.commit();
+            } catch (RuntimeException | SQLException exception) {
+                rollbackQuietly(connection, exception);
+                throw exception;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to delete execution checkpoints", exception);
         }
