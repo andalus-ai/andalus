@@ -941,3 +941,19 @@ The PostgreSQL Testcontainers suite now races each stale-owner mutation against 
 Each scenario expires the prior lease using PostgreSQL's clock, releases both operations from a shared barrier, and asserts that the expired owner's mutation is rejected regardless of which transaction obtains the row lock first. The successor must own the incremented generation in STARTING state, and the active-registration query must return only that successor.
 
 This specifically tests the row-lock plus owner/generation/expiry predicates at the JDBC persistence boundary. It complements the existing concurrent first-acquisition test; it does not claim to simulate network partitions or crash recovery during commit. Docker-capable CI is required to execute these PostgreSQL tests.
+
+
+### Phase 5.1.23 — JDBC transaction failure validation
+
+The PostgreSQL transaction-failure suite injects faults at the JDBC boundary without
+adding production test hooks. It verifies that a failed initial insert leaves no
+partial registration, a failed expired-owner takeover update rolls back without
+advancing the stored generation, and both sides of a commit failure boundary. A
+failure before commit leaves the previous generation authoritative; a lost commit
+acknowledgement after the database commits is resolved by reading authoritative state,
+where the successor remains visible and the previous generation stays fenced. A
+client exception alone does not establish whether a transaction committed.
+
+These tests are Testcontainers-backed and are skipped when Docker is unavailable.
+They do not simulate a database crash or prove behavior for every network partition
+or driver-specific commit failure mode.
