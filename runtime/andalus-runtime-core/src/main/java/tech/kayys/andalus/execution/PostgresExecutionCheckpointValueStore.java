@@ -1,0 +1,215 @@
+package tech.kayys.andalus.execution;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import javax.sql.DataSource;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Connection;
+import java.sql.Timestamp;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointEnvelopeCodec;
+import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue;
+import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointValueJsonCodec;
+
+/**
+ * PostgreSQL persistence for encoded execution checkpoint envelopes.
+ *
+ * <p>Rows are append-only and receive a database-generated order within the
+ * table. That order, rather than the caller-provided timestamp, defines history
+ * and latest-checkpoint semantics even when timestamps are equal or clocks differ
+ * between runtime nodes.</p>
+ */
+@ApplicationScoped
+public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpointValueStore {
+    private static final String LOCK_EXECUTION = """
+            SELECT pg_advisory_xact_lock(hashtextextended(?, 0))
+            """;
+    private static final String INSERT = """
+            INSERT INTO andalus_execution_checkpoints
+                (execution_id, checkpoint_id, schema_version, created_at, checkpoint_json)
+            VALUES (?, ?, ?, ?, ?::jsonb)
+            ON CONFLICT (execution_id, checkpoint_id) DO NOTHING
+            """;
+    private static final String SELECT_LATEST = """
+            SELECT checkpoint_json::text
+            FROM andalus_execution_checkpoints
+            WHERE execution_id = ?
+            ORDER BY checkpoint_order DESC
+            LIMIT 1
+            """;
+    private static final String SELECT_ONE = """
+            SELECT checkpoint_json::text
+            FROM andalus_execution_checkpoints
+            WHERE execution_id = ? AND checkpoint_id = ?
+            """;
+    private static final String SELECT_HISTORY = """
+            SELECT checkpoint_json::text
+            FROM andalus_execution_checkpoints
+            WHERE execution_id = ?
+            ORDER BY checkpoint_order ASC
+            """;
+    private static final String DELETE = """
+            DELETE FROM andalus_execution_checkpoints WHERE execution_id = ?
+            """;
+
+    private final DataSource dataSource;
+    private final ExecutionCheckpointValueJsonCodec codec;
+
+    @Inject
+    public PostgresExecutionCheckpointValueStore(DataSource dataSource, ObjectMapper objectMapper) {
+        this(dataSource, new ExecutionCheckpointValueJsonCodec(objectMapper));
+    }
+
+    public PostgresExecutionCheckpointValueStore(
+            DataSource dataSource, ExecutionCheckpointValueJsonCodec codec) {
+        this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
+        this.codec = Objects.requireNonNull(codec, "codec");
+    }
+
+    @Override
+    public void save(ExecutionCheckpointValue checkpoint) {
+        validate(checkpoint);
+        String json = codec.encode(checkpoint);
+        try (Connection connection = dataSource.getConnection()) {
+            boolean previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
+                lock.setString(1, checkpoint.executionId());
+                lock.execute();
+            }
+            try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
+                statement.setString(1, checkpoint.executionId());
+                statement.setString(2, checkpoint.checkpointId());
+                statement.setInt(3, checkpoint.schemaVersion());
+                statement.setTimestamp(4, Timestamp.from(Instant.parse(checkpoint.createdAt())));
+                statement.setString(5, json);
+                if (statement.executeUpdate() != 1) {
+                    throw new IllegalStateException("Execution checkpoint already exists: "
+                            + checkpoint.executionId() + "/" + checkpoint.checkpointId());
+                }
+                connection.commit();
+            } catch (RuntimeException | SQLException exception) {
+                rollbackQuietly(connection, exception);
+                throw exception;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to persist execution checkpoint", exception);
+        }
+    }
+
+    @Override
+    public Optional<ExecutionCheckpointValue> loadLatest(String executionId) {
+        requireExecutionId(executionId);
+        return queryOne(SELECT_LATEST, executionId);
+    }
+
+    @Override
+    public Optional<ExecutionCheckpointValue> load(String executionId, String checkpointId) {
+        requireExecutionId(executionId);
+        if (checkpointId == null || checkpointId.isBlank()) {
+            throw new IllegalArgumentException("checkpointId cannot be blank");
+        }
+        return queryOne(SELECT_ONE, executionId, checkpointId);
+    }
+
+    @Override
+    public List<ExecutionCheckpointValue> history(String executionId) {
+        requireExecutionId(executionId);
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(SELECT_HISTORY)) {
+            statement.setString(1, executionId);
+            try (ResultSet result = statement.executeQuery()) {
+                List<ExecutionCheckpointValue> history = new ArrayList<>();
+                while (result.next()) {
+                    history.add(codec.decode(result.getString(1)));
+                }
+                return List.copyOf(history);
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to read execution checkpoint history", exception);
+        }
+    }
+
+    @Override
+    public void delete(String executionId) {
+        requireExecutionId(executionId);
+        try (Connection connection = dataSource.getConnection()) {
+            boolean previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
+                    lock.setString(1, executionId);
+                    lock.execute();
+                }
+                try (PreparedStatement statement = connection.prepareStatement(DELETE)) {
+                    statement.setString(1, executionId);
+                    statement.executeUpdate();
+                }
+                connection.commit();
+            } catch (RuntimeException | SQLException exception) {
+                rollbackQuietly(connection, exception);
+                throw exception;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to delete execution checkpoints", exception);
+        }
+    }
+
+    private Optional<ExecutionCheckpointValue> queryOne(String sql, String... parameters) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < parameters.length; i++) {
+                statement.setString(i + 1, parameters[i]);
+            }
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next()
+                        ? Optional.of(codec.decode(result.getString(1)))
+                        : Optional.empty();
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to read execution checkpoint", exception);
+        }
+    }
+
+    private static void validate(ExecutionCheckpointValue checkpoint) {
+        Objects.requireNonNull(checkpoint, "checkpoint");
+        requireExecutionId(checkpoint.executionId());
+        if (checkpoint.checkpointId().isBlank()) {
+            throw new IllegalArgumentException("checkpointId cannot be blank");
+        }
+        if (checkpoint.schemaVersion() != ExecutionCheckpointEnvelopeCodec.SCHEMA_VERSION) {
+            throw new IllegalArgumentException("Unsupported execution checkpoint schema version: "
+                    + checkpoint.schemaVersion());
+        }
+        try {
+            Instant.parse(checkpoint.createdAt());
+        } catch (RuntimeException exception) {
+            throw new IllegalArgumentException("Invalid checkpoint createdAt timestamp", exception);
+        }
+    }
+
+    private static void requireExecutionId(String executionId) {
+        if (executionId == null || executionId.isBlank()) {
+            throw new IllegalArgumentException("executionId cannot be blank");
+        }
+    }
+
+    private static void rollbackQuietly(Connection connection, Exception original) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackFailure) {
+            original.addSuppressed(rollbackFailure);
+        }
+    }
+}
