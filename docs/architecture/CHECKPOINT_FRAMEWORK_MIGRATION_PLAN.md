@@ -107,3 +107,12 @@ flowchart TD
 - The existing Runtime checkpoint and Framework checkpoint models are not losslessly mappable today.
 - The compatibility AgentContext write is separate from the lifecycle checkpoint commit.
 - `pause()` does not suspend an active operation, and `resume()` does not restart the ReAct loop. This plan does not claim those semantics are fixed.
+
+
+## Lifecycle status mutation hardening (2026-12-10)
+
+The `ExecutionStateStore.changeStatus(executionId, status)` method was an unconditional state assignment and could bypass `ExecutionLifecycleRules`. The method is retained for source compatibility but deprecated. The default implementation now reads the current status and delegates to `transitionStatus(executionId, expectedCurrent, newStatus)`, which validates the transition and performs the expected-state comparison atomically under the per-execution state-map computation.
+
+New and migrated callers should use `transitionStatus` directly and supply the expected current status. A concurrent state change between the compatibility wrapper's read and transition is rejected as a stale transition; callers must re-read and make an explicit decision rather than silently overwriting newer state.
+
+Checkpoint hydration remains a separate reconstruction path and does not emit live lifecycle transition events. It is not exposed as an unrestricted status setter. The compatibility method is not removed in this increment because downstream and external implementations may still compile against the interface; removal requires a separately reviewed breaking-change window.
