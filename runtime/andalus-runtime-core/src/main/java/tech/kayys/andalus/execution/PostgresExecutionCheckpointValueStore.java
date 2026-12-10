@@ -49,6 +49,11 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
             FROM andalus_execution_checkpoints
             WHERE execution_id = ? AND checkpoint_id = ?
             """;
+    private static final String SELECT_IDENTICAL = """
+            SELECT schema_version = ? AND checkpoint_json = ?::jsonb
+            FROM andalus_execution_checkpoints
+            WHERE execution_id = ? AND checkpoint_id = ?
+            """;
     private static final String SELECT_HISTORY = """
             SELECT checkpoint_json::text
             FROM andalus_execution_checkpoints
@@ -90,8 +95,9 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
                 statement.setInt(3, checkpoint.schemaVersion());
                 statement.setTimestamp(4, Timestamp.from(Instant.parse(checkpoint.createdAt())));
                 statement.setString(5, json);
-                if (statement.executeUpdate() != 1) {
-                    throw new IllegalStateException("Execution checkpoint already exists: "
+                if (statement.executeUpdate() != 1 && !isIdenticalReplay(
+                        connection, checkpoint, json)) {
+                    throw new IllegalStateException("Conflicting execution checkpoint identity: "
                             + checkpoint.executionId() + "/" + checkpoint.checkpointId());
                 }
                 connection.commit();
@@ -163,6 +169,24 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
             }
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to delete execution checkpoints", exception);
+        }
+    }
+
+    /**
+     * The primary key makes checkpoint IDs unique per execution. A retry after
+     * an uncertain commit is accepted only when the stored JSONB value and
+     * schema version are semantically identical to the requested value.
+     */
+    private static boolean isIdenticalReplay(
+            Connection connection, ExecutionCheckpointValue checkpoint, String json) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(SELECT_IDENTICAL)) {
+            statement.setInt(1, checkpoint.schemaVersion());
+            statement.setString(2, json);
+            statement.setString(3, checkpoint.executionId());
+            statement.setString(4, checkpoint.checkpointId());
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() && result.getBoolean(1);
+            }
         }
     }
 
