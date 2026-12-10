@@ -49,6 +49,38 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         return states.computeIfAbsent(executionId, this::newInitialState);
     }
 
+    /**
+     * Hydrates the in-memory lifecycle projection from an already validated
+     * persisted checkpoint. Restoration is not a live transition: it emits no
+     * lifecycle events and does not re-run transition policy.
+     */
+    AgentExecutionState restore(ExecutionCheckpoint checkpoint) {
+        java.util.Objects.requireNonNull(checkpoint, "checkpoint");
+        String executionId = checkpoint.executionId();
+        AgentExecutionState restored = states.compute(executionId, (id, current) -> {
+            AgentExecutionState existing = current != null ? current : newInitialState(id);
+            return new AgentExecutionState(
+                    id,
+                    checkpoint.status(),
+                    checkpoint.phase(),
+                    checkpoint.attempt(),
+                    checkpoint.iteration(),
+                    checkpoint.checkpointId().value(),
+                    existing.lastEventId(),
+                    existing.modelId(),
+                    existing.inputTokens(),
+                    existing.outputTokens(),
+                    existing.startedAt(),
+                    Instant.now(),
+                    existing.deadline(),
+                    existing.lastHeartbeatAt(),
+                    existing.idempotencyKey(),
+                    existing.executionSemantics());
+        });
+        attemptIds.put(executionId, checkpoint.attemptId());
+        return restored;
+    }
+
     @Override
     public AgentExecutionState transition(String executionId, ExecutionPhase phase, Map<String, Object> metadata) {
         final AgentExecutionState[] result = new AgentExecutionState[1];
