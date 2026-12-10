@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,6 +117,24 @@ class PostgresExecutionCheckpointValueStoreTest {
         assertTrue(firstNode.history("exec-a").isEmpty());
         assertFalse(firstNode.history("exec-b").isEmpty());
         assertTrue(firstNode.loadLatest("exec-a").isEmpty());
+    }
+
+    @Test
+    void concurrentWritersKeepACompleteDeterministicHistory() {
+        List<CompletableFuture<Void>> writes = IntStream.range(0, 24)
+                .mapToObj(index -> CompletableFuture.runAsync(() ->
+                        secondNode.save(checkpoint("exec-concurrent", "cp-" + index,
+                                index, "2026-12-10T09:00:00Z"))))
+                .toList();
+        CompletableFuture.allOf(writes.toArray(CompletableFuture[]::new)).join();
+
+        List<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> history =
+                firstNode.history("exec-concurrent");
+        assertEquals(24, history.size());
+        assertEquals(history.get(history.size() - 1),
+                firstNode.loadLatest("exec-concurrent").orElseThrow());
+        assertEquals(24, history.stream().map(
+                ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue::checkpointId).distinct().count());
     }
 
     @Test
