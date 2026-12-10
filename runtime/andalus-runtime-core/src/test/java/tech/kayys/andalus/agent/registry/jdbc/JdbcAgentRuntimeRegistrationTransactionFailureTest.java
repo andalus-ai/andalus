@@ -113,6 +113,38 @@ class JdbcAgentRuntimeRegistrationTransactionFailureTest {
     }
 
     @Test
+    void commitFailureBeforeDatabaseCommitLeavesPreviousGenerationAuthoritative() throws Exception {
+        AgentRuntimeLease previous = store.acquire(request("owner-old")).orElseThrow();
+        expire(previous);
+
+        JdbcAgentRuntimeRegistrationStore commitFailure =
+                new JdbcAgentRuntimeRegistrationStore(failingDataSource(null, true, false));
+
+        assertThrows(IllegalStateException.class,
+                () -> commitFailure.acquire(request("owner-new")));
+
+        try (Connection connection = admin.getConnection();
+             PreparedStatement query = connection.prepareStatement("""
+                     SELECT owner_id, generation, status
+                       FROM andalus_agent_runtime_registration
+                      WHERE tenant_id = ? AND agent_id = ? AND instance_id = ?
+                     """)) {
+            query.setString(1, "tenant-a");
+            query.setString(2, "agent-a");
+            query.setString(3, "instance-a");
+            try (var rows = query.executeQuery()) {
+                assertTrue(rows.next());
+                assertEquals("owner-old", rows.getString("owner_id"));
+                assertEquals(previous.token().generation(), rows.getLong("generation"));
+                assertEquals(AgentRuntimeStatus.STARTING.name(), rows.getString("status"));
+                assertFalse(rows.next());
+            }
+        }
+        assertTrue(store.findActive("tenant-a", "agent-a").isEmpty(),
+                "the previous row remains expired and no successor was committed");
+    }
+
+    @Test
     void lostCommitAcknowledgementIsResolvedByReadingAuthoritativeDatabaseState() throws Exception {
         AgentRuntimeLease previous = store.acquire(request("owner-old")).orElseThrow();
         expire(previous);
@@ -169,7 +201,8 @@ class JdbcAgentRuntimeRegistrationTransactionFailureTest {
         return source;
     }
 
-    private DataSource failingDataSource(\n            String statementFragment, boolean failCommit, boolean commitBeforeFailure) {
+    private DataSource failingDataSource(
+            String statementFragment, boolean failCommit, boolean commitBeforeFailure) {
         AtomicBoolean injected = new AtomicBoolean();
         return (DataSource) Proxy.newProxyInstance(
                 DataSource.class.getClassLoader(), new Class<?>[]{DataSource.class},
@@ -182,9 +215,11 @@ class JdbcAgentRuntimeRegistrationTransactionFailureTest {
                     return Proxy.newProxyInstance(Connection.class.getClassLoader(),
                             new Class<?>[]{Connection.class}, (connectionProxy, connectionMethod, connectionArgs) -> {
                                 if (connectionMethod.getName().equals("commit")
-                                        && failAfterCommit && injected.compareAndSet(false, true)) {
-                                    invoke(connectionMethod, connection, connectionArgs);
-                                    throw new SQLException("simulated lost commit acknowledgement");
+                                        && failCommit && injected.compareAndSet(false, true)) {
+                                    if (commitBeforeFailure) {
+                                        invoke(connectionMethod, connection, connectionArgs);
+                                    }
+                                    throw new SQLException("simulated commit failure/acknowledgement loss");
                                 }
                                 if (connectionMethod.getName().equals("prepareStatement")
                                         && connectionArgs != null && connectionArgs.length > 0
