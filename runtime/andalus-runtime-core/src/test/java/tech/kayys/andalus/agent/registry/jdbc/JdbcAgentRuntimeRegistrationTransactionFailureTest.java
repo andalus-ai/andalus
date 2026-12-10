@@ -71,7 +71,7 @@ class JdbcAgentRuntimeRegistrationTransactionFailureTest {
     @Test
     void failedInitialInsertLeavesNoPartialRegistration() throws Exception {
         JdbcAgentRuntimeRegistrationStore failing = new JdbcAgentRuntimeRegistrationStore(
-                failingDataSource("INSERT INTO", false));
+                failingDataSource("INSERT INTO", false, false));
 
         assertThrows(IllegalStateException.class,
                 () -> failing.acquire(request("owner-new")));
@@ -86,7 +86,7 @@ class JdbcAgentRuntimeRegistrationTransactionFailureTest {
         expire(previous);
 
         JdbcAgentRuntimeRegistrationStore failing = new JdbcAgentRuntimeRegistrationStore(
-                failingDataSource("SET owner_id", false));
+                failingDataSource("SET owner_id", false, false));
 
         assertThrows(IllegalStateException.class,
                 () -> failing.acquire(request("owner-new")));
@@ -118,7 +118,7 @@ class JdbcAgentRuntimeRegistrationTransactionFailureTest {
         expire(previous);
 
         JdbcAgentRuntimeRegistrationStore commitAcknowledgementLost =
-                new JdbcAgentRuntimeRegistrationStore(failingDataSource(null, true));
+                new JdbcAgentRuntimeRegistrationStore(failingDataSource(null, true, true));
 
         assertThrows(IllegalStateException.class,
                 () -> commitAcknowledgementLost.acquire(request("owner-new")));
@@ -169,7 +169,7 @@ class JdbcAgentRuntimeRegistrationTransactionFailureTest {
         return source;
     }
 
-    private DataSource failingDataSource(String statementFragment, boolean failAfterCommit) {
+    private DataSource failingDataSource(\n            String statementFragment, boolean failCommit, boolean commitBeforeFailure) {
         AtomicBoolean injected = new AtomicBoolean();
         return (DataSource) Proxy.newProxyInstance(
                 DataSource.class.getClassLoader(), new Class<?>[]{DataSource.class},
