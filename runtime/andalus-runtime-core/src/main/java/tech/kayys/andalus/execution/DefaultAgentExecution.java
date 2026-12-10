@@ -228,10 +228,12 @@ public class DefaultAgentExecution implements AgentExecution {
         // Phase 5: Event Ledger
         this.eventLedger    = eventLedger;   // null means events are not persisted
         this.orchestrationMetrics = orchestrationMetrics;
-        this.stateStore     = new DefaultExecutionStateStore(checkpointStore, eventLedger, this.executionCheckpointStore);
+        DefaultExecutionStateStore lifecycleStateStore =
+                new DefaultExecutionStateStore(checkpointStore, eventLedger, this.executionCheckpointStore);
+        this.stateStore = lifecycleStateStore;
         var cp = this.executionCheckpointStore.load(id);
         if (cp.isPresent()) {
-            AgentExecutionState restored = this.stateStore.restore(cp.get());
+            AgentExecutionState restored = lifecycleStateStore.restore(cp.get());
             this.status = restored.status();
         } else {
             AgentExecutionState existingState = this.stateStore.get(id);
