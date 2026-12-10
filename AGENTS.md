@@ -188,9 +188,10 @@ Framework repository.
 - Runtime's `ExecutionCheckpointStore` and `ExecutionCheckpoint` are a distinct lifecycle model.
   Keep the difference explicit until an approved migration replaces it; do not conflate the two
   stores by name.
-- Reuse the existing schema-v1 `AgentContextCheckpointCodec`,
-  `ExecutionCheckpointEnvelopeCodec`, and `EncodedExecutionCheckpointStore`. Do not add Java
-  serialization or a second object-graph codec.
+- Reuse the versioned `AgentContextCheckpointCodec`, `ExecutionCheckpointEnvelopeCodec`, and
+  `EncodedExecutionCheckpointStore`. Envelope schema v2 persists the stable attempt identity;
+  schema-v1 values remain readable but cannot recover an identity that was never stored. Do not add
+  Java serialization or a second object-graph codec.
 - The Framework `andalus-execution-api` checkpoint contract is an immutable byte-payload port
   with sequence and integrity semantics. It is not a drop-in replacement for either Runtime store.
   Any migration needs a versioned envelope adapter, stable attempt/sequence mapping, integrity
