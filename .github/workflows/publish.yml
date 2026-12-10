@@ -125,10 +125,10 @@ jobs:
           path: gamelan
           ref: main
 
-      - name: Setup Gradle for Gamelan
+      - name: Setup Gradle 9.6 for Gamelan (Quarkus 4 requirement)
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.4.0"
+          gradle-version: "9.6.0"
 
       - name: Publish Gamelan SPI and executor SDK to Maven Local
         working-directory: gamelan
