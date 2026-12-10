@@ -53,7 +53,7 @@ Do not add Runtime-local duplicate contracts to work around a Framework API gap 
 - Avoid dependency cycles and duplicate classes across modules.
 - Review transitive dependency changes, licenses, vulnerabilities, and runtime footprint when introducing or upgrading dependencies.
 
-## 5a. Framework dependency bootstrap in Runtime CI
+## 5.1 Framework dependency bootstrap in Runtime CI
 
 The Runtime root reactor consumes Framework modules that are built in a separate repository. CI, publishing, and aggregate Javadoc workflows must install the full direct Framework dependency closure before invoking the Runtime reactor. The gRPC transport module currently consumes `andalus-project`, `andalus-orchestration`, and `andalus-hitl` in addition to the shared runtime/agent contracts; keep those modules in all three bootstrap lists.
 
