@@ -1,6 +1,6 @@
 # Runtime–Framework Checkpoint Migration Plan
 
-- **Status:** Runtime attempt identity and schema-v2 persistence implemented; Framework adapter and durable recovery remain pending
+- **Status:** Runtime schema-v2 persistence, PostgreSQL durable value store, attempt identity and lifecycle hydration implemented; Framework-native adapter and full execution-loop recovery remain pending
 - **Date:** 2026-11-30
 - **Repositories:** `andalus-ai/andalus`, `andalus-ai/andalus-framework`
 - **Framework decision:** [ADR-0004 — Runtime adapter boundary](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/ADR-0004-runtime-checkpoint-adapter-boundary.md)
@@ -20,7 +20,7 @@ The next implementation slice is therefore **contract preparation and conformanc
 | `ExecutionCheckpointEnvelopeCodec` | Schema-v2 explicit encoding; persists `ExecutionAttemptId`; reads schema-v1 | Does not encode Framework sequence or manifest. A v1 record has no persisted attempt identity; decode allocates a new identity, which is persisted on the next checkpoint write |
 | `AgentContextCheckpointCodec` | Schema-v1 allow-listed AgentContext value encoding | Must remain the source for legacy payload compatibility |
 | `EncodedExecutionCheckpointStore` | Encodes Runtime checkpoints into `ExecutionCheckpointValueStore` | Persistence semantics are delegated to that store |
-| `ExecutionCheckpointValueStore` | Save/load/latest/history/delete for Runtime DTOs | Interface documentation does not itself guarantee atomic sequence allocation, idempotency or crash durability |
+| `ExecutionCheckpointValueStore` | Save/load/latest/history/delete for Runtime DTOs; PostgreSQL implementation commits JSONB envelopes transactionally and orders them by a database-generated identity | Runtime-specific append order is not yet the Framework `SequencedCheckpointStore` sequence/manifest contract |
 | Runtime-SPI `CheckpointStore` | Legacy semantic AgentContext snapshot path | Separate sequential write; can diverge from lifecycle checkpoint |
 
 The Framework canonical port is `tech.kayys.andalus.execution.checkpoint.CheckpointStore` in `andalus-execution-api`. Its record carries checkpoint ID, execution ID, Framework `AttemptId`, sequence, payload bytes, manifest, timestamp and metadata. Its store contract requires atomic append and strictly increasing accepted sequences.
@@ -76,7 +76,7 @@ flowchart TD
 
 - Restore persisted status, phase, integer attempt, iteration, checkpoint ID and stable attempt identity into the in-memory execution state before exposing a reconstructed execution.
 - Treat restoration as hydration, not as a live transition: it must not emit duplicate lifecycle events or re-run transition policy.
-- Implement the Framework adapter only after C0/C1 are accepted.
+- Implement the Framework adapter only after C0/C1 are accepted. The existing PostgreSQL value store is durable Runtime-envelope storage, not yet an implementation of Framework `SequencedCheckpointStore`.
 - Keep the adapter in Runtime; depend only on Framework execution API.
 - Reuse `AgentContextCheckpointCodec` and `ExecutionCheckpointEnvelopeCodec` for compatibility. Do not introduce a competing serialization stack.
 - Ensure persistence transaction owns sequence allocation and append.
@@ -84,7 +84,8 @@ flowchart TD
 
 ### C3 — Durable recovery and cutover
 
-- Validate a concrete durable persistence adapter through process-restart tests.
+- Exercise the PostgreSQL value store through process-restart tests and verify the envelope, attempt identity and lifecycle position survive a fresh Runtime instance.
+- Implement the Framework `SequencedCheckpointStore` adapter only with exact payload/manifest preservation, per-execution atomic sequence allocation and idempotent replay.
 - Test concurrent checkpoint attempts, retries, crash between commit and projection, corrupt payload, missing artifacts, duplicate delivery and schema migration.
 - Observe legacy fallback reads and canonical store health.
 - Stop legacy writes only after parity, rollback window and downstream consumer review.
@@ -103,7 +104,7 @@ flowchart TD
 
 ## Current limitations
 
-- The current default stores are in-memory; no crash-durability claim is made.
+- In-memory stores remain process-local. The PostgreSQL value store persists Runtime checkpoint envelopes, but complete recovery is not yet proven until a fresh Runtime process hydrates the lifecycle and resumes the execution loop.
 - The existing Runtime checkpoint and Framework checkpoint models are not losslessly mappable today.
 - The compatibility AgentContext write is separate from the lifecycle checkpoint commit.
 - `pause()` does not suspend an active operation, and `resume()` does not restart the ReAct loop. This plan does not claim those semantics are fixed.
