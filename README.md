@@ -948,11 +948,11 @@ This specifically tests the row-lock plus owner/generation/expiry predicates at 
 The PostgreSQL transaction-failure suite injects faults at the JDBC boundary without
 adding production test hooks. It verifies that a failed initial insert leaves no
 partial registration, a failed expired-owner takeover update rolls back without
-advancing the stored generation, and a lost commit acknowledgement is resolved by
-reading the database's authoritative state. The commit-acknowledgement scenario
-deliberately delegates the commit before throwing, proving that a client exception
-does not establish that the transaction rolled back; the committed successor must
-remain visible and the previous generation must stay fenced.
+advancing the stored generation, and both sides of a commit failure boundary. A
+failure before commit leaves the previous generation authoritative; a lost commit
+acknowledgement after the database commits is resolved by reading authoritative state,
+where the successor remains visible and the previous generation stays fenced. A
+client exception alone does not establish whether a transaction committed.
 
 These tests are Testcontainers-backed and are skipped when Docker is unavailable.
 They do not simulate a database crash or prove behavior for every network partition
