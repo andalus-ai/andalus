@@ -28,6 +28,9 @@ import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointValueJsonCodec;
  */
 @ApplicationScoped
 public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpointValueStore {
+    private static final String LOCK_EXECUTION = """
+            SELECT pg_advisory_xact_lock(hashtextextended(?, 0))
+            """;
     private static final String INSERT = """
             INSERT INTO andalus_execution_checkpoints
                 (execution_id, checkpoint_id, schema_version, created_at, checkpoint_json)
@@ -77,6 +80,10 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
         try (Connection connection = dataSource.getConnection()) {
             boolean previousAutoCommit = connection.getAutoCommit();
             connection.setAutoCommit(false);
+            try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
+                lock.setString(1, checkpoint.executionId());
+                lock.execute();
+            }
             try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
                 statement.setString(1, checkpoint.executionId());
                 statement.setString(2, checkpoint.checkpointId());
