@@ -116,8 +116,8 @@ class DefaultAgentExecutionInferencePlanTest {
                 .flatMap(provider -> provider.invocationContexts.stream())
                 .toList();
         assertFalse(observed.isEmpty());
-        assertTrue(observed.stream().allMatch(context ->
-                context.executionId().orElseThrow().equals("exec-101")));
+        assertTrue(observed.stream().allMatch(invocationContext ->
+                invocationContext.executionId().orElseThrow().equals("exec-101")));
         assertTrue(observed.stream().map(ProviderInvocationContext::invocationId).distinct().count()
                 == observed.size());
     }
