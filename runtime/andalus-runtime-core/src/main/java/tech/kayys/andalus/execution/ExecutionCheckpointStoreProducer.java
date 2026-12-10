@@ -23,7 +23,7 @@ public class ExecutionCheckpointStoreProducer {
     @Produces
     @ApplicationScoped
     @IfBuildProperty(name = "andalus.execution.checkpoint-store", stringValue = "postgres")
-    ExecutionCheckpointStore postgresExecutionCheckpointStore(ExecutionCheckpointValueStore values) {
+    public ExecutionCheckpointStore postgresExecutionCheckpointStore(ExecutionCheckpointValueStore values) {
         Objects.requireNonNull(values, "values");
         return new EncodedExecutionCheckpointStore(values, createEnvelopeCodec());
     }
