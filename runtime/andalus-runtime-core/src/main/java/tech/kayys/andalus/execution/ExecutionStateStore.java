@@ -26,6 +26,14 @@ public interface ExecutionStateStore {
         ExecutionStatus newStatus
     );
 
+    /**
+     * Compatibility wrapper for a guarded lifecycle status transition.
+     *
+     * @deprecated Prefer {@link #transitionStatus(String, ExecutionStatus, ExecutionStatus)}
+     *             so the expected current status is explicit and callers can
+     *             handle concurrent transition conflicts.
+     */
+    @Deprecated(since = "2026.12", forRemoval = false)
     AgentExecutionState changeStatus(
         String executionId,
         ExecutionStatus status

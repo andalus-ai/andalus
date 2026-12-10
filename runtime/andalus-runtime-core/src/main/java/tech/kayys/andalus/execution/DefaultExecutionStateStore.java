@@ -133,22 +133,19 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         return result[0];
     }
 
+    /**
+     * Compatibility wrapper that preserves the historical method signature
+     * without bypassing lifecycle validation. The read is intentionally
+     * followed by a compare-and-set transition: if another caller changes the
+     * state in between, transitionStatus rejects the stale expectation.
+     *
+     * @deprecated Prefer transitionStatus with an explicit expected status.
+     */
     @Override
+    @Deprecated(since = "2026.12", forRemoval = false)
     public AgentExecutionState changeStatus(String executionId, ExecutionStatus status) {
-        final AgentExecutionState[] result = new AgentExecutionState[1];
-        final ExecutionStatus[] from = new ExecutionStatus[1];
-
-        states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
-            from[0] = actual.status();
-            AgentExecutionState next = actual.withStatus(status);
-            result[0] = next;
-            return next;
-        });
-
-        recordStatusChange(executionId, from[0], status);
-
-        return result[0];
+        AgentExecutionState current = get(executionId);
+        return transitionStatus(executionId, current.status(), status);
     }
 
     @Override
@@ -407,26 +404,56 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         }
     }
 
+    /**
+     * Hydrates the in-memory projection from the latest lifecycle checkpoint.
+     * Fields not represented by ExecutionCheckpoint intentionally retain their
+     * documented defaults; they are not inferred from unrelated metadata.
+     */
     private AgentExecutionState newInitialState(String executionId) {
-        Instant now = Instant.now();
-        return new AgentExecutionState(
-                executionId,
-                ExecutionStatus.PENDING,
-                ExecutionPhase.INPUT,
-                0,
-                0,
-                null,
-                null,
-                null,
-                0,
-                0,
-                now,
-                now,
-                null,
-                now,
-                null,
-                ExecutionSemantics.AT_LEAST_ONCE
-        );
+        return executionCheckpointStore.load(executionId)
+                .map(checkpoint -> {
+                    Instant restoredAt = checkpoint.createdAt();
+                    attemptIds.putIfAbsent(executionId, checkpoint.attemptId());
+                    return new AgentExecutionState(
+                            executionId,
+                            checkpoint.status(),
+                            checkpoint.phase(),
+                            checkpoint.attempt(),
+                            checkpoint.iteration(),
+                            checkpoint.checkpointId().value(),
+                            null,
+                            null,
+                            0,
+                            0,
+                            restoredAt,
+                            restoredAt,
+                            null,
+                            restoredAt,
+                            null,
+                            ExecutionSemantics.AT_LEAST_ONCE
+                    );
+                })
+                .orElseGet(() -> {
+                    Instant now = Instant.now();
+                    return new AgentExecutionState(
+                            executionId,
+                            ExecutionStatus.PENDING,
+                            ExecutionPhase.INPUT,
+                            0,
+                            0,
+                            null,
+                            null,
+                            null,
+                            0,
+                            0,
+                            now,
+                            now,
+                            null,
+                            now,
+                            null,
+                            ExecutionSemantics.AT_LEAST_ONCE
+                    );
+                });
     }
 
     private AgentExecutionState copyWithStatus(AgentExecutionState state, ExecutionStatus status) {
