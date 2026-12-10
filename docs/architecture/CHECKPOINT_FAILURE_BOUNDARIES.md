@@ -15,6 +15,8 @@ The operations are sequential and are not a cross-store transaction.
 | Optional event-ledger append after primary commit | Log failure; do not report the already committed checkpoint as failed |
 | Compatibility AgentContext store save | Separate sequential write; failure remains visible and can leave a lifecycle checkpoint without a matching compatibility snapshot |
 | Process restart with in-memory stores | No crash durability guarantee |
+| PostgreSQL `ExecutionCheckpointValueStore` | JSONB envelope is committed transactionally and survives process restart; database-generated order defines latest/history, and identical checkpoint replay is idempotent |
+| Restart with PostgreSQL checkpoint present | Lifecycle state can be hydrated from the persisted envelope, but the ReAct loop is not automatically restarted and the legacy context-only write remains a separate operation |
 
 A fault-injection test now verifies that a primary-store exception propagates and leaves the checkpoint ID unpublished. A separate test verifies that an event-ledger exception after commit does not make the primary save appear to fail.
 
@@ -34,4 +36,4 @@ These methods must not be described as durable suspension and continuation until
 2. Make compatibility-store migration/read fallback explicit rather than relying on uncoordinated dual writes.
 3. Define cooperative pause at a safe execution boundary.
 4. Resume the ReAct loop from a validated checkpoint, including tool idempotency and pending approval semantics.
-5. Prove restart recovery with a durable adapter.
+5. Prove full restart recovery with PostgreSQL, including fresh-process lifecycle hydration, tool/approval idempotency and explicit loop continuation; the value-store persistence test alone is not sufficient.
