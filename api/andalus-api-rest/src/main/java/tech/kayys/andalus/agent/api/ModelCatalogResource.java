@@ -15,7 +15,9 @@ import tech.kayys.andalus.inference.catalog.ModelDescriptor;
 import tech.kayys.andalus.model.catalog.ModelCatalogManager;
 
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -57,8 +59,8 @@ public class ModelCatalogResource {
             throw new BadRequestException("capability must not be blank when supplied");
         }
 
-        ModelCatalogSnapshot snapshot = Objects.requireNonNull(catalogManager, "catalogManager is required")
-                .snapshot();
+        ModelCatalogManager manager = Objects.requireNonNull(catalogManager, "catalogManager is required");
+        ModelCatalogSnapshot snapshot = manager.snapshot();
         List<ModelSummary> matching = snapshot.models().stream()
                 .filter(model -> providerId == null || model.providerId().equals(providerId))
                 .filter(model -> capability == null || model.capabilities().contains(capability))
@@ -66,13 +68,14 @@ public class ModelCatalogResource {
                 .toList();
 
         int from = Math.min(offset, matching.size());
-        int to = Math.min(from + limit, matching.size());
+        int to = (int) Math.min((long) from + limit, matching.size());
         return new ModelCatalogResponse(
                 snapshot.generation(),
                 snapshot.capturedAt(),
                 matching.size(),
                 offset,
                 limit,
+                summarizeDiscovery(manager.sourceStatuses(), snapshot.modelCount()),
                 matching.subList(from, to));
     }
 
@@ -107,23 +110,80 @@ public class ModelCatalogResource {
                 descriptor.revision().orElse(null),
                 descriptor.capabilities().stream().sorted().toList(),
                 limits,
-                descriptor.deploymentLocation().map(Enum::name).orElse(null),
+                descriptor.deploymentLocation().map(location -> location.name()).orElse(null),
                 descriptor.streamingSupported().orElse(null),
                 descriptor.structuredOutputSupported().orElse(null),
                 provenance);
     }
 
+    static DiscoverySummary summarizeDiscovery(
+            Map<String, ModelCatalogManager.SourceStatus> sources,
+            int modelCount) {
+        int sourceCount = sources.size();
+        if (sourceCount == 0) {
+            return new DiscoverySummary("NOT_CONFIGURED", 0, 0, 0, 0, null);
+        }
+
+        int healthy = 0;
+        int degraded = 0;
+        int failed = 0;
+        Instant lastAttemptAt = null;
+        int neverAttempted = 0;
+        for (ModelCatalogManager.SourceStatus source : sources.values()) {
+            Instant successfulAt = source.lastSuccessfulAt();
+            Instant failedAt = source.lastFailureAt();
+            if (successfulAt == null && failedAt == null) {
+                neverAttempted++;
+            } else if (failedAt != null && source.hasLastKnownGood()) {
+                degraded++;
+            } else if (failedAt != null) {
+                failed++;
+            } else if (successfulAt != null) {
+                healthy++;
+            }
+            if (successfulAt != null && (lastAttemptAt == null || successfulAt.isAfter(lastAttemptAt))) {
+                lastAttemptAt = successfulAt;
+            }
+            if (failedAt != null && (lastAttemptAt == null || failedAt.isAfter(lastAttemptAt))) {
+                lastAttemptAt = failedAt;
+            }
+        }
+
+        String status;
+        if (neverAttempted == sourceCount) {
+            status = "NOT_REFRESHED";
+        } else if (healthy == 0 && degraded == 0) {
+            status = "UNAVAILABLE";
+        } else if (failed > 0 || degraded > 0 || neverAttempted > 0) {
+            status = "DEGRADED";
+        } else if (modelCount == 0) {
+            status = "EMPTY";
+        } else {
+            status = "AVAILABLE";
+        }
+        return new DiscoverySummary(status, sourceCount, healthy, degraded, failed, lastAttemptAt);
+    }
+
     public record ModelCatalogResponse(
             long catalogGeneration,
-            java.time.Instant capturedAt,
+            Instant capturedAt,
             int totalCount,
             int offset,
             int limit,
+            DiscoverySummary discovery,
             List<ModelSummary> models) {
         public ModelCatalogResponse {
             models = List.copyOf(models);
         }
     }
+
+    public record DiscoverySummary(
+            String status,
+            int sourceCount,
+            int healthySourceCount,
+            int degradedSourceCount,
+            int failedSourceCount,
+            Instant lastAttemptAt) {}
 
     public record ModelSummary(
             String providerId,
@@ -145,6 +205,6 @@ public class ModelCatalogResource {
 
     public record ModelProvenanceSummary(
             String source,
-            java.time.Instant observedAt,
-            java.time.Instant expiresAt) {}
+            Instant observedAt,
+            Instant expiresAt) {}
 }
