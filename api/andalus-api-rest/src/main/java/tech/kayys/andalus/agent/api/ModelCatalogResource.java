@@ -1,6 +1,7 @@
 package tech.kayys.andalus.agent.api;
 
 import io.quarkus.security.identity.SecurityIdentity;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.DefaultValue;
@@ -39,6 +40,9 @@ public class ModelCatalogResource {
     @Inject
     SecurityIdentity securityIdentity;
 
+    @ConfigProperty(name = "andalus.model-catalog.visibility", defaultValue = "disabled")
+    String visibilityMode;
+
     @GET
     public ModelCatalogResponse list(
             @QueryParam("providerId") String providerId,
@@ -46,6 +50,9 @@ public class ModelCatalogResource {
             @QueryParam("offset") @DefaultValue("0") int offset,
             @QueryParam("limit") @DefaultValue("100") int limit) {
         requireTenantIdentity();
+        if (!"deployment".equalsIgnoreCase(visibilityMode)) {
+            throw new ForbiddenException("Model catalog API is disabled; configure deployment visibility explicitly");
+        }
         if (offset < 0) {
             throw new BadRequestException("offset must not be negative");
         }
