@@ -1,6 +1,7 @@
 package tech.kayys.andalus.execution;
 
 import jakarta.enterprise.context.ApplicationScoped;
+import io.quarkus.arc.DefaultBean;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * that require recovery across restarts must provide a persistent implementation.</p>
  */
 @ApplicationScoped
+@DefaultBean
 public class InMemoryExecutionCheckpointStore
     implements ExecutionCheckpointStore {
 

@@ -98,4 +98,53 @@ class ExecutionAttemptIdentityTest {
 
         assertThat(resumed.attemptId()).isEqualTo(persisted.attemptId());
     }
+    @Test
+    void reconstructingStateStoreHydratesNonZeroAttemptAndExecutionPosition() {
+        InMemoryExecutionCheckpointStore checkpoints = new InMemoryExecutionCheckpointStore();
+        ExecutionAttemptId attemptId = ExecutionAttemptId.create();
+        ExecutionCheckpoint persisted = ExecutionCheckpoint.of(
+                "execution-2",
+                ExecutionStatus.RUNNING,
+                ExecutionPhase.TOOL,
+                4,
+                attemptId,
+                9,
+                CONTEXT,
+                Map.of()
+        );
+        checkpoints.save(persisted);
+
+        DefaultExecutionStateStore reconstructed =
+                new DefaultExecutionStateStore(null, null, checkpoints);
+        AgentExecutionState restored = reconstructed.get("execution-2");
+        ExecutionCheckpoint next = reconstructed.checkpoint("execution-2", CONTEXT, Map.of());
+
+        assertThat(restored.status()).isEqualTo(ExecutionStatus.RUNNING);
+        assertThat(restored.phase()).isEqualTo(ExecutionPhase.TOOL);
+        assertThat(restored.attempt()).isEqualTo(4);
+        assertThat(restored.iteration()).isEqualTo(9);
+        assertThat(restored.checkpointId()).isEqualTo(persisted.checkpointId().value());
+        assertThat(next.attempt()).isEqualTo(4);
+        assertThat(next.iteration()).isEqualTo(9);
+        assertThat(next.attemptId()).isEqualTo(attemptId);
+    }
+
+    @Test
+    void retryAfterHydrationAllocatesANewAttemptIdentity() {
+        InMemoryExecutionCheckpointStore checkpoints = new InMemoryExecutionCheckpointStore();
+        DefaultExecutionStateStore firstState = new DefaultExecutionStateStore(null, null, checkpoints);
+        firstState.incrementAttempt("execution-3");
+        ExecutionCheckpoint persisted = firstState.checkpoint("execution-3", CONTEXT, Map.of());
+
+        DefaultExecutionStateStore reconstructed =
+                new DefaultExecutionStateStore(null, null, checkpoints);
+        assertThat(reconstructed.get("execution-3").attempt()).isEqualTo(1);
+
+        reconstructed.incrementAttempt("execution-3");
+        ExecutionCheckpoint retry = reconstructed.checkpoint("execution-3", CONTEXT, Map.of());
+
+        assertThat(retry.attempt()).isEqualTo(2);
+        assertThat(retry.attemptId()).isNotEqualTo(persisted.attemptId());
+    }
+
 }
