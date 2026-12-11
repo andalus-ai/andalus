@@ -13,7 +13,7 @@ public interface VectorStore {
      * Store entries in the vector store.
      *
      * @param entries list of entries to store
-     * @return Uni<Void>
+     * @return a {@code Uni<Void>} that completes when the operation finishes
      */
     Uni<Void> store(List<VectorEntry> entries);
 
