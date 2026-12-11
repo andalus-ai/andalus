@@ -46,6 +46,7 @@ public class UnifiedMemoryExecutorTest {
         NodeExecutionTask task = Mockito.mock(NodeExecutionTask.class);
         Mockito.when(task.runId()).thenReturn(WorkflowRunId.of("runId"));
         Mockito.when(task.nodeId()).thenReturn(NodeId.of("nodeId"));
+        Mockito.when(task.attempt()).thenReturn(1);
 
         // Episodic memory requested, and operation is store
         Map<String, Object> context = Map.of(
@@ -69,6 +70,7 @@ public class UnifiedMemoryExecutorTest {
         NodeExecutionTask task = Mockito.mock(NodeExecutionTask.class);
         Mockito.when(task.runId()).thenReturn(WorkflowRunId.of("runId"));
         Mockito.when(task.nodeId()).thenReturn(NodeId.of("nodeId"));
+        Mockito.when(task.attempt()).thenReturn(1);
 
         // Disable episodic memory for this test
         executor.episodicEnabled = false;
@@ -95,6 +97,7 @@ public class UnifiedMemoryExecutorTest {
         NodeExecutionTask task = Mockito.mock(NodeExecutionTask.class);
         Mockito.when(task.runId()).thenReturn(WorkflowRunId.of("runId"));
         Mockito.when(task.nodeId()).thenReturn(NodeId.of("nodeId"));
+        Mockito.when(task.attempt()).thenReturn(1);
 
         // No memoryType provided in context, operation is store
         Map<String, Object> context = Map.of(

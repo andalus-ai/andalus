@@ -33,6 +33,7 @@ This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GU
 - Keep dependency versions in parent dependency management/BOMs where practical. Do not add an ad-hoc version if the project already manages it.
 - Avoid adding direct dependencies to Quarkus or infrastructure libraries in modules that should remain framework-neutral.
 - Do not change artifact coordinates, publishing destinations, module membership or release versions without checking both repositories and documenting the migration.
+- Runtime CI, publishing and Javadoc workflows must install the complete direct Framework dependency closure before building the Runtime reactor. The gRPC API consumes `andalus-project`, `andalus-orchestration` and `andalus-hitl`; update all three bootstrap lists when that closure changes. Do not add new `tech.kayys.andalus:andalus-aqli-sdk` dependencies. The gRPC module does not need it; remaining legacy API/CLI consumers must be migrated separately. New AQLI integrations use canonical `tech.kayys.aqli` coordinates.
 
 ## Tests and quality
 
@@ -200,6 +201,13 @@ Framework repository.
 - Preserve the legacy resume path and its consumers until the new path has contract tests,
   restart/round-trip coverage, an explicit compatibility window, and a coordinated Framework +
   Runtime release decision.
+- The default CDI lifecycle checkpoint store is `InMemoryExecutionCheckpointStore`. PostgreSQL
+  persistence is opt-in with the build-time property `andalus.execution.checkpoint-store=postgres`;
+  the host application must provide a PostgreSQL DataSource/driver and apply the Runtime migration.
+- The PostgreSQL value store orders Runtime envelopes with a database-generated identity and must
+  accept semantically identical `(executionId, checkpointId)` replays while rejecting conflicting
+  content. This order is not Framework `SequencedCheckpointStore` sequence and must not be mapped
+  implicitly. Durable envelope storage is not full ReAct loop recovery.
 - Do not remove `andalus-engine` as a whole to address the old checkpoint FQN collision:
   Runtime's `DefaultExecutionEngine` implements the Framework engine `ExecutionEngine`
   contract. The Framework-side fix is to remove only the unused colliding engine

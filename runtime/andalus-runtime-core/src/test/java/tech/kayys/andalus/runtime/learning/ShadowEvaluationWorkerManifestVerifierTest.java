@@ -62,6 +62,28 @@ class ShadowEvaluationWorkerManifestVerifierTest {
         assertEquals("BASELINE_ARTIFACT_UNTRUSTED", result.failureCode());
     }
 
+
+    @Test
+    void rejectsCandidateArtifactBytesThatDifferFromSignedDigest() throws Exception {
+        KeyPair pair = keyPair();
+        var valid = request(pair);
+        var tampered = new ShadowEvaluationWorkerCodec.WorkerRequest(
+                valid.runId(), valid.proposal(), valid.approvalId(),
+                valid.baselineCandidateId(), valid.baselineCandidateVersion(),
+                valid.baselineDescriptor(), valid.baselineManifest(), valid.baselineArtifact(),
+                valid.candidateId(), valid.candidateVersion(),
+                valid.candidateDescriptor(), valid.candidateManifest(), new byte[]{9, 9, 9},
+                valid.datasetManifest(), valid.dataset(), valid.metricRules());
+        var verifier = new ShadowEvaluationWorkerManifestVerifier(id ->
+                Optional.of(new ShadowEvaluationWorkerManifestVerifier.TrustedSigner(
+                        id, "Ed25519", pair.getPublic())));
+
+        var result = verifier.verify(tampered);
+
+        assertFalse(result.verified());
+        assertEquals("CANDIDATE_ARTIFACT_UNTRUSTED", result.failureCode());
+    }
+
     private static ShadowEvaluationWorkerCodec.WorkerRequest request(KeyPair pair) throws Exception {
         var dataset = new Evaluator.Dataset("golden-set", "v1",
                 java.util.List.of(new Evaluator.EvaluationCase("case-1", "input", "expected", Map.of())));
