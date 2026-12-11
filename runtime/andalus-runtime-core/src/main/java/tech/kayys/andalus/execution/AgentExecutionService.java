@@ -199,11 +199,8 @@ public class AgentExecutionService {
                         ? lifecycleStore.load(executionId)
                         : java.util.Optional.empty();
 
-        java.util.Optional<AgentContext> contextOpt = lifecycleCheckpoint
-                .map(ExecutionCheckpoint::context)
-                .or(() -> checkpointStore != null
-                        ? checkpointStore.load(executionId)
-                        : java.util.Optional.empty());
+        java.util.Optional<AgentContext> contextOpt =
+                resolveResumeContext(lifecycleCheckpoint, checkpointStore, executionId);
         if (contextOpt.isEmpty()) {
             throw new IllegalArgumentException("Execution not found: " + executionId);
         }
@@ -258,6 +255,24 @@ public class AgentExecutionService {
         }
         throw new UnsupportedOperationException(
                 "Human approval lifecycle is not available; the pending tool invocation was not resumed or executed");
+    }
+
+
+    /**
+     * Resolves the recovery context with the lifecycle checkpoint as the
+     * authoritative source. The legacy AgentContext store is consulted only
+     * when no lifecycle checkpoint exists, preserving the migration fallback.
+     */
+    static Optional<AgentContext> resolveResumeContext(
+            Optional<ExecutionCheckpoint> lifecycleCheckpoint,
+            CheckpointStore legacyCheckpointStore,
+            String executionId) {
+        Optional<ExecutionCheckpoint> authoritative = lifecycleCheckpoint != null
+                ? lifecycleCheckpoint : Optional.empty();
+        return authoritative.map(ExecutionCheckpoint::context)
+                .or(() -> legacyCheckpointStore != null
+                        ? legacyCheckpointStore.load(executionId)
+                        : Optional.empty());
     }
 
     /**

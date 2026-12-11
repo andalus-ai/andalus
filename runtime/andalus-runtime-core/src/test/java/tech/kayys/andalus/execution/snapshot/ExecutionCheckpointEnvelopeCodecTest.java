@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.agent.AgentContext;
+import tech.kayys.andalus.execution.ExecutionAttemptId;
 import tech.kayys.andalus.execution.ExecutionCheckpoint;
 import tech.kayys.andalus.execution.ExecutionCheckpointId;
 import tech.kayys.andalus.execution.ExecutionPhase;
@@ -15,7 +16,7 @@ import tech.kayys.andalus.execution.ExecutionStatus;
 class ExecutionCheckpointEnvelopeCodecTest {
 
     @Test
-    void roundTripsLifecyclePositionContextAndOwnershipMetadata() {
+    void roundTripsLifecyclePositionContextOwnershipMetadataAndAttemptIdentity() {
         CheckpointValueCodec values = new CheckpointValueCodec();
         ArtifactCheckpointCodec artifacts = new ArtifactCheckpointCodec(values);
         AgentContextCheckpointCodec contexts = new AgentContextCheckpointCodec(
@@ -36,19 +37,24 @@ class ExecutionCheckpointEnvelopeCodecTest {
                 ExecutionStatus.PAUSED,
                 ExecutionPhase.TOOL,
                 3,
+                ExecutionAttemptId.of("attempt-3-stable"),
                 11,
                 context,
                 createdAt,
                 Map.of("tenantId", "tenant-7", "userId", "user-9",
                         "principalType", "USER", "principalId", "user-9"));
 
-        ExecutionCheckpoint decoded = codec.decode(codec.encode(checkpoint));
+        ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue encoded = codec.encode(checkpoint);
+        ExecutionCheckpoint decoded = codec.decode(encoded);
 
+        assertThat(encoded.schemaVersion()).isEqualTo(ExecutionCheckpointEnvelopeCodec.SCHEMA_VERSION);
+        assertThat(encoded.attemptId()).isEqualTo("attempt-3-stable");
         assertThat(decoded.checkpointId()).isEqualTo(checkpoint.checkpointId());
         assertThat(decoded.executionId()).isEqualTo("execution-456");
         assertThat(decoded.status()).isEqualTo(ExecutionStatus.PAUSED);
         assertThat(decoded.phase()).isEqualTo(ExecutionPhase.TOOL);
         assertThat(decoded.attempt()).isEqualTo(3);
+        assertThat(decoded.attemptId()).isEqualTo(checkpoint.attemptId());
         assertThat(decoded.iteration()).isEqualTo(11);
         assertThat(decoded.createdAt()).isEqualTo(createdAt);
         assertThat(decoded.context().sessionId()).isEqualTo("session-42");
@@ -56,6 +62,60 @@ class ExecutionCheckpointEnvelopeCodecTest {
         assertThat(decoded.metadata()).containsEntry("tenantId", "tenant-7")
                 .containsEntry("principalType", "USER")
                 .containsEntry("principalId", "user-9");
+    }
+
+    @Test
+    void readsSchemaV1AndAllocatesIdentityBecauseLegacyValuesDidNotPersistOne() {
+        CheckpointValueCodec values = new CheckpointValueCodec();
+        ArtifactCheckpointCodec artifacts = new ArtifactCheckpointCodec(values);
+        AgentContextCheckpointCodec contexts = new AgentContextCheckpointCodec(
+                values, artifacts,
+                new AgentMessageCheckpointCodec(values, artifacts),
+                new ContextDataCheckpointCodec(values),
+                new OutputResultCheckpointCodec(values, artifacts));
+        ExecutionCheckpointEnvelopeCodec codec = new ExecutionCheckpointEnvelopeCodec(contexts, values);
+        ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
+                "execution-legacy", ExecutionStatus.PAUSED, ExecutionPhase.TOOL, 2, 5,
+                AgentContext.builder().build());
+        ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue encoded = codec.encode(checkpoint);
+        ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue legacy =
+                new ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue(
+                        ExecutionCheckpointEnvelopeCodec.LEGACY_SCHEMA_VERSION,
+                        encoded.checkpointId(), encoded.executionId(), encoded.status(), encoded.phase(),
+                        encoded.attempt(), encoded.iteration(), encoded.context(), encoded.createdAt(),
+                        encoded.metadata());
+
+        ExecutionCheckpoint decoded = codec.decode(legacy);
+
+        assertThat(decoded.attempt()).isEqualTo(2);
+        assertThat(decoded.attemptId()).isNotNull();
+        assertThat(decoded.attemptId()).isNotEqualTo(checkpoint.attemptId());
+    }
+
+    @Test
+    void rejectsSchemaV2WithoutAttemptIdentity() {
+        CheckpointValueCodec values = new CheckpointValueCodec();
+        ArtifactCheckpointCodec artifacts = new ArtifactCheckpointCodec(values);
+        AgentContextCheckpointCodec contexts = new AgentContextCheckpointCodec(
+                values, artifacts,
+                new AgentMessageCheckpointCodec(values, artifacts),
+                new ContextDataCheckpointCodec(values),
+                new OutputResultCheckpointCodec(values, artifacts));
+        ExecutionCheckpointEnvelopeCodec codec = new ExecutionCheckpointEnvelopeCodec(contexts, values);
+        ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
+                "execution-1", ExecutionStatus.PENDING, ExecutionPhase.INPUT, 0, 0,
+                AgentContext.builder().build());
+        ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue encoded = codec.encode(checkpoint);
+        ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue missingAttempt =
+                new ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue(
+                        ExecutionCheckpointEnvelopeCodec.SCHEMA_VERSION,
+                        encoded.checkpointId(), encoded.executionId(), encoded.status(), encoded.phase(),
+                        encoded.attempt(), null, encoded.iteration(), encoded.context(), encoded.createdAt(),
+                        encoded.metadata());
+
+        assertThatThrownBy(() -> codec.decode(missingAttempt))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("requires attemptId");
     }
 
     @Test

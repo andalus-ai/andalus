@@ -25,7 +25,7 @@ class DockerShadowEvaluationExecutionBoundaryTest {
 
     @Test
     void relativeExecutablePathFailsClosed() {
-        DockerShadowEvaluationExecutionBoundary boundary = new DockerShadowEvaluationBoundary();
+        DockerShadowEvaluationExecutionBoundary boundary = new DockerShadowEvaluationExecutionBoundary();
         boundary.dockerExecutable = "docker";
         boundary.workerImage = "registry.example/worker@sha256:" + "a".repeat(64);
         boundary.imageValidated = true;

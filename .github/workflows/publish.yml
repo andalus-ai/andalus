@@ -125,10 +125,10 @@ jobs:
           path: gamelan
           ref: main
 
-      - name: Setup Gradle for Gamelan
+      - name: Setup Gradle 9.6 for Gamelan (Quarkus 4 requirement)
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.4.0"
+          gradle-version: "9.6.0"
 
       - name: Publish Gamelan SPI and executor SDK to Maven Local
         working-directory: gamelan
@@ -158,7 +158,7 @@ jobs:
         run: >-
           ./mvnw -B -ntp
           -f framework/pom.xml
-          -pl andalus-core,andalus-knowledge,andalus-agent,andalus-tool,andalus-execution-api,andalus-runtime-spi,andalus-observability,andalus-resilience,andalus-engine,andalus-anp,andalus-harness,andalus-a2a,andalus-memory
+          -pl andalus-core,andalus-knowledge,andalus-agent,andalus-orchestration,andalus-project,andalus-hitl,andalus-tool,andalus-execution-api,andalus-runtime-spi,andalus-observability,andalus-resilience,andalus-engine,andalus-anp,andalus-harness,andalus-a2a,andalus-memory
           -am install
           -Dmaven.test.skip=true
 
