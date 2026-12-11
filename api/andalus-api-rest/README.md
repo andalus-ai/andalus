@@ -14,6 +14,9 @@ The endpoint:
 - supports bounded offset pagination (`limit` 1–200);
 - returns exact composite `providerId` + `modelId` identity, declared capabilities,
   optional limits/features, catalog generation and capture time;
+- reports discovery state as `NOT_CONFIGURED`, `NOT_REFRESHED`, `AVAILABLE`,
+  `EMPTY`, `DEGRADED`, or `UNAVAILABLE`, with aggregate source counts and
+  last-attempt time (never raw exception messages or source identifiers);
 - preserves unknown metadata as absent rather than inventing defaults;
 - omits provenance references, provider credentials, endpoint configuration,
   provider health and runtime readiness.
