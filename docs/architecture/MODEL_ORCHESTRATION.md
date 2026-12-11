@@ -317,7 +317,9 @@ Runtime's existing `ModelCatalogManager.snapshot()`. It does not create a
 second registry, trigger discovery, probe provider health, or claim invocation
 readiness.
 
-The endpoint requires an authenticated principal and trusted tenant claim,
+The endpoint is disabled by default and requires explicit
+`andalus.model-catalog.visibility=deployment` opt-in. It also requires an
+authenticated principal and trusted tenant claim,
 supports provider/capability filters and bounded pagination, and returns exact
 composite provider/model identity with only explicitly declared metadata.
 Unknown values remain absent. Provenance references and credentials are never
