@@ -308,3 +308,38 @@ empty-batch publication, and refresh observation delivery. It also verifies
 that an explicitly pinned provider execution succeeds without triggering
 catalog discovery. Pinned execution remains an explicit invocation path and
 does not require the discovery catalog to be populated.
+
+
+## 17. Authenticated catalog read API
+
+The REST module exposes `GET /api/v1/models` as a read-only projection of the
+Runtime's existing `ModelCatalogManager.snapshot()`. It does not create a
+second registry, trigger discovery, probe provider health, or claim invocation
+readiness.
+
+The endpoint is disabled by default and requires explicit
+`andalus.model-catalog.visibility=deployment` opt-in. It also requires an
+authenticated principal and trusted tenant claim,
+supports provider/capability filters and bounded pagination, and returns exact
+composite provider/model identity with only explicitly declared metadata.
+Unknown values remain absent. Provenance references and credentials are never
+returned.
+
+The current Framework descriptor source contract is deployment-scoped, not
+tenant-scoped. Consequently, the initial API exposes the deployment-wide
+catalog to authenticated tenants. Tenant-private provider registrations must
+not be added to this shared catalog until an explicit tenant visibility
+authorization contract is implemented. This limitation is part of the API
+contract, not an implicit assumption that tenant filtering exists.
+
+The endpoint is metadata discovery only. Runtime dispatch remains responsible
+for exact provider/model validation, authorization, availability, policy and
+pinned-model semantics.
+
+
+The response also includes an aggregate discovery status:
+`NOT_CONFIGURED`, `NOT_REFRESHED`, `AVAILABLE`, `EMPTY`, `DEGRADED`,
+or `UNAVAILABLE`. It distinguishes a genuinely empty successful catalog
+from sources that have not refreshed or are unavailable, while exposing only
+aggregate counts and the last attempt time. Raw exception messages and source
+identifiers remain internal.
