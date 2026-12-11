@@ -5,8 +5,10 @@ import tech.kayys.andalus.inference.catalog.ModelDescriptor;
 import tech.kayys.andalus.inference.catalog.ModelLimits;
 import tech.kayys.andalus.inference.catalog.ModelMetadataProvenance;
 import tech.kayys.andalus.inference.catalog.ModelMetadataSource;
+import tech.kayys.andalus.model.catalog.ModelCatalogManager;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -15,9 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ModelCatalogResourceTest {
 
+    private static final Instant OBSERVED_AT = Instant.parse("2026-12-10T12:00:00Z");
+
     @Test
     void summaryPreservesExactCompositeIdentityAndDeclaredMetadata() {
-        Instant observedAt = Instant.parse("2026-12-10T12:00:00Z");
         ModelDescriptor descriptor = new ModelDescriptor(
                 "provider-a",
                 "shared/model-v2",
@@ -30,7 +33,7 @@ class ModelCatalogResourceTest {
                 Optional.empty(),
                 new ModelMetadataProvenance(
                         ModelMetadataSource.VERIFIED_REGISTRY,
-                        observedAt,
+                        OBSERVED_AT,
                         Optional.empty(),
                         Optional.of("internal-registry-record")));
 
@@ -46,7 +49,7 @@ class ModelCatalogResourceTest {
         assertEquals(Boolean.TRUE, summary.streamingSupported());
         assertNull(summary.structuredOutputSupported());
         assertEquals("VERIFIED_REGISTRY", summary.provenance().source());
-        assertEquals(observedAt, summary.provenance().observedAt());
+        assertEquals(OBSERVED_AT, summary.provenance().observedAt());
         assertNull(summary.provenance().expiresAt());
     }
 
@@ -64,7 +67,7 @@ class ModelCatalogResourceTest {
                 Optional.empty(),
                 new ModelMetadataProvenance(
                         ModelMetadataSource.OPERATOR,
-                        Instant.parse("2026-12-10T12:00:00Z"),
+                        OBSERVED_AT,
                         Optional.empty(),
                         Optional.of("secret-or-internal-reference")));
 
@@ -76,5 +79,43 @@ class ModelCatalogResourceTest {
         assertNull(summary.streamingSupported());
         assertNull(summary.structuredOutputSupported());
         assertEquals("OPERATOR", summary.provenance().source());
+    }
+
+    @Test
+    void discoverySummaryDistinguishesUnconfiguredEmptyAndUnavailable() {
+        assertEquals("NOT_CONFIGURED",
+                ModelCatalogResource.summarizeDiscovery(Map.of(), 0).status());
+
+        ModelCatalogManager.SourceStatus notRefreshed =
+                new ModelCatalogManager.SourceStatus(null, null, null, false);
+        assertEquals("NOT_REFRESHED",
+                ModelCatalogResource.summarizeDiscovery(Map.of("source-a", notRefreshed), 0).status());
+
+        ModelCatalogManager.SourceStatus failed =
+                new ModelCatalogManager.SourceStatus(null, OBSERVED_AT, "TimeoutException", false);
+        assertEquals("UNAVAILABLE",
+                ModelCatalogResource.summarizeDiscovery(Map.of("source-a", failed), 0).status());
+
+        ModelCatalogManager.SourceStatus emptySuccess =
+                new ModelCatalogManager.SourceStatus(OBSERVED_AT, null, null, true);
+        assertEquals("EMPTY",
+                ModelCatalogResource.summarizeDiscovery(Map.of("source-a", emptySuccess), 0).status());
+    }
+
+    @Test
+    void discoverySummaryReportsDegradedLastKnownGoodCatalog() {
+        ModelCatalogManager.SourceStatus degraded =
+                new ModelCatalogManager.SourceStatus(
+                        OBSERVED_AT.minusSeconds(60), OBSERVED_AT, "TimeoutException", true);
+
+        ModelCatalogResource.DiscoverySummary summary =
+                ModelCatalogResource.summarizeDiscovery(Map.of("source-a", degraded), 2);
+
+        assertEquals("DEGRADED", summary.status());
+        assertEquals(1, summary.sourceCount());
+        assertEquals(0, summary.healthySourceCount());
+        assertEquals(1, summary.degradedSourceCount());
+        assertEquals(0, summary.failedSourceCount());
+        assertEquals(OBSERVED_AT, summary.lastAttemptAt());
     }
 }
