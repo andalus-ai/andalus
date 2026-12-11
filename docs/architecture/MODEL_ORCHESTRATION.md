@@ -333,3 +333,11 @@ contract, not an implicit assumption that tenant filtering exists.
 The endpoint is metadata discovery only. Runtime dispatch remains responsible
 for exact provider/model validation, authorization, availability, policy and
 pinned-model semantics.
+
+
+The response also includes an aggregate discovery status:
+`NOT_CONFIGURED`, `NOT_REFRESHED`, `AVAILABLE`, `EMPTY`, `DEGRADED`,
+or `UNAVAILABLE`. It distinguishes a genuinely empty successful catalog
+from sources that have not refreshed or are unavailable, while exposing only
+aggregate counts and the last attempt time. Raw exception messages and source
+identifiers remain internal.
