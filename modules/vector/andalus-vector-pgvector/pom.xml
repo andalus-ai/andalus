@@ -45,6 +45,11 @@
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-reactive-pg-client</artifactId>
         </dependency>
+        <!-- Directly expose the Mutiny PgPool API used by PgVectorStore to Javadoc and consumers. -->
+        <dependency>
+            <groupId>io.vertx</groupId>
+            <artifactId>vertx-mutiny-clients</artifactId>
+        </dependency>
 
         <!-- Configuration -->
         <dependency>

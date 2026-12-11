@@ -144,6 +144,13 @@ jobs:
           -am install
           -Dmaven.test.skip=true
 
+      - name: Install Runtime reactor for aggregate Javadoc
+        run: |
+          ./mvnw -B -ntp \
+            -DskipTests \
+            -Dmaven.test.skip=true \
+            install
+
       - name: Generate aggregate Javadoc
         run: |
           ./mvnw -B -ntp \
