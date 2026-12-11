@@ -23,22 +23,6 @@
 
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
-            <artifactId>andalus-aqli-sdk</artifactId>
-            <version>${andalus-aqli-sdk.version}</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>tech.kayys.aljabr</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>tech.kayys.aqli</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-
-        <dependency>
-            <groupId>tech.kayys.andalus</groupId>
             <artifactId>andalus-orchestration</artifactId>
             <version>${project.version}</version>
         </dependency>
