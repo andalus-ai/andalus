@@ -9,6 +9,7 @@ through the Runtime-owned `ModelCatalogManager`.
 
 The endpoint:
 
+- is disabled by default and requires explicit `andalus.model-catalog.visibility=deployment` configuration;
 - requires an authenticated principal and a trusted `tenantId` security attribute;
 - supports deterministic `providerId` and `capability` filters;
 - supports bounded offset pagination (`limit` 1–200);
