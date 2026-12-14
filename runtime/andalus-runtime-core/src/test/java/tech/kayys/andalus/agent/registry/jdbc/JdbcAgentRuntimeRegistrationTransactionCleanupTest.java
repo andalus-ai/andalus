@@ -82,6 +82,20 @@ class JdbcAgentRuntimeRegistrationTransactionCleanupTest {
     }
 
     @Test
+    void failedTransitionIntoManualCommitStillAttemptsOriginalStateRestore() {
+        Faults faults = new Faults(false, false, false, true);
+        JdbcAgentRuntimeRegistrationStore store =
+                new JdbcAgentRuntimeRegistrationStore(faultingDataSource(faults));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> store.acquire(request()));
+
+        assertEquals("agent runtime registration JDBC operation failed", failure.getMessage());
+        assertEquals("simulated transaction begin failure", failure.getCause().getMessage());
+        assertEquals(List.of(false, true), faults.autoCommitChanges);
+    }
+
+    @Test
     void autoCommitRestoreFailureAfterSuccessfulCommitIsReported() {
         Faults faults = new Faults(false, false, true, false);
         JdbcAgentRuntimeRegistrationStore store =
