@@ -970,4 +970,5 @@ auto-commit state is restored even when changing into transactional mode reports
 failure, because a driver may have partially applied that state transition.
 
 H2 fault-injection tests cover simultaneous work, rollback, and restoration failures,
-successful state restoration, and restoration failure after a successful commit.
+failed transition into manual-commit mode, successful state restoration, and restoration
+failure after a successful commit.
