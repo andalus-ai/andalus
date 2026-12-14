@@ -65,6 +65,12 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
     private static final String DELETE = """
             DELETE FROM andalus_execution_checkpoints WHERE execution_id = ?
             """;
+    private static final String VERIFY_SCHEMA = """
+            SELECT checkpoint_order, execution_id, checkpoint_id, schema_version,
+                   created_at, checkpoint_json
+            FROM andalus_execution_checkpoints
+            WHERE 1 = 0
+            """;
 
     private final DataSource dataSource;
     private final ExecutionCheckpointValueJsonCodec codec;
@@ -78,6 +84,16 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
             DataSource dataSource, ExecutionCheckpointValueJsonCodec codec) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
         this.codec = Objects.requireNonNull(codec, "codec");
+    }
+
+    /** Verifies the checkpoint table and required columns without modifying the schema. */
+    public void verifySchema() {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(VERIFY_SCHEMA)) {
+            statement.executeQuery().close();
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Execution checkpoint schema is unavailable", exception);
+        }
     }
 
     @Override
