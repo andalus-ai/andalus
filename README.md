@@ -957,3 +957,17 @@ client exception alone does not establish whether a transaction committed.
 These tests are Testcontainers-backed and are skipped when Docker is unavailable.
 They do not simulate a database crash or prove behavior for every network partition
 or driver-specific commit failure mode.
+
+
+### Phase 5.1.24 — JDBC transaction cleanup hardening
+
+The JDBC registration store now preserves the primary operation failure when rollback
+or auto-commit restoration also fails. Cleanup exceptions are attached as suppressed
+exceptions to the original failure, preserving the database/operation error as the
+primary cause. If the transaction succeeds but restoring the connection's original
+auto-commit state fails, the restoration failure is surfaced directly. The original
+auto-commit state is restored even when changing into transactional mode reports a
+failure, because a driver may have partially applied that state transition.
+
+H2 fault-injection tests cover simultaneous work, rollback, and restoration failures,
+successful state restoration, and restoration failure after a successful commit.
