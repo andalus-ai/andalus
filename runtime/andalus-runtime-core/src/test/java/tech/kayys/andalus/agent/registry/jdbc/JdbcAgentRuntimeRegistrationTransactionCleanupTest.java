@@ -54,7 +54,7 @@ class JdbcAgentRuntimeRegistrationTransactionCleanupTest {
 
     @Test
     void rollbackAndAutoCommitRestoreFailuresAreSuppressedOnPrimaryFailure() {
-        Faults faults = new Faults(true, true, true);
+        Faults faults = new Faults(true, true, true, false);
         JdbcAgentRuntimeRegistrationStore store =
                 new JdbcAgentRuntimeRegistrationStore(faultingDataSource(faults));
 
@@ -73,7 +73,7 @@ class JdbcAgentRuntimeRegistrationTransactionCleanupTest {
 
     @Test
     void successfulTransactionRestoresOriginalAutoCommitState() {
-        Faults faults = new Faults(false, false, false);
+        Faults faults = new Faults(false, false, false, false);
         JdbcAgentRuntimeRegistrationStore store =
                 new JdbcAgentRuntimeRegistrationStore(faultingDataSource(faults));
 
@@ -83,7 +83,7 @@ class JdbcAgentRuntimeRegistrationTransactionCleanupTest {
 
     @Test
     void autoCommitRestoreFailureAfterSuccessfulCommitIsReported() {
-        Faults faults = new Faults(false, false, true);
+        Faults faults = new Faults(false, false, true, false);
         JdbcAgentRuntimeRegistrationStore store =
                 new JdbcAgentRuntimeRegistrationStore(faultingDataSource(faults));
 
@@ -110,6 +110,9 @@ class JdbcAgentRuntimeRegistrationTransactionCleanupTest {
                                 if (connectionMethod.getName().equals("setAutoCommit")) {
                                     boolean requested = (boolean) connectionArgs[0];
                                     faults.autoCommitChanges.add(requested);
+                                    if (!requested && faults.failBegin) {
+                                        throw new SQLException("simulated transaction begin failure");
+                                    }
                                     if (requested && faults.failRestore) {
                                         throw new SQLException("simulated auto-commit restore failure");
                                     }
@@ -157,12 +160,14 @@ class JdbcAgentRuntimeRegistrationTransactionCleanupTest {
         private final boolean failWork;
         private final boolean failRollback;
         private final boolean failRestore;
+        private final boolean failBegin;
         private final List<Boolean> autoCommitChanges = new ArrayList<>();
 
-        private Faults(boolean failWork, boolean failRollback, boolean failRestore) {
+        private Faults(boolean failWork, boolean failRollback, boolean failRestore, boolean failBegin) {
             this.failWork = failWork;
             this.failRollback = failRollback;
             this.failRestore = failRestore;
+            this.failBegin = failBegin;
         }
     }
 }
