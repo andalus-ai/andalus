@@ -532,3 +532,39 @@ non-zero worker exit, request-ID mismatch, and timeout termination. This is a pr
 test only: it does not prove container isolation, Docker daemon policy, image integrity, or
 worker artifact execution. Those remain deployment integration checks against the exact
 published image digest.
+
+
+## Durable execution lifecycle checkpoints
+
+The PostgreSQL lifecycle checkpoint store is opt-in. Set the Quarkus build-time
+property:
+
+```properties
+andalus.execution.checkpoint-store=postgres
+```
+
+Configure the application's named/default JDBC datasource for PostgreSQL using
+the host application's normal Quarkus datasource settings. The runtime module
+does not bundle a migration engine and does not create tables at startup. Apply
+`V20261210_01__execution_checkpoints.sql` with the deployment's migration runner
+before starting an application built with the PostgreSQL checkpoint-store
+property.
+
+The `execution-checkpoint-store` readiness check performs a read-only query
+against the required table and columns. It reports DOWN when the datasource or
+schema is unavailable; it never repairs schema or falls back to process-local
+storage. Require this check to be UP before accepting traffic that depends on
+cross-process or restart recovery.
+
+When the property is absent or set to another value, the default
+`InMemoryExecutionCheckpointStore` remains selected. It is process-local and
+does not survive restarts. The PostgreSQL adapter is selected for the lifecycle
+`ExecutionCheckpointStore`; the legacy AgentContext `CheckpointStore` remains
+a separate compatibility path and is consulted on resume only when no lifecycle
+checkpoint exists.
+
+The database-generated `checkpoint_order` defines latest/history order across
+runtime instances. `created_at` is retained as checkpoint metadata, not used
+to infer append order. Checkpoint rows are append-only until the execution is
+explicitly deleted. Validate the migration and readiness probe against the
+production PostgreSQL version and deployment migration process before rollout.
