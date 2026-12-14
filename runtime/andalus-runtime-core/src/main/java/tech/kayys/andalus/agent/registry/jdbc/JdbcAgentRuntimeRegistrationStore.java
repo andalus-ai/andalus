@@ -297,19 +297,46 @@ public final class JdbcAgentRuntimeRegistrationStore implements AgentRuntimeRegi
     private <T> T inTransaction(SqlWork<T> work) {
         try (Connection connection = dataSource.getConnection()) {
             boolean autoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
+            boolean restoreAutoCommit = false;
+            boolean transactionStarted = false;
+            Exception primaryFailure = null;
             try {
+                // Restore the original state even if the driver reports a failure while
+                // changing auto-commit: some drivers may have applied the state change.
+                restoreAutoCommit = true;
+                connection.setAutoCommit(false);
+                transactionStarted = true;
+
                 T result = work.run(connection);
                 connection.commit();
                 return result;
             } catch (Exception failure) {
-                connection.rollback();
+                primaryFailure = failure;
+                if (transactionStarted) {
+                    try {
+                        connection.rollback();
+                    } catch (Exception rollbackFailure) {
+                        failure.addSuppressed(rollbackFailure);
+                    }
+                }
                 if (failure instanceof RuntimeException runtime) {
                     throw runtime;
                 }
-                throw new IllegalStateException("agent runtime registration JDBC operation failed", failure);
+                throw new IllegalStateException(
+                        "agent runtime registration JDBC operation failed", failure);
             } finally {
-                connection.setAutoCommit(autoCommit);
+                if (restoreAutoCommit) {
+                    try {
+                        connection.setAutoCommit(autoCommit);
+                    } catch (Exception restoreFailure) {
+                        if (primaryFailure != null) {
+                            primaryFailure.addSuppressed(restoreFailure);
+                        } else {
+                            throw new IllegalStateException(
+                                    "failed to restore JDBC connection auto-commit state", restoreFailure);
+                        }
+                    }
+                }
             }
         } catch (SQLException failure) {
             throw new IllegalStateException("agent runtime registration JDBC operation failed", failure);
