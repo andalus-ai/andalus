@@ -315,7 +315,7 @@ public final class JdbcAgentRuntimeRegistrationStore implements AgentRuntimeRegi
                 if (transactionStarted) {
                     try {
                         connection.rollback();
-                    } catch (SQLException rollbackFailure) {
+                    } catch (Exception rollbackFailure) {
                         failure.addSuppressed(rollbackFailure);
                     }
                 }
@@ -328,7 +328,7 @@ public final class JdbcAgentRuntimeRegistrationStore implements AgentRuntimeRegi
                 if (restoreAutoCommit) {
                     try {
                         connection.setAutoCommit(autoCommit);
-                    } catch (SQLException restoreFailure) {
+                    } catch (Exception restoreFailure) {
                         if (primaryFailure != null) {
                             primaryFailure.addSuppressed(restoreFailure);
                         } else {
