@@ -59,6 +59,8 @@ The Runtime parent currently targets Java 25 and imports Quarkus 4.0.1. Quarkus 
 
 Framework governance already specifies staged API compatibility and dependency governance, including report-only dependency evidence and a provisional API surface inventory. Keep those controls evidence-based: do not turn incomplete reports into hard gates, and do not add blanket bans that break explicitly designated adapters.
 
+A focused Runtime Core POM inspection also found that test compilation and Surefire both exclude `**/agent/core/**`. This may be a temporary workaround for legacy tests, but it means the effective test coverage for that package tree is intentionally reduced and must be inventoried before production readiness can be claimed. The same POM pins several dependencies/plugins locally (including AWS SDK KMS, JGit, Caffeine, H2, PostgreSQL/Testcontainers, AssertJ and Jandex) while the parent manages other versions; review this drift and consolidate version ownership without changing versions blindly. The Runtime root POM also retains an `andalus-aqli-sdk` dependency-management entry while current agent guidance says new AQLI integrations use canonical `tech.kayys.aqli` coordinates; verify whether the legacy managed artifact is still consumed before removing it.
+
 A complete resolved dependency graph, duplicate-class scan, package ownership inventory, and Framework-to-Runtime compatibility matrix remain required M0 evidence.
 
 ### 3.4 Existing abstraction duplication
