@@ -3,7 +3,9 @@ package tech.kayys.andalus.execution;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.agent.AgentContext;
 
+import java.time.Instant;
 import java.util.Map;
+import tech.kayys.andalus.execution.lifecycle.ExecutionSemantics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -127,6 +129,51 @@ class ExecutionAttemptIdentityTest {
         assertThat(next.attempt()).isEqualTo(4);
         assertThat(next.iteration()).isEqualTo(9);
         assertThat(next.attemptId()).isEqualTo(attemptId);
+    }
+
+    @Test
+    void reconstructingStateStoreRestoresVersionedLifecycleSnapshotFields() {
+        InMemoryExecutionCheckpointStore checkpoints = new InMemoryExecutionCheckpointStore();
+        Instant started = Instant.parse("2026-12-01T10:00:00Z");
+        Instant updated = Instant.parse("2026-12-01T10:05:00Z");
+        Instant deadline = Instant.parse("2026-12-01T11:00:00Z");
+        Instant heartbeat = Instant.parse("2026-12-01T10:04:00Z");
+        ExecutionStateSnapshot snapshot = new ExecutionStateSnapshot(
+                ExecutionStateSnapshot.SCHEMA_VERSION,
+                "event-77",
+                "provider/model-x",
+                1234,
+                567,
+                started,
+                updated,
+                deadline,
+                heartbeat,
+                "idem-abc",
+                ExecutionSemantics.EXACTLY_ONCE);
+        ExecutionCheckpoint persisted = ExecutionCheckpoint.of(
+                "execution-snapshot",
+                ExecutionStatus.RUNNING,
+                ExecutionPhase.INFERENCE,
+                2,
+                ExecutionAttemptId.of("attempt-snapshot-2"),
+                8,
+                CONTEXT,
+                Map.of(ExecutionStateSnapshot.METADATA_KEY, snapshot.toMetadataValue()));
+        checkpoints.save(persisted);
+
+        AgentExecutionState restored = new DefaultExecutionStateStore(null, null, checkpoints)
+                .get("execution-snapshot");
+
+        assertThat(restored.lastEventId()).isEqualTo("event-77");
+        assertThat(restored.modelId()).isEqualTo("provider/model-x");
+        assertThat(restored.inputTokens()).isEqualTo(1234);
+        assertThat(restored.outputTokens()).isEqualTo(567);
+        assertThat(restored.startedAt()).isEqualTo(started);
+        assertThat(restored.updatedAt()).isEqualTo(updated);
+        assertThat(restored.deadline()).isEqualTo(deadline);
+        assertThat(restored.lastHeartbeatAt()).isEqualTo(heartbeat);
+        assertThat(restored.idempotencyKey()).isEqualTo("idem-abc");
+        assertThat(restored.executionSemantics()).isEqualTo(ExecutionSemantics.EXACTLY_ONCE);
     }
 
     @Test
