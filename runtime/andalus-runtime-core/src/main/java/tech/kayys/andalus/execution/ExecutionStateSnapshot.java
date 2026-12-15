@@ -1,5 +1,6 @@
 package tech.kayys.andalus.execution;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -103,10 +104,14 @@ public record ExecutionStateSnapshot(
 
     private static long number(Map<?, ?> map, String key) {
         Object value = map.get(key);
-        if (!(value instanceof Number number)) {
-            throw new IllegalArgumentException("Execution state snapshot field '" + key + "' must be numeric");
+        if (value instanceof BigInteger integer) {
+            return integer.longValueExact();
         }
-        return number.longValue();
+        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+            return ((Number) value).longValue();
+        }
+        throw new IllegalArgumentException(
+                "Execution state snapshot field '" + key + "' must be an integer");
     }
 
     private static String string(Map<?, ?> map, String key) {
