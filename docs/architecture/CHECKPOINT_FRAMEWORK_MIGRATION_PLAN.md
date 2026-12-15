@@ -130,3 +130,19 @@ The `ExecutionStateStore.changeStatus(executionId, status)` method was an uncond
 New and migrated callers should use `transitionStatus` directly and supply the expected current status. A concurrent state change between the compatibility wrapper's read and transition is rejected as a stale transition; callers must re-read and make an explicit decision rather than silently overwriting newer state.
 
 Checkpoint hydration remains a separate reconstruction path and does not emit live lifecycle transition events. It is not exposed as an unrestricted status setter. The compatibility method is not removed in this increment because downstream and external implementations may still compile against the interface; removal requires a separately reviewed breaking-change window.
+
+## Versioned lifecycle projection snapshot (2026-12-15)
+
+Checkpoint writes now add a nested, explicitly versioned `ExecutionStateSnapshot` under the reserved metadata key `andalus.runtime.execution-state-snapshot`. This is an additive extension of the existing schema-v2 envelope metadata, so existing schema-v1 and schema-v2 records remain readable without changing the outer envelope shape.
+
+Snapshot v1 preserves the lifecycle projection fields that were previously lost on reconstruction:
+
+- last event ID and selected model ID;
+- input and output token counters;
+- original start and last update timestamps;
+- deadline and last heartbeat timestamp;
+- idempotency key and execution semantics.
+
+The snapshot uses the existing allow-listed `CheckpointValueCodec` value algebra. It does not use Java serialization, polymorphic class names, or a second AgentContext codec. Missing snapshot metadata is treated as a legacy checkpoint and retains the previous conservative defaults. An unknown snapshot version or malformed typed field is rejected rather than silently defaulted.
+
+The reserved metadata key is owned by Runtime; caller-supplied checkpoint metadata must not use it. This increment closes lifecycle-projection field loss only. It does not persist provider streams, pending tool invocations, approval state, external side-effect receipts, or a safe operation replay point. The Framework adapter remains gated on sequence/manifest conformance and durable restart tests.
