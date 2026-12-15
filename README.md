@@ -11,7 +11,7 @@
 
 ## 🧭 Overview
 
-**Andalus Runtime** is the production-ready execution environment for autonomous AI agents. It builds on the **Andalus Framework** to provide:
+**Andalus Runtime** is the production-oriented execution environment for autonomous AI agents. It builds on the **Andalus Framework** to provide:
 
 - **Agent execution** — ReAct, Plan-and-Solve, Reflection, Research
 - **Orchestration** — Multi-agent coordination, graph workflows
@@ -135,24 +135,24 @@ node_agent -->|"uses tools"| node_sandbox
 node_sandbox -.->|"integrates tools"| node_mcp
 node_engine -.->|"exposes diagnostics"| node_operations
 
-click node_cli "https://github.com/bhangun/andalus/blob/main/cli/andalus-cli/src/main/java/tech/kayys/andalus/cli/AndalusAqliCli.java"
-click node_rest "https://github.com/bhangun/andalus/blob/main/api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/AgentResource.java"
-click node_grpc "https://github.com/bhangun/andalus/blob/main/api/andalus-api-grpc/src/main/java/tech/kayys/andalus/api/grpc/AndalusGrpcService.java"
-click node_engine "https://github.com/bhangun/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/DefaultExecutionEngine.java"
-click node_agent "https://github.com/bhangun/andalus/blob/main/runtime/andalus-agent-runtime/src/main/java/tech/kayys/andalus/agent/core/memory/AgentMemoryService.java"
-click node_coordination "https://github.com/bhangun/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/coordination/CoordinationExecutionEngine.java"
-click node_workflow "https://github.com/bhangun/andalus/blob/main/runtime/andalus-workflow-runtime/src/main/java/tech/kayys/andalus/agent/integration/gamelan/AgentGamelanService.java"
-click node_backend "https://github.com/bhangun/andalus/blob/main/runtime/andalus-backend-gamelan/src/main/java/tech/kayys/andalus/agent/backend/gamelan/GamelanCoordinationExecutionEngine.java"
-click node_memory "https://github.com/bhangun/andalus/blob/main/runtime/andalus-memory-runtime/src/main/java/tech/kayys/andalus/memory/service/ContextEngineeringService.java"
-click node_rag "https://github.com/bhangun/andalus/blob/main/runtime/andalus-rag-runtime/src/main/java/tech/kayys/andalus/rag/runtime/pipeline/DefaultRagPipeline.java"
-click node_knowledge "https://github.com/bhangun/andalus/blob/main/runtime/andalus-knowledge-runtime/src/main/java/tech/kayys/andalus/knowledge/DefaultKnowledgeMutationService.java"
-click node_graph "https://github.com/bhangun/andalus/blob/main/runtime/andalus-graph-runtime/src/main/java/tech/kayys/andalus/graph/runtime/GraphQueryExecutor.java"
-click node_guardrails "https://github.com/bhangun/andalus/blob/main/runtime/andalus-guardrails-runtime/src/main/java/tech/kayys/andalus/guardrails/policy/PolicyBasedGuardrailsEngine.java"
-click node_hitl "https://github.com/bhangun/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/service/HumanTaskService.java"
-click node_sandbox "https://github.com/bhangun/andalus/blob/main/runtime/andalus-sandbox/src/main/java/tech/kayys/andalus/operator/runtime/sandbox/DefaultSandboxOperatorService.java"
-click node_mcp "https://github.com/bhangun/andalus/blob/main/modules/tool/andalus-tool-mcp/src/main/java/tech/kayys/andalus/tool/mcp/McpServerActionPreviewService.java"
-click node_operations "https://github.com/bhangun/andalus/blob/main/modules/andalus-hermes/src/main/java/tech/kayys/andalus/hermes/HermesOperationalService.java"
-click node_tasks "https://github.com/bhangun/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/repository/HumanTaskQueryService.java"
+click node_cli "https://github.com/andalus-ai/andalus/blob/main/cli/andalus-cli/src/main/java/tech/kayys/andalus/cli/AndalusAqliCli.java"
+click node_rest "https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/AgentResource.java"
+click node_grpc "https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-grpc/src/main/java/tech/kayys/andalus/api/grpc/AndalusGrpcService.java"
+click node_engine "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/DefaultExecutionEngine.java"
+click node_agent "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-agent-runtime/src/main/java/tech/kayys/andalus/agent/core/memory/AgentMemoryService.java"
+click node_coordination "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/coordination/CoordinationExecutionEngine.java"
+click node_workflow "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-workflow-runtime/src/main/java/tech/kayys/andalus/agent/integration/gamelan/AgentGamelanService.java"
+click node_backend "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-backend-gamelan/src/main/java/tech/kayys/andalus/agent/backend/gamelan/GamelanCoordinationExecutionEngine.java"
+click node_memory "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-memory-runtime/src/main/java/tech/kayys/andalus/memory/service/ContextEngineeringService.java"
+click node_rag "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-rag-runtime/src/main/java/tech/kayys/andalus/rag/runtime/pipeline/DefaultRagPipeline.java"
+click node_knowledge "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-knowledge-runtime/src/main/java/tech/kayys/andalus/knowledge/DefaultKnowledgeMutationService.java"
+click node_graph "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-graph-runtime/src/main/java/tech/kayys/andalus/graph/runtime/GraphQueryExecutor.java"
+click node_guardrails "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-guardrails-runtime/src/main/java/tech/kayys/andalus/guardrails/policy/PolicyBasedGuardrailsEngine.java"
+click node_hitl "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/service/HumanTaskService.java"
+click node_sandbox "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-sandbox/src/main/java/tech/kayys/andalus/operator/runtime/sandbox/DefaultSandboxOperatorService.java"
+click node_mcp "https://github.com/andalus-ai/andalus/blob/main/modules/tool/andalus-tool-mcp/src/main/java/tech/kayys/andalus/tool/mcp/McpServerActionPreviewService.java"
+click node_operations "https://github.com/andalus-ai/andalus/blob/main/modules/andalus-hermes/src/main/java/tech/kayys/andalus/hermes/HermesOperationalService.java"
+click node_tasks "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/repository/HumanTaskQueryService.java"
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
 classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
@@ -235,27 +235,27 @@ node_user -.->|"checks operations"| node_hermes
 node_agentexec -->|"requests inference"| node_llm
 node_agentexec -->|"coordinates agents"| node_coordination
 
-click node_cli "https://github.com/bhangun/andalus/blob/main/cli/andalus-cli/src/main/java/tech/kayys/andalus/cli/AndalusAqliCli.java"
-click node_rest "https://github.com/bhangun/andalus/blob/main/api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/AgentResource.java"
-click node_grpc "https://github.com/bhangun/andalus/blob/main/api/andalus-api-grpc/src/main/java/tech/kayys/andalus/api/grpc/AndalusGrpcService.java"
-click node_agentexec "https://github.com/bhangun/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/AgentExecutionService.java"
-click node_execengine "https://github.com/bhangun/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/DefaultExecutionEngine.java"
-click node_coordination "https://github.com/bhangun/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/coordination/CoordinationExecutionEngine.java"
-click node_workflow "https://github.com/bhangun/andalus/blob/main/runtime/andalus-workflow-runtime/src/main/java/tech/kayys/andalus/agent/integration/gamelan/AgentGamelanService.java"
-click node_gamelan "https://github.com/bhangun/andalus/blob/main/runtime/andalus-backend-gamelan/src/main/java/tech/kayys/andalus/agent/backend/gamelan/GamelanCoordinationExecutionEngine.java"
-click node_memory "https://github.com/bhangun/andalus/blob/main/runtime/andalus-agent-runtime/src/main/java/tech/kayys/andalus/agent/core/memory/AgentMemoryService.java"
-click node_context "https://github.com/bhangun/andalus/blob/main/runtime/andalus-memory-runtime/src/main/java/tech/kayys/andalus/memory/service/ContextEngineeringService.java"
-click node_embedding "https://github.com/bhangun/andalus/blob/main/runtime/andalus-memory-runtime/src/main/java/tech/kayys/andalus/memory/spi/EmbeddingService.java"
-click node_knowledge "https://github.com/bhangun/andalus/blob/main/runtime/andalus-knowledge-runtime/src/main/java/tech/kayys/andalus/knowledge/DefaultKnowledgeMutationService.java"
-click node_graph "https://github.com/bhangun/andalus/blob/main/runtime/andalus-graph-runtime/src/main/java/tech/kayys/andalus/graph/runtime/GraphQueryExecutor.java"
-click node_rag "https://github.com/bhangun/andalus/blob/main/runtime/andalus-rag-runtime/src/main/java/tech/kayys/andalus/rag/runtime/pipeline/DefaultRagPipeline.java"
-click node_guardrails "https://github.com/bhangun/andalus/blob/main/runtime/andalus-guardrails-runtime/src/main/java/tech/kayys/andalus/guardrails/policy/PolicyBasedGuardrailsEngine.java"
-click node_hitl "https://github.com/bhangun/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/service/HumanTaskService.java"
-click node_taskquery "https://github.com/bhangun/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/repository/HumanTaskQueryService.java"
-click node_notifications "https://github.com/bhangun/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/service/NotificationService.java"
-click node_sandbox "https://github.com/bhangun/andalus/blob/main/runtime/andalus-sandbox/src/main/java/tech/kayys/andalus/operator/runtime/sandbox/DefaultSandboxOperatorService.java"
-click node_hermes "https://github.com/bhangun/andalus/blob/main/modules/andalus-hermes/src/main/java/tech/kayys/andalus/hermes/HermesOperationalService.java"
-click node_mcp "https://github.com/bhangun/andalus/blob/main/modules/tool/andalus-tool-mcp/src/main/java/tech/kayys/andalus/tool/mcp/McpServerActionPreviewService.java"
+click node_cli "https://github.com/andalus-ai/andalus/blob/main/cli/andalus-cli/src/main/java/tech/kayys/andalus/cli/AndalusAqliCli.java"
+click node_rest "https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/AgentResource.java"
+click node_grpc "https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-grpc/src/main/java/tech/kayys/andalus/api/grpc/AndalusGrpcService.java"
+click node_agentexec "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/AgentExecutionService.java"
+click node_execengine "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/DefaultExecutionEngine.java"
+click node_coordination "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/coordination/CoordinationExecutionEngine.java"
+click node_workflow "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-workflow-runtime/src/main/java/tech/kayys/andalus/agent/integration/gamelan/AgentGamelanService.java"
+click node_gamelan "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-backend-gamelan/src/main/java/tech/kayys/andalus/agent/backend/gamelan/GamelanCoordinationExecutionEngine.java"
+click node_memory "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-agent-runtime/src/main/java/tech/kayys/andalus/agent/core/memory/AgentMemoryService.java"
+click node_context "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-memory-runtime/src/main/java/tech/kayys/andalus/memory/service/ContextEngineeringService.java"
+click node_embedding "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-memory-runtime/src/main/java/tech/kayys/andalus/memory/spi/EmbeddingService.java"
+click node_knowledge "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-knowledge-runtime/src/main/java/tech/kayys/andalus/knowledge/DefaultKnowledgeMutationService.java"
+click node_graph "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-graph-runtime/src/main/java/tech/kayys/andalus/graph/runtime/GraphQueryExecutor.java"
+click node_rag "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-rag-runtime/src/main/java/tech/kayys/andalus/rag/runtime/pipeline/DefaultRagPipeline.java"
+click node_guardrails "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-guardrails-runtime/src/main/java/tech/kayys/andalus/guardrails/policy/PolicyBasedGuardrailsEngine.java"
+click node_hitl "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/service/HumanTaskService.java"
+click node_taskquery "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/repository/HumanTaskQueryService.java"
+click node_notifications "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-hitl-runtime/src/main/java/tech/kayys/andalus/hitl/service/NotificationService.java"
+click node_sandbox "https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-sandbox/src/main/java/tech/kayys/andalus/operator/runtime/sandbox/DefaultSandboxOperatorService.java"
+click node_hermes "https://github.com/andalus-ai/andalus/blob/main/modules/andalus-hermes/src/main/java/tech/kayys/andalus/hermes/HermesOperationalService.java"
+click node_mcp "https://github.com/andalus-ai/andalus/blob/main/modules/tool/andalus-tool-mcp/src/main/java/tech/kayys/andalus/tool/mcp/McpServerActionPreviewService.java"
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
 classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
@@ -334,7 +334,7 @@ class node_gamelan,node_mcp,node_llm,node_result toneIndigo
 ### Build the Runtime
 
 ```bash
-git clone https://github.com/bhangun/andalus.git
+git clone https://github.com/andalus-ai/andalus.git
 cd andalus
 mvn clean install
 ```
@@ -453,7 +453,7 @@ andalus.observability.otel.endpoint=http://localhost:4317
 
 | Aspect | Framework | Runtime |
 |--------|-----------|---------|
-| **Repository** | [andalus-framework](https://github.com/bhangun/andalus-framework) | [andalus](https://github.com/bhangun/andalus) (this repo) |
+| **Repository** | [andalus-framework](https://github.com/andalus-ai/andalus-framework) | [andalus](https://github.com/andalus-ai/andalus) (this repo) |
 | **Purpose** | Contracts, SPIs, adapters | Execution, orchestration, deployment |
 | **Artifact** | Libraries (JARs) | Application / Service |
 | **Dependencies** | Minimal | Depends on framework modules |
@@ -832,9 +832,9 @@ uses `forgotten` and `not-found`.
 
 ## 🔗 Links
 
-- **Framework Repository:** [github.com/bhangun/andalus-framework](https://github.com/bhangun/andalus-framework)
+- **Framework Repository:** [github.com/bhangun/andalus-framework](https://github.com/andalus-ai/andalus-framework)
 - **Organization:** [kayys.tech](https://kayys.tech)
-- **Issues:** [github.com/bhangun/andalus/issues](https://github.com/bhangun/andalus/issues)
+- **Issues:** [github.com/bhangun/andalus/issues](https://github.com/andalus-ai/andalus/issues)
 
 ---
 
