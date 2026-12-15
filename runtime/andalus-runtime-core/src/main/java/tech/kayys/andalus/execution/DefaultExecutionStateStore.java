@@ -237,6 +237,15 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                     .orElseGet(ExecutionAttemptId::create);
         });
 
+        Map<String, Object> checkpointMetadata = new java.util.LinkedHashMap<>(
+                metadata != null ? metadata : Map.of());
+        if (checkpointMetadata.containsKey(ExecutionStateSnapshot.METADATA_KEY)) {
+            throw new IllegalArgumentException("Checkpoint metadata key is reserved: "
+                    + ExecutionStateSnapshot.METADATA_KEY);
+        }
+        checkpointMetadata.put(ExecutionStateSnapshot.METADATA_KEY,
+                ExecutionStateSnapshot.from(state).toMetadataValue());
+
         ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
                 executionId,
                 state.status(),
@@ -245,7 +254,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                 attemptId,
                 state.iteration(),
                 context,
-                metadata
+                checkpointMetadata
         );
 
         if (executionCheckpointStore != null) {
@@ -414,6 +423,8 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                 .map(checkpoint -> {
                     Instant restoredAt = checkpoint.createdAt();
                     attemptIds.putIfAbsent(executionId, checkpoint.attemptId());
+                    ExecutionStateSnapshot snapshot = ExecutionStateSnapshot
+                            .fromMetadata(checkpoint.metadata()).orElse(null);
                     return new AgentExecutionState(
                             executionId,
                             checkpoint.status(),
@@ -421,16 +432,16 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                             checkpoint.attempt(),
                             checkpoint.iteration(),
                             checkpoint.checkpointId().value(),
-                            null,
-                            null,
-                            0,
-                            0,
-                            restoredAt,
-                            restoredAt,
-                            null,
-                            restoredAt,
-                            null,
-                            ExecutionSemantics.AT_LEAST_ONCE
+                            snapshot != null ? snapshot.lastEventId() : null,
+                            snapshot != null ? snapshot.modelId() : null,
+                            snapshot != null ? snapshot.inputTokens() : 0,
+                            snapshot != null ? snapshot.outputTokens() : 0,
+                            snapshot != null ? snapshot.startedAt() : restoredAt,
+                            snapshot != null ? snapshot.updatedAt() : restoredAt,
+                            snapshot != null ? snapshot.deadline() : null,
+                            snapshot != null ? snapshot.lastHeartbeatAt() : restoredAt,
+                            snapshot != null ? snapshot.idempotencyKey() : null,
+                            snapshot != null ? snapshot.executionSemantics() : ExecutionSemantics.AT_LEAST_ONCE
                     );
                 })
                 .orElseGet(() -> {
