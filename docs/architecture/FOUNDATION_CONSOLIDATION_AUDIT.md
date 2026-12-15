@@ -49,6 +49,15 @@ The current open PRs add valuable tests, but they do not by themselves close the
 | [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinates | Review as a build-resolution fix |
 | [#300](https://github.com/andalus-ai/andalus/pull/300) | ANP key-rotation recovery telemetry | Review metric semantics, cardinality, and failure isolation |
 
+A more serious end-to-end gap is now confirmed in the current source:
+
+- `AgentExecutionService.resume()` restores checkpoint context and verifies owner identity, but constructs `DefaultAgentExecution` with `agent = null` and an empty provider list.
+- `DefaultAgentExecution.resume()` only changes lifecycle status from PAUSED to RUNNING. It does not restart or continue the ReAct/agent execution loop.
+- `DefaultAgentExecution.pause()` changes status and writes checkpoints, but does not coordinate a safe pause point with the active worker; the current worker can continue after the status becomes PAUSED.
+- The current PostgreSQL recovery PR #301 test verifies store reconstruction and a direct state-store PAUSED → RUNNING transition. It does not exercise the public `AgentExecutionService.resume()` path or prove that work continues exactly once.
+
+Therefore, restart persistence and lifecycle status restoration are not equivalent to execution recovery. Treat pause/resume as a **P0 correctness gap** until the runtime can durably reconstruct the agent definition, provider/tool capabilities, execution plan and continuation point, stop at safe pause boundaries, and restart without replaying completed side effects. The test PR should remain a storage-level test and must not be used as evidence that end-to-end resume is complete.
+
 The lifecycle work must converge on one authoritative state machine and one recovery authority. Framework defines portable lifecycle/checkpoint semantics; Runtime owns durable stores, transactions, recovery scheduling, leases, and operational orchestration. The serialized checkpoint schema must be explicit and versioned.
 
 Required guarantees to prove: atomic checkpoint/state correspondence; legal compare-and-set transitions; durable PAUSED/WAITING/FAILED recovery; cancellation propagation and cooperative termination; fencing against stale workers; idempotent resume; tenant/owner revalidation; timeout/deadline semantics; and safe handling of late callbacks.
