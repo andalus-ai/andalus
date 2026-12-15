@@ -66,6 +66,9 @@ public class PostgresAnpKeyRotationRecoveryQueue {
     private final DataSource dataSource;
 
     @Inject
+    AnpKeyRotationMetrics rotationMetrics;
+
+    @Inject
     public PostgresAnpKeyRotationRecoveryQueue(DataSource dataSource) {
         this.dataSource = Objects.requireNonNull(dataSource, "dataSource");
     }
@@ -100,6 +103,7 @@ public class PostgresAnpKeyRotationRecoveryQueue {
             throw new IllegalArgumentException("leaseDuration must be between 1 second and 1 hour");
         }
 
+        long startedNanos = System.nanoTime();
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try (PreparedStatement statement = connection.prepareStatement(CLAIM)) {
@@ -109,6 +113,9 @@ public class PostgresAnpKeyRotationRecoveryQueue {
                 try (ResultSet rows = statement.executeQuery()) {
                     List<PostgresAnpKeyRotationJournal.Rotation> claimed = readRows(rows);
                     connection.commit();
+                    if (rotationMetrics != null) {
+                        rotationMetrics.recoveryBatch(claimed.size(), Duration.ofNanos(System.nanoTime() - startedNanos));
+                    }
                     return claimed;
                 }
             } catch (SQLException | RuntimeException exception) {
@@ -284,6 +291,7 @@ public class PostgresAnpKeyRotationRecoveryQueue {
                             null, workerId, null, null, failureType);
                 }
                 connection.commit();
+                if (changed == 1 && rotationMetrics != null) rotationMetrics.recoveryFailure();
                 return changed == 1;
             } catch (SQLException | RuntimeException exception) {
                 try { connection.rollback(); } catch (SQLException rollback) { exception.addSuppressed(rollback); }
@@ -334,6 +342,7 @@ public class PostgresAnpKeyRotationRecoveryQueue {
                             null, "operator", null, null, null);
                 }
                 connection.commit();
+                if (changed == 1 && rotationMetrics != null) rotationMetrics.deadLetterRequeued();
                 return changed == 1;
             } catch (SQLException | RuntimeException exception) {
                 try { connection.rollback(); } catch (SQLException rollback) { exception.addSuppressed(rollback); }
@@ -361,9 +370,11 @@ public class PostgresAnpKeyRotationRecoveryQueue {
              ResultSet rows = statement.executeQuery()) {
             rows.next();
             java.sql.Timestamp oldest = rows.getTimestamp("oldest_pending_at");
-            return new RecoveryStatus(rows.getLong("pending"), rows.getLong("leased"),
+            RecoveryStatus status = new RecoveryStatus(rows.getLong("pending"), rows.getLong("leased"),
                     rows.getLong("due"), rows.getLong("dead_lettered"),
                     oldest == null ? null : oldest.toInstant());
+            if (rotationMetrics != null) rotationMetrics.recoveryStatus(status, java.time.Instant.now());
+            return status;
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to read ANP key rotation recovery status", exception);
         }
