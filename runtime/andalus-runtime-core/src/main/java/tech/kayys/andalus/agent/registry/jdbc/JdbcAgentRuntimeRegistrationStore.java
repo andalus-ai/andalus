@@ -297,6 +297,11 @@ public final class JdbcAgentRuntimeRegistrationStore implements AgentRuntimeRegi
     private <T> T inTransaction(SqlWork<T> work) {
         try (Connection connection = dataSource.getConnection()) {
             boolean autoCommit = connection.getAutoCommit();
+            if (!autoCommit) {
+                throw new IllegalStateException(
+                        "JDBC registration store requires an auto-commit connection; "
+                                + "refusing to commit a host-managed transaction");
+            }
             boolean restoreAutoCommit = false;
             boolean transactionStarted = false;
             Exception primaryFailure = null;
