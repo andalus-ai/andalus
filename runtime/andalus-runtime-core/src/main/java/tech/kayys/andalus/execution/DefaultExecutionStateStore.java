@@ -59,6 +59,8 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         String executionId = checkpoint.executionId();
         AgentExecutionState restored = states.compute(executionId, (id, current) -> {
             AgentExecutionState existing = current != null ? current : newInitialState(id);
+            ExecutionStateSnapshot snapshot = ExecutionStateSnapshot.fromMetadata(checkpoint.metadata())
+                    .orElse(null);
             return new AgentExecutionState(
                     id,
                     checkpoint.status(),
@@ -66,16 +68,16 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                     checkpoint.attempt(),
                     checkpoint.iteration(),
                     checkpoint.checkpointId().value(),
-                    existing.lastEventId(),
-                    existing.modelId(),
-                    existing.inputTokens(),
-                    existing.outputTokens(),
-                    existing.startedAt(),
-                    Instant.now(),
-                    existing.deadline(),
-                    existing.lastHeartbeatAt(),
-                    existing.idempotencyKey(),
-                    existing.executionSemantics());
+                    snapshot != null ? snapshot.lastEventId() : existing.lastEventId(),
+                    snapshot != null ? snapshot.modelId() : existing.modelId(),
+                    snapshot != null ? snapshot.inputTokens() : existing.inputTokens(),
+                    snapshot != null ? snapshot.outputTokens() : existing.outputTokens(),
+                    snapshot != null ? snapshot.startedAt() : existing.startedAt(),
+                    snapshot != null ? snapshot.updatedAt() : Instant.now(),
+                    snapshot != null ? snapshot.deadline() : existing.deadline(),
+                    snapshot != null ? snapshot.lastHeartbeatAt() : existing.lastHeartbeatAt(),
+                    snapshot != null ? snapshot.idempotencyKey() : existing.idempotencyKey(),
+                    snapshot != null ? snapshot.executionSemantics() : existing.executionSemantics());
         });
         attemptIds.put(executionId, checkpoint.attemptId());
         return restored;
