@@ -132,6 +132,64 @@ class PostgresExecutionCheckpointValueStoreTest {
     }
 
     @Test
+    void restoresPausedExecutionAndOwnershipAcrossIndependentRuntimeStoreInstances() {
+        String executionId = "exec-restart-recovery";
+        AgentContext originalContext = AgentContext.builder()
+                .sessionId("session-restart")
+                .build();
+        Map<String, Object> ownership = Map.of(
+                "tenantId", "tenant-recovery",
+                "userId", "user-recovery",
+                "principalType", "USER",
+                "principalId", "user-recovery",
+                "agentId", "agent-recovery");
+        ExecutionCheckpoint paused = ExecutionCheckpoint.of(
+                executionId,
+                ExecutionStatus.PAUSED,
+                ExecutionPhase.TOOL,
+                2,
+                7,
+                originalContext,
+                ownership);
+
+        ExecutionCheckpointStore firstRuntime =
+                new EncodedExecutionCheckpointStore(firstNode, ExecutionCheckpointStoreProducer.createEnvelopeCodec());
+        ExecutionCheckpointStore restartedRuntime =
+                new EncodedExecutionCheckpointStore(secondNode, ExecutionCheckpointStoreProducer.createEnvelopeCodec());
+
+        firstRuntime.save(paused);
+
+        // Simulate a new runtime process: a distinct adapter and codec load from PostgreSQL.
+        ExecutionCheckpoint recovered = restartedRuntime.load(executionId).orElseThrow();
+        assertEquals(paused.checkpointId(), recovered.checkpointId());
+        assertEquals(ExecutionStatus.PAUSED, recovered.status());
+        assertEquals(ExecutionPhase.TOOL, recovered.phase());
+        assertEquals(2, recovered.attempt());
+        assertEquals(paused.attemptId(), recovered.attemptId());
+        assertEquals("session-restart", recovered.context().sessionId());
+
+        AgentExecutionService.verifyResumeIdentity(
+                recovered.metadata(),
+                AgentCallerContext.user("tenant-recovery", "user-recovery", java.util.Set.of(), java.util.Set.of()));
+
+        var resumedContext = AgentExecutionService.resolveResumeContext(
+                java.util.Optional.of(recovered), null, executionId);
+        assertEquals("session-restart", resumedContext.orElseThrow().sessionId());
+
+        DefaultExecutionStateStore restoredStateStore =
+                new DefaultExecutionStateStore(null, null, restartedRuntime);
+        AgentExecutionState restoredState = restoredStateStore.restore(recovered);
+        assertEquals(ExecutionStatus.PAUSED, restoredState.status());
+        assertEquals(ExecutionPhase.TOOL, restoredState.phase());
+        assertEquals(2, restoredState.attempt());
+        assertEquals(7, restoredState.iteration());
+
+        // The new runtime can perform the normal PAUSED -> RUNNING resume transition.
+        assertEquals(ExecutionStatus.RUNNING, restoredStateStore.transitionStatus(
+                executionId, ExecutionStatus.PAUSED, ExecutionStatus.RUNNING).status());
+    }
+
+    @Test
     void concurrentWritersKeepACompleteDeterministicHistory() {
         List<CompletableFuture<Void>> writes = IntStream.range(0, 24)
                 .mapToObj(index -> CompletableFuture.runAsync(() ->
