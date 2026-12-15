@@ -124,7 +124,7 @@ Dependency direction is strict: Runtime may depend on Framework; Framework must 
 
 ### M0 — Evidence-based inventory
 
-- [ ] Enumerate all Maven modules in both repositories; classify contract/API, framework implementation, runtime service, adapter, application, test fixture, legacy, and excluded module.
+- [x] Count active reactor modules from the current aggregator POMs: Framework has 57 active child modules; Runtime has 24 active modules and 3 explicitly commented-out modules (guardrails runtime, agent runner, agent CLI). Classification by responsibility and dependency graph remains pending.
 - [ ] Inventory public packages, exported types, SPIs, DTOs, events, config keys, and persisted schemas.
 - [ ] Build direct and resolved transitive dependency graphs; identify cycles, duplicate classes, version skew, optional dependencies, and dependency leakage.
 - [ ] Map duplicate descriptors, registries, execution contexts, lifecycle state, checkpoint stores, inference planners, and workflow engines to all callers and implementations.
