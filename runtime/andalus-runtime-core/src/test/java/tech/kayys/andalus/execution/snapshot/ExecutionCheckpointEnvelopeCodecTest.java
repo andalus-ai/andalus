@@ -12,6 +12,8 @@ import tech.kayys.andalus.execution.ExecutionCheckpoint;
 import tech.kayys.andalus.execution.ExecutionCheckpointId;
 import tech.kayys.andalus.execution.ExecutionPhase;
 import tech.kayys.andalus.execution.ExecutionStatus;
+import tech.kayys.andalus.execution.ExecutionStateSnapshot;
+import tech.kayys.andalus.execution.lifecycle.ExecutionSemantics;
 
 class ExecutionCheckpointEnvelopeCodecTest {
 
@@ -62,6 +64,32 @@ class ExecutionCheckpointEnvelopeCodecTest {
         assertThat(decoded.metadata()).containsEntry("tenantId", "tenant-7")
                 .containsEntry("principalType", "USER")
                 .containsEntry("principalId", "user-9");
+    }
+
+    @Test
+    void roundTripsVersionedLifecycleProjectionSnapshotInMetadata() {
+        CheckpointValueCodec values = new CheckpointValueCodec();
+        ArtifactCheckpointCodec artifacts = new ArtifactCheckpointCodec(values);
+        AgentContextCheckpointCodec contexts = new AgentContextCheckpointCodec(
+                values, artifacts,
+                new AgentMessageCheckpointCodec(values, artifacts),
+                new ContextDataCheckpointCodec(values),
+                new OutputResultCheckpointCodec(values, artifacts));
+        ExecutionCheckpointEnvelopeCodec codec = new ExecutionCheckpointEnvelopeCodec(contexts, values);
+        Instant started = Instant.parse("2026-12-01T10:00:00Z");
+        ExecutionStateSnapshot snapshot = new ExecutionStateSnapshot(
+                ExecutionStateSnapshot.SCHEMA_VERSION, "event-1", "provider/model",
+                100, 25, started, started.plusSeconds(30), started.plusSeconds(600),
+                started.plusSeconds(20), "idempotency-1", ExecutionSemantics.EXACTLY_ONCE);
+        ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
+                "execution-snapshot", ExecutionStatus.RUNNING, ExecutionPhase.INFERENCE,
+                1, 4, AgentContext.builder().build(),
+                Map.of(ExecutionStateSnapshot.METADATA_KEY, snapshot.toMetadataValue()));
+
+        ExecutionCheckpoint decoded = codec.decode(codec.encode(checkpoint));
+        ExecutionStateSnapshot restored = ExecutionStateSnapshot.fromMetadata(decoded.metadata()).orElseThrow();
+
+        assertThat(restored).isEqualTo(snapshot);
     }
 
     @Test
