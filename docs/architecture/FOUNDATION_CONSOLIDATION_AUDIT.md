@@ -201,7 +201,9 @@ This audit document is not a build or test result. At the time of writing:
 - Repository metadata, root POMs, READMEs, agent guidance, and selected architecture/governance documents were inspected.
 - Five open Runtime PRs were inspected for metadata and changed-file patches.
 - No Maven build, unit test, integration test, native-image build, benchmark, security scan, SBOM, or deployment test was run in this audit session.
-- PR CI status must be checked before merge; PR descriptions currently report no local Maven verification for the changes reviewed.
+- CI runs for PR #301 (run 778), #299 (run 776), #302 (run 779), and #300 (run 777) all failed in the shared shadow-worker verification bootstrap before their target tests ran. The logs show Maven model construction failing in `andalus-vector-pgvector` because `vertx-mutiny-clients` has no managed version. On #301/#299/#300 the unresolved coordinate is `io.vertx:vertx-mutiny-clients`; on #302, which changes only the group ID, the replacement `io.smallrye.reactive:vertx-mutiny-clients` is also missing a managed version. Therefore #302 has not yet resolved the common blocker, and the other PR test changes remain unvalidated by CI. A review comment was added to #302 with the evidence and suggested next checks.
+- PR #298 had no visible pull-request workflow run at the time of inspection. Its changes remain unverified by CI.
+- Do not merge based on the added tests alone; first fix the common Maven model-resolution blocker, then rerun the affected PRs and inspect their actual test results.
 
 ## 9. Next source-audit deliverables
 
