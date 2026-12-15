@@ -20,7 +20,8 @@ class ExecutionStateSnapshotTest {
     void readsValidVersionedSnapshot() {
         ExecutionStateSnapshot snapshot = snapshot();
 
-        assertThat(ExecutionStateSnapshot.fromMetadata(metadata(snapshot)))
+        assertThat(ExecutionStateSnapshot.fromMetadata(
+                Map.of(ExecutionStateSnapshot.METADATA_KEY, metadata(snapshot))))
                 .contains(snapshot);
     }
 
