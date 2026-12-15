@@ -972,3 +972,18 @@ failure, because a driver may have partially applied that state transition.
 H2 fault-injection tests cover simultaneous work, rollback, and restoration failures,
 failed transition into manual-commit mode, successful state restoration, and restoration
 failure after a successful commit.
+
+
+### Phase 5.1.25 — JDBC connection lifecycle and pool safety
+
+The JDBC registration store requires an auto-commit connection when it borrows a
+connection from the configured DataSource. If the borrowed connection already has
+auto-commit disabled, the store fails before executing SQL or changing connection
+state. This prevents the store from committing a transaction that may be owned by
+a host transaction manager or another caller. The store does not take ownership of
+the DataSource or its pool.
+
+Connection lifecycle fault-injection tests verify that a close failure is suppressed
+when a database operation has already failed, and that a close failure after otherwise
+successful work is surfaced to the caller. The tests also verify that a host-managed
+(non-auto-commit) connection is not committed, rolled back, or modified by the store.
