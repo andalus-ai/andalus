@@ -49,6 +49,8 @@ The focused PRs identified in the initial baseline have since been merged. Their
 | [#301](https://github.com/andalus-ai/andalus/pull/301) | PostgreSQL checkpoint restart recovery test | Storage/adapter reconstruction test only; it does not prove public agent-loop resume. |
 | [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinate correction | Merged, but the current main CI still fails on the replacement coordinate because it has no managed version. |
 | [#303](https://github.com/andalus-ai/andalus/pull/303) | Runtime foundation audit baseline | Documentation-only; no source build or tests. |
+| [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Draft; CI run #794 is pending at this audit update. |
+| [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Draft; no workflow run was visible at this audit update. |
 
 Framework's paired ownership baseline was merged as [Framework PR #321](https://github.com/andalus-ai/andalus-framework/pull/321).
 
@@ -103,6 +105,17 @@ The current Runtime main commit `639b1cec22c1a85cbbc73c8caa8ed30b14c17b82` has f
 - Source inspection shows `PgVectorStore` imports `io.vertx.mutiny.pgclient.PgPool`. The direct dependency should be the concrete PostgreSQL Mutiny client artifact, not the aggregate `vertx-mutiny-clients` POM. A focused draft fix is proposed in [PR #304](https://github.com/andalus-ai/andalus/pull/304), replacing it with `io.smallrye.reactive:smallrye-mutiny-vertx-pg-client`.
 
 **Validation status:** PR #304 is draft and has not yet been verified by CI. Do not mark the Maven model blocker resolved until the dependency is managed in the actual vector module model, the targeted shadow-worker step passes, and the full Runtime reactor executes.
+
+### 3.7 Checkpoint JDBC transaction ownership
+
+A second JDBC transaction-ownership issue is confirmed in the active PostgreSQL checkpoint adapter:
+
+- `PostgresExecutionCheckpointValueStore.save()` and `delete()` borrow a connection from the configured `DataSource`.
+- Both paths read the previous auto-commit state, unconditionally call `setAutoCommit(false)`, and then commit.
+- If the borrowed connection already has auto-commit disabled because it belongs to a host-managed transaction, the checkpoint store can commit work outside its ownership boundary.
+- This is separate from Runtime PR #298, which fixed the analogous problem in `JdbcAgentRuntimeRegistrationStore`; that change does not cover this checkpoint adapter.
+
+Treat this as a **P1 persistence safety issue**. Draft [PR #306](https://github.com/andalus-ai/andalus/pull/306) applies the same fail-closed ownership rule to both checkpoint save and delete and adds a Docker-independent regression test. The test must prove rejection happens before SQL, commit, rollback, or auto-commit mutation. CI must verify the change before it is considered resolved.
 
 ## 4. Target ownership architecture
 
@@ -231,7 +244,8 @@ This audit document is not a build or test result. Current evidence as of 2026-1
 - Runtime PRs #298–#303 and Framework PR #321 are merged. Merge status is recorded separately from test/CI validation.
 - Current Runtime CI run #793 fails at the shadow-worker verification step during Maven model construction because `io.smallrye.reactive:vertx-mutiny-clients` has no managed version. The full build/test step is skipped.
 - Current Runtime publish run #379 fails during the all-modules build; Javadoc run #379 fails while installing the Runtime reactor. No successful release/package/Javadoc evidence is established.
-- Draft PR #304 proposes the concrete `smallrye-mutiny-vertx-pg-client` dependency based on the actual `PgPool` import. It remains unverified.
+- Draft PR #304 proposes the concrete `smallrye-mutiny-vertx-pg-client` dependency based on the actual `PgPool` import. CI run #794 was in progress at the last check; no passing result is recorded.
+- Draft PR #306 addresses the separate PostgreSQL checkpoint JDBC transaction-ownership defect. No workflow run was visible at the last check.
 - Source-level inspection confirms the public resume path restores context and verifies checkpoint ownership, but constructs the execution with no restored `AgentDefinition` and an empty provider list. `DefaultAgentExecution.resume()` only transitions PAUSED → RUNNING; it does not restart the ReAct loop. Pause also does not coordinate a cooperative safe point with in-flight model/tool work.
 - Framework current source no longer contains the former engine/Runtime-SPI `tech.kayys.andalus.execution.CheckpointStore` FQN collision. Runtime still writes both lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
 - No local Maven build, unit test, integration test, native-image build, benchmark, security scan, SBOM, or deployment test was run in this audit session. CI failures must not be represented as passing tests.
