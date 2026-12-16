@@ -305,3 +305,18 @@ The follow-up source map narrows the unresolved reconstruction problem:
 - The lifecycle envelope records attempt identity, status, phase, iteration, context and metadata; the inspected path has no durable ReAct continuation cursor or execution-worker fencing generation.
 
 This is a Runtime repository source-inventory result, not proof that host applications lack external agent-definition persistence. The next implementation must define a host-owned revision-aware resolver seam without creating a Runtime Core → REST dependency or confusing the legacy generic AgentRegistry with the execution definition owner.
+
+
+### 3.13 R1 Framework contract reconciliation — source-level decision
+
+The paired Framework source audit has identified existing contracts and explicitly rejected a new generic checkpoint/recovery SPI:
+
+- Reuse Framework `ExecutionCheckpoint` and `CheckpointStore` as the portable immutable envelope/store port. Runtime owns the agent-specific versioned payload DTO, codec and durable adapter.
+- Do not use generic `ExecutionDurableState`/`ExecutionCursor` as a substitute for ReAct conversation and tool continuation state.
+- Do not conflate `ExecutionLifecycle`, `ExecutionLifecycleState`, `ExecutionState` and `ExecutionStatus`; their scopes differ and a canonical persisted mapping is not yet approved.
+- `CheckpointRestorer` is a generic restoration seam, not a complete agent resume service.
+- `ResourceLease` is scoped to a physical resource, not an execution-worker fencing generation.
+- `ModelDeploymentRegistry` and `ToolResolver` resolve current runtime objects; neither supplies immutable historical provider/tool revisions or side-effect idempotency.
+- Framework `AgentDefinition` is a value object, not a revision repository. A host-owned tenant-scoped immutable revision resolver is required.
+
+The detailed evidence and contract dispositions are in Framework PR documentation: `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12. R1 is a documentation/source-audit decision only; no public Framework or Runtime API changed. Runtime implementation remains blocked on host-owned agent-definition and provider-configuration revision sources.
