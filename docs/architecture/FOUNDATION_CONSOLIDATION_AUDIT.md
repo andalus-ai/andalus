@@ -49,8 +49,8 @@ The focused PRs identified in the initial baseline have since been merged. Their
 | [#301](https://github.com/andalus-ai/andalus/pull/301) | PostgreSQL checkpoint restart recovery test | Storage/adapter reconstruction test only; it does not prove public agent-loop resume. |
 | [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinate correction | Merged, but the current main CI still fails on the replacement coordinate because it has no managed version. |
 | [#303](https://github.com/andalus-ai/andalus/pull/303) | Runtime foundation audit baseline | Documentation-only; no source build or tests. |
-| [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Draft; CI run #794 is pending at this audit update. |
-| [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Draft; no workflow run was visible at this audit update. |
+| [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Draft; CI run #794 has passed the shadow-worker verification step; full Runtime build/test is still running. |
+| [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Draft; CI run #796 is queued/in progress, with the dependency-install step not yet started at the last check. |
 
 Framework's paired ownership baseline was merged as [Framework PR #321](https://github.com/andalus-ai/andalus-framework/pull/321).
 
@@ -246,8 +246,8 @@ This audit document is not a build or test result. Current evidence as of 2026-1
 - Runtime PRs #298–#303 and Framework PR #321 are merged. Merge status is recorded separately from test/CI validation.
 - Current Runtime CI run #793 fails at the shadow-worker verification step during Maven model construction because `io.smallrye.reactive:vertx-mutiny-clients` has no managed version. The full build/test step is skipped.
 - Current Runtime publish run #379 fails during the all-modules build; Javadoc run #379 fails while installing the Runtime reactor. No successful release/package/Javadoc evidence is established.
-- Draft PR #304 proposes the concrete `smallrye-mutiny-vertx-pg-client` dependency based on the actual `PgPool` import. CI run #794 was in progress at the last check; no passing result is recorded.
-- Draft PR #306 addresses the separate PostgreSQL checkpoint JDBC transaction-ownership defect. No workflow run was visible at the last check.
+- Draft PR #304 proposes the concrete `smallrye-mutiny-vertx-pg-client` dependency based on the actual `PgPool` import. CI run #794 passed the shadow-worker protocol/codec/engine/process verification step; the full Runtime build/test step is still in progress, so no complete build/test pass is recorded.
+- Draft PR #306 addresses the separate PostgreSQL checkpoint JDBC transaction-ownership defect. CI run #796 has started, but its Runtime dependency-install and target test steps have not yet completed.
 - Source-level inspection confirms the public resume path restores context and verifies checkpoint ownership, but constructs the execution with no restored `AgentDefinition` and an empty provider list. `DefaultAgentExecution.resume()` only transitions PAUSED → RUNNING; it does not restart the ReAct loop. Pause also does not coordinate a cooperative safe point with in-flight model/tool work.
 - Framework current source no longer contains the former engine/Runtime-SPI `tech.kayys.andalus.execution.CheckpointStore` FQN collision. Runtime still writes both lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
 - No local Maven build, unit test, integration test, native-image build, benchmark, security scan, SBOM, or deployment test was run in this audit session. CI failures must not be represented as passing tests.
