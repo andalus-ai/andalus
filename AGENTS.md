@@ -216,7 +216,7 @@ Framework repository.
 
 ## Quarkus platform compatibility
 
-- The runtime currently targets Quarkus 4.0.1 via the root `quarkus.platform.version` property. Keep the Quarkus BOM and `quarkus-maven-plugin` on the exact same version.
+- The runtime currently targets Quarkus 4.0.2 via the root `quarkus.platform.version` property. Keep the Quarkus BOM and `quarkus-maven-plugin` on the exact same version.
 - Quarkus is a runtime implementation detail. Keep `andalus-framework` contracts and SPIs independent of Quarkus, CDI, RESTEasy/Quarkus REST, Vert.x, and persistence implementations.
 - Do not pin individual Quarkus extension or platform component versions when the platform BOM manages them. Do not work around major-version migration failures by independently downgrading managed components.
 - For Quarkus major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md` and the official Quarkus migration guide. Validate build-time augmentation, configuration, CDI, REST/gRPC, tests, packaging and native-image paths as applicable.
