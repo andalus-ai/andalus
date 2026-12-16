@@ -47,7 +47,7 @@ The focused PRs identified in the initial baseline have since been merged. Their
 | [#299](https://github.com/andalus-ai/andalus/pull/299) | Execution state snapshot validation tests | Useful characterization tests; CI did not reach the target tests in the recorded failed run. |
 | [#300](https://github.com/andalus-ai/andalus/pull/300) | ANP key-rotation recovery telemetry | Review metric semantics/cardinality; author reported tests were not executed locally. |
 | [#301](https://github.com/andalus-ai/andalus/pull/301) | PostgreSQL checkpoint restart recovery test | Storage/adapter reconstruction test only; it does not prove public agent-loop resume. |
-| [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinate correction | Merged, but the current main CI still fails on the replacement coordinate because it has no managed version. |
+| [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinate correction | Merged; the later PR #304 replaced the aggregate coordinate with the concrete PostgreSQL Mutiny client artifact. |
 | [#303](https://github.com/andalus-ai/andalus/pull/303) | Runtime foundation audit baseline | Documentation-only; no source build or tests. |
 | [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Merged; CI #794 passed shadow-worker verification and later exposed a separate unresolved gRPC API facade mismatch. |
 | [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Merged; regression test was subsequently fixed by PR #309, and current-main CI #811 is the validation run. |
@@ -72,7 +72,7 @@ Required guarantees to prove: atomic checkpoint/state correspondence; legal comp
 
 ### 3.3 Dependency and module governance
 
-The Runtime parent currently targets Java 25 and imports Quarkus 4.0.1. Quarkus must remain an optional Runtime integration and must not leak into portable Framework contracts. The root reactor includes API, runtime, feature, tool, and CLI modules, while some modules are explicitly excluded with comments.
+The Runtime parent currently targets Java 25 and imports Quarkus 4.0.2. Quarkus must remain an optional Runtime integration and must not leak into portable Framework contracts. The root reactor includes API, runtime, feature, tool, and CLI modules, while some modules are explicitly excluded with comments.
 
 Framework governance already specifies staged API compatibility and dependency governance, including report-only dependency evidence and a provisional API surface inventory. Keep those controls evidence-based: do not turn incomplete reports into hard gates, and do not add blanket bans that break explicitly designated adapters.
 
@@ -135,7 +135,7 @@ Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency:
 ### 3.10 Current Runtime CI state
 
 - Runtime push CI run #808 on `50a41124754aa0853877dc1a59f7b835171f47e5` completed external bootstrap and failed in `andalus-runtime-core` test compilation due the missing codec import described above. The all-module build step was skipped.
-- Runtime PR #309 CI run #809 is in progress; its outcome is not yet known.
+- Runtime PR #309 merged the missing import. Current-main CI run #811 is in progress; it has not yet reached the focused checkpoint test or full reactor.
 - Framework Quarkus 4.0.2 PR CI run #697 and targeted contract build #623 succeeded.
 - No successful current-main full Runtime reactor, native-image build, publish, Javadoc or deployment validation is established by this evidence.
 ## 4. Target ownership architecture
@@ -264,7 +264,7 @@ Current evidence as of 2026-12-16:
 - Runtime main inspected at `50a41124754aa0853877dc1a59f7b835171f47e5`; Runtime root POM declares Quarkus 4.0.2 and Java 25.
 - Framework PR #323 merged Quarkus 4.0.2; CI run #697 and targeted contract build #623 succeeded.
 - Runtime PRs #304, #306 and #307 merged. The pgvector module now uses the concrete Mutiny PostgreSQL client artifact; the checkpoint JDBC transaction-ownership guard is present; Runtime BOM is 4.0.2.
-- Runtime push CI #808 passes external repository/bootstrap steps and fails in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 adds the import; CI #809 is in progress.
+- Runtime push CI #808 failed in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 merged the import fix; current-main CI #811 is still in dependency bootstrap. The focused test and full reactor have not yet been reached.
 - Runtime PR #304 CI #794 also recorded a later gRPC compile failure due unresolved older `tech.kayys.andalus.client`, `command`, and `workbench` APIs. This remains a separate source/API alignment task; current-main CI has not yet reached that module after the latest changes.
 - The public `AgentExecutionService.resume()` path still does not reconstruct the agent definition/provider set or restart the ReAct loop; `DefaultAgentExecution.resume()` remains a status-only transition. Pause still lacks a cooperative safe-point protocol.
 - Framework no longer contains the former engine/Runtime-SPI checkpoint FQN collision. Runtime still writes lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
