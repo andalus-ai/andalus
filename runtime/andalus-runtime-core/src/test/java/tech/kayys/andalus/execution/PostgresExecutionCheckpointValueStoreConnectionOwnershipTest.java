@@ -12,6 +12,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.agent.AgentContext;
 import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointValueJsonCodec;
+import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointEnvelopeCodec;
 
 /**
  * Verifies that the PostgreSQL checkpoint adapter never commits a transaction
