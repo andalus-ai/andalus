@@ -291,3 +291,17 @@ The new design baseline is `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_D
 Important boundary decision: the REST module's `AgentDefinitionResolver` is transport-facing and must not become a Runtime Core dependency. Before adding a recovery resolver, map the authoritative agent-definition persistence/revision owner and current provider/tool version sources. Add a Framework contract only if the portable lifecycle semantics are genuinely missing; keep durable resolution, leases, invocation ledger and recovery scheduling in Runtime.
 
 **Current validation:** no source code or runtime behavior changed in this design step. Runtime CI #811 remains in progress; publish run #384 is in progress; Javadoc run #384 was cancelled. No full Runtime reactor, PostgreSQL restart-resume, fencing, or no-duplicate-side-effect validation is established.
+
+
+### 3.12 Recovery reconstruction source map — R0 partial
+
+The follow-up source map narrows the unresolved reconstruction problem:
+
+- `RuntimeAgentClient` calls CDI `AgentDefinitionResolver` for new runs. The repository contains the resolver interface in the REST module, but no in-repository implementation or versioned persistent store for the `tech.kayys.andalus.core.AgentDefinition` used by `AgentExecutionService` was found in the Runtime source tree.
+- The separate `runtime/andalus-runtime/AgentRegistry` is a generic registry for `tech.kayys.andalus.definition.AgentDefinition`; it is a different type and is not the execution definition repository.
+- `AgentExecutionService.create()` gathers the current CDI `Provider` beans on each new execution. It does not persist a provider configuration revision or immutable provider-set identity in the lifecycle checkpoint.
+- Tool execution is injected through `AgentToolExecutor`; the inspected checkpoint metadata does not contain a versioned tool capability manifest or durable per-invocation intent/outcome ledger.
+- The request is carried in `AgentContext`, but recovery substitutes `ExecutionBudget.balanced()` instead of restoring the effective budget/deadline/retry state.
+- The lifecycle envelope records attempt identity, status, phase, iteration, context and metadata; the inspected path has no durable ReAct continuation cursor or execution-worker fencing generation.
+
+This is a Runtime repository source-inventory result, not proof that host applications lack external agent-definition persistence. The next implementation must define a host-owned revision-aware resolver seam without creating a Runtime Core → REST dependency or confusing the legacy generic AgentRegistry with the execution definition owner.
