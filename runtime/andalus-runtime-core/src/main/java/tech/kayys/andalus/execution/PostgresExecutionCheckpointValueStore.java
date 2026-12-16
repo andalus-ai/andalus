@@ -101,8 +101,7 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
         validate(checkpoint);
         String json = codec.encode(checkpoint);
         try (Connection connection = dataSource.getConnection()) {
-            boolean previousAutoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
+            boolean previousAutoCommit = beginOwnedTransaction(connection);
             try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
                 lock.setString(1, checkpoint.executionId());
                 lock.execute();
@@ -167,8 +166,7 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
     public void delete(String executionId) {
         requireExecutionId(executionId);
         try (Connection connection = dataSource.getConnection()) {
-            boolean previousAutoCommit = connection.getAutoCommit();
-            connection.setAutoCommit(false);
+            boolean previousAutoCommit = beginOwnedTransaction(connection);
             try {
                 try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
                     lock.setString(1, executionId);
@@ -188,6 +186,23 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to delete execution checkpoints", exception);
         }
+    }
+
+    /**
+     * Begins a transaction only when this store owns the borrowed connection's
+     * transaction boundary. A non-auto-commit connection may be managed by the
+     * host transaction manager or another caller; committing it here would
+     * violate transaction ownership.
+     */
+    private static boolean beginOwnedTransaction(Connection connection) throws SQLException {
+        boolean previousAutoCommit = connection.getAutoCommit();
+        if (!previousAutoCommit) {
+            throw new IllegalStateException(
+                    "PostgreSQL execution checkpoint store requires an auto-commit connection; "
+                            + "refusing to commit a host-managed transaction");
+        }
+        connection.setAutoCommit(false);
+        return previousAutoCommit;
     }
 
     /**
