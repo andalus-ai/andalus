@@ -47,10 +47,10 @@ Acceptance: install cannot report success while declared capabilities remain und
 - Read `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_DESIGN.md` and the Framework execution-recovery consumer map before changing pause/resume behavior.
 - Keep execution phase telemetry distinct from lifecycle status; a status transition alone is not execution recovery.
 - Map all checkpoint stores, codecs, writers, readers and legacy fallbacks. Select one authoritative recovery record without silently removing compatibility paths.
-- Identify the authoritative agent-definition revision store, provider/model configuration identity, tool manifest/version source, ReAct continuation state and transaction boundaries.
+- Identify the authoritative agent-definition revision store, provider/model configuration identity, tool manifest/version source, ReAct continuation state and transaction boundaries. Framework R1 contract reconciliation is documented in `andalus-ai/andalus-framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12; it found no need for a new generic Framework SPI.
 - Persist a versioned immutable execution descriptor and committed continuation cursor; resolve exact revisions on recovery and reject incompatible or unavailable capabilities.
 - Implement cooperative pause safe points, current-claim authorization revalidation, tool invocation intent/outcome reconciliation, lease-generation fencing and crash-window handling.
-- Preserve checkpoint serialization and runtime API compatibility through versioned readers/migrations and paired Framework/Runtime changes only where a portable contract is genuinely missing.
+- Reuse Framework `ExecutionCheckpoint`/`CheckpointStore` as the portable envelope/store; do not add a second generic checkpoint or recovery SPI. Preserve checkpoint serialization and Runtime API compatibility through versioned readers/migrations.
 - Add service-level and PostgreSQL end-to-end tests for restart continuation, duplicate-side-effect prevention, concurrent resume, cancellation, authorization and partial failure.
 
 Acceptance: a fresh Runtime process can resume a multi-step agent from a committed safe point with the exact compatible execution plan; completed side effects are not replayed; concurrent/stale workers are fenced; unsupported legacy or incompatible plans fail closed. Storage reconstruction or PAUSED/RUNNING status tests alone do not satisfy acceptance.
