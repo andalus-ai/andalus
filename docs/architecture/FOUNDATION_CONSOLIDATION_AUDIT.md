@@ -3,7 +3,7 @@
 **Status:** M0 evidence reconciliation in progress; source-level audit and current CI baseline refreshed 2026-12-16  
 **Audit date:** 2026-12-16  
 **Repositories:** [andalus](https://github.com/andalus-ai/andalus) and [andalus-framework](https://github.com/andalus-ai/andalus-framework)  
-**Default branch baseline:** Runtime `639b1cec22c1a85cbbc73c8caa8ed30b14c17b82`; Framework `6ec2d680ed931c9a5ada8e6584a17345b8d57f7f`  
+**Default branch baseline:** Runtime `50a41124754aa0853877dc1a59f7b835171f47e5`; Framework current main is Quarkus 4.0.2-aligned (see Framework CI evidence below)  
 **Decision:** Consolidate existing ownership and behavior before adding new abstractions. No flag-day rewrite.
 
 ## 1. Mission and non-goals
@@ -96,57 +96,48 @@ Preserve the distinction between capability routing, model routing, and agent ro
 
 Before adding more model APIs, reconcile existing Framework inference/catalog contracts and Runtime composition. Do not create a second provider SPI, model registry, capability registry, planner, or workflow DAG.
 
-### 3.6 Current CI and dependency-resolution blocker (2026-12-16)
+### 3.6 Dependency and Quarkus 4.0.2 alignment — merged
 
-The current Runtime main commit `639b1cec22c1a85cbbc73c8caa8ed30b14c17b82` has failing GitHub Actions evidence:
+Runtime PR #304 merged the concrete `io.smallrye.reactive:smallrye-mutiny-vertx-pg-client` dependency. Current main's `modules/vector/andalus-vector-pgvector/pom.xml` uses that artifact directly for the `io.vertx.mutiny.pgclient.PgPool` API. The previous unmanaged `vertx-mutiny-clients` coordinate is no longer present in the current module POM.
 
-- CI run **#793** on main completes repository checkout, Java 25 setup, Framework schema bootstrap, AQLI/Gamelan dependency bootstrap, and Framework dependency installation.
-- The `Verify shadow worker protocol, codec, engine, and process transport` step then fails while Maven constructs the project model for `modules/vector/andalus-vector-pgvector`.
-- Exact error: `io.smallrye.reactive:vertx-mutiny-clients` has no managed version. The full Runtime build/test step is skipped.
-- Publish run **#379** fails in the all-modules build; Javadoc run **#379** fails while installing the Runtime reactor. Neither is release evidence.
-- PR #302 changed the group ID from `io.vertx` to `io.smallrye.reactive`, but did not correct the missing version-management problem.
-- Source inspection shows `PgVectorStore` imports `io.vertx.mutiny.pgclient.PgPool`. The direct dependency should be the concrete PostgreSQL Mutiny client artifact, not the aggregate `vertx-mutiny-clients` POM. A focused draft fix is proposed in [PR #304](https://github.com/andalus-ai/andalus/pull/304), replacing it with `io.smallrye.reactive:smallrye-mutiny-vertx-pg-client`.
+Runtime PR #307 and Framework PR #323 both merged Quarkus platform BOM 4.0.2. Framework PR #323 CI run #697 and targeted contract build #623 succeeded. Runtime PR #307 CI run #802 failed during Maven model construction against its earlier branch/base snapshot, which still contained the old Mutiny coordinate; it is not a valid test of the corrected current main.
 
-**Validation status:** PR #304 is draft. CI #794 verifies that the shadow-worker protocol/codec/engine/process step now passes on that branch, but the full Runtime build fails later in andalus-api-grpc because generated/contract types including AndalusClient, AndalusPlatformApi, AndalusCommandApi, and WorkbenchCommandQuery cannot be resolved. The original Maven model blocker is bypassed on the PR branch, but the Runtime reactor remains red. Inspect gRPC contract generation/dependency wiring separately; do not classify this later failure as a Quarkus 4 regression without evidence.
+**Interpretation:** Quarkus 4.0.2 BOM alignment is complete in both repositories. Runtime Quarkus 4 compatibility is not complete: the current Runtime CI must pass its dependency bootstrap, focused tests, full Maven reactor, and executable/native paths before the migration can be called validated.
 
-### 3.7 Checkpoint JDBC transaction ownership
+### 3.7 Checkpoint JDBC transaction ownership — merged, regression test compile pending
 
-A second JDBC transaction-ownership issue is confirmed in the active PostgreSQL checkpoint adapter:
+Runtime PR #306 merged the guard that rejects a borrowed JDBC connection when auto-commit is already disabled, protecting host-managed transaction ownership in both checkpoint `save()` and `delete()` paths.
 
-- `PostgresExecutionCheckpointValueStore.save()` and `delete()` borrow a connection from the configured `DataSource`.
-- Both paths read the previous auto-commit state, unconditionally call `setAutoCommit(false)`, and then commit.
-- If the borrowed connection already has auto-commit disabled because it belongs to a host-managed transaction, the checkpoint store can commit work outside its ownership boundary.
-- This is separate from Runtime PR #298, which fixed the analogous problem in `JdbcAgentRuntimeRegistrationStore`; that change does not cover this checkpoint adapter.
+Runtime push CI run #808 on current main commit `50a41124754aa0853877dc1a59f7b835171f47e5` passed the external dependency bootstrap and Framework dependency installation, then failed during `andalus-runtime-core` test compilation. The error is a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`: the test refers to nested type `ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue` without importing `tech.kayys.andalus.execution.snapshot.ExecutionCheckpointEnvelopeCodec`.
 
-Treat this as a **P1 persistence safety issue**. Draft [PR #306](https://github.com/andalus-ai/andalus/pull/306) applies the same fail-closed ownership rule to both checkpoint save and delete and adds a Docker-independent regression test. The test must prove rejection happens before SQL, commit, rollback, or auto-commit mutation. CI must verify the change before it is considered resolved. CI #796 currently fails before reaching this test because the branch still contains the old un-managed Mutiny coordinate; rerun after PR #304 is integrated or stack the fix on the corrected dependency branch.
+Draft Runtime PR #309 adds that single missing import. Its CI run #809 is in progress at the time of this audit update. Do not treat the transaction fix as fully validated until the test compiles, the focused test passes, and the full reactor reaches a successful result.
 
-### 3.8 Quarkus 4 compatibility and platform alignment
+### 3.8 Quarkus 4 compatibility exit criteria
 
-A repository-wide POM inventory confirms that the Quarkus 4 migration is already partially present; this is not a first-time 3.x-to-4.x version bump:
+Both Runtime and Framework now declare Quarkus 4.0.2 and Java 25. The remaining compatibility review is substantive, not a BOM update:
 
-- Runtime root pom.xml declares quarkus.platform.version=4.0.1 and maven.compiler.release=25.
-- Framework root pom.xml also declares Quarkus 4.0.1 and Java 25. Framework has an explicit andalus-inference-provider-bridge-quarkus module using quarkus-arc; portable Framework contracts must remain free of Quarkus APIs and runtime dependencies.
-- Runtime's Quarkus-facing modules include the REST adapter (quarkus-rest-jackson), gRPC adapter (quarkus-grpc), CDI runtime adapter (quarkus-arc), and PostgreSQL vector adapter (quarkus-reactive-pg-client plus Mutiny client APIs). The agent runner exists but is commented out of the active root reactor.
-- Runtime and Framework CI bootstrap already uses Java 25/GraalVM 25. The Quarkus 4 minimum is Java 21; Java 25 is the recommended baseline.
-- POM inspection found explicit Jackson 2 coordinates (jackson-databind, and in the agent runner jackson-datatype-jsr310) in Runtime and the Framework provider bridge. This is a migration-review item, not proof of incompatibility: Quarkus 4's platform uses Jackson 3, so inspect imports, serializers, CDI mapper injection, persisted JSON formats, and any intentional Jackson 2 isolation before changing APIs or dependencies.
-- The pgvector module's aggregate io.smallrye.reactive:vertx-mutiny-clients coordinate is not version-managed under the current platform. PR #304 changes it to the concrete PostgreSQL Mutiny client artifact. Its CI run #794 passed the shadow-worker verification step but the full reactor later failed compiling andalus-api-grpc because several Andalus gRPC contract/client symbols were unresolved. Therefore the POM/model blocker is bypassed on that branch, but the full build remains red and Quarkus compatibility is not yet established.
-- PR #306 is based directly on main, so CI run #796 still fails at Maven model construction on the old aggregate Mutiny coordinate before reaching the transaction-ownership test. Re-run it after the pgvector dependency correction is integrated or explicitly stack it on the corrected dependency branch.
+- Review Vert.x 5 and reactive SQL client source usage, including `PgPool`, Mutiny wrappers, connection lifecycle and transaction behavior.
+- Review Jackson 3 package/API changes, CDI `JsonMapper` injection/customizers, serializer compatibility, explicit Jackson 2 dependencies and persisted JSON formats. Keep versioned checkpoint/event codecs stable rather than relying on mapper defaults.
+- Review Jakarta REST 4, REST client response handling, gRPC transport/server integration, TLS and HTTP/2 deployment assumptions.
+- Review Hibernate ORM 8 / Hibernate Reactive 5.1 and persistence/schema behavior for every active persistence module.
+- Build and test REST, gRPC, CDI, reactive PostgreSQL/vector and the optional Framework Quarkus bridge on Java 25; run native-image builds for supported executable profiles.
+- Verify container base images, health/readiness, metrics/tracing and deployment configuration.
+- Preserve the Framework boundary: portable Framework modules must build and be consumable without Quarkus; only the explicit Quarkus bridge may depend on Quarkus APIs.
 
-Quarkus 4.0.2 was released on 2026-12-10 as the current 4.0 maintenance patch. Draft alignment PRs were opened independently in both repositories: Runtime #307 (https://github.com/andalus-ai/andalus/pull/307) and Framework #323 (https://github.com/andalus-ai/andalus-framework/pull/323). They change only the platform BOM version from 4.0.1 to 4.0.2; no source/API migration is implied, and both require their respective CI validation.
+### 3.9 gRPC API surface compile follow-up
 
-**Required Quarkus 4 exit evidence (not yet complete):**
+Earlier Runtime PR #304 CI run #794 passed the shadow-worker verification step but failed later in `andalus-api-grpc` compilation. The compiler reported missing packages/types imported by `AndalusGrpcService`: `tech.kayys.andalus.client`, `tech.kayys.andalus.command`, and `tech.kayys.andalus.workbench`, including `AndalusAqliSdk`, `AndalusPlatformApi`, `AndalusCommandApi` and `WorkbenchCommandQuery`.
 
-1. All active Maven reactor modules resolve against one aligned Quarkus 4.0.x platform BOM; no unmanaged Vert.x/Mutiny coordinates or hand-pinned transitive platform versions remain without an explicit reason.
-2. Review Vert.x 5 and reactive SQL client source usage, especially PgPool, Mutiny wrappers, connection lifecycle, and reactive transaction behavior.
-3. Review Jackson 3 package/API changes, CDI JsonMapper injection/customizers, serialization compatibility, and explicit Jackson 2 dependencies. Preserve persisted checkpoint/event formats through versioned codecs rather than incidental mapper defaults.
-4. Review Jakarta REST 4, gRPC's move onto the main HTTP server/port, TLS configuration, REST client response handling, and API compatibility.
-5. Review Hibernate ORM 8 / Hibernate Reactive 5.1 and persistence schema behavior for every active persistence module.
-6. Build and test REST, gRPC, CDI, reactive PostgreSQL/vector, and optional Quarkus bridge modules on Java 25; run native-image builds for supported executable profiles.
-7. Verify container base-image assumptions, health/readiness, metrics/tracing, and deployment configuration against the Quarkus 4 runtime.
-8. Keep Quarkus optional at the Framework boundary. The portable Framework modules must build and be consumable without a Quarkus runtime; only the explicit Quarkus bridge may depend on Quarkus APIs.
+Source inventory shows the current in-repository SDK entry point is `tech.kayys.andalus.sdk.client.AndalusClient`, with a different API surface. The gRPC service imports an older/different facade. The active `andalus-api-grpc/pom.xml` does not declare an explicit dependency for the old package facade, and the CI bootstrap publishes AQLI artifacts under `tech.kayys.aqli`, not the missing `tech.kayys.andalus.*` package namespace.
 
-The Quarkus 4 migration must be treated as a dedicated M0/M4 compatibility workstream. Do not mark it complete because the root BOM says 4.x.
+Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency: the package and API mismatch must first be resolved against the intended product contract. Decide whether the gRPC service should be rewritten against the current `andalus-sdk` APIs, or whether a separately versioned compatibility artifact is an intentional dependency. Preserve existing RPC behavior and add a compile-level contract test. Current-main CI #808 stopped earlier at the checkpoint test compile failure, so this gRPC issue has not yet been re-evaluated after the latest merge sequence.
 
+### 3.10 Current Runtime CI state
+
+- Runtime push CI run #808 on `50a41124754aa0853877dc1a59f7b835171f47e5` completed external bootstrap and failed in `andalus-runtime-core` test compilation due the missing codec import described above. The all-module build step was skipped.
+- Runtime PR #309 CI run #809 is in progress; its outcome is not yet known.
+- Framework Quarkus 4.0.2 PR CI run #697 and targeted contract build #623 succeeded.
+- No successful current-main full Runtime reactor, native-image build, publish, Javadoc or deployment validation is established by this evidence.
 ## 4. Target ownership architecture
 
 ```mermaid
@@ -268,20 +259,18 @@ Dependency direction is strict: Runtime may depend on Framework; Framework must 
 
 ## 8. Verification record
 
-This audit document is not a build or test result. Current evidence as of 2026-12-16:
+Current evidence as of 2026-12-16:
 
-- Runtime default branch inspected at `639b1cec22c1a85cbbc73c8caa8ed30b14c17b82`; Framework default branch inspected at `6ec2d680ed931c9a5ada8e6584a17345b8d57f7f`.
-- Runtime PRs #298–#303 and Framework PR #321 are merged. Merge status is recorded separately from test/CI validation.
-- Current Runtime CI run #793 fails at the shadow-worker verification step during Maven model construction because `io.smallrye.reactive:vertx-mutiny-clients` has no managed version. The full build/test step is skipped.
-- Current Runtime publish run #379 fails during the all-modules build; Javadoc run #379 fails while installing the Runtime reactor. No successful release/package/Javadoc evidence is established.
-- Draft PR #304 proposes the concrete `smallrye-mutiny-vertx-pg-client` dependency based on the actual `PgPool` import. CI run #794 passed the shadow-worker protocol/codec/engine/process verification step but failed later compiling `andalus-api-grpc`; the full Runtime build/test is not green.
-- Draft PR #306 addresses the separate PostgreSQL checkpoint JDBC transaction-ownership defect. CI run #796 failed at Maven model construction on the un-managed aggregate Mutiny dependency before reaching the target test; this is a branch-baseline blocker, not validation of the transaction fix.
-- Source-level inspection confirms the public resume path restores context and verifies checkpoint ownership, but constructs the execution with no restored `AgentDefinition` and an empty provider list. `DefaultAgentExecution.resume()` only transitions PAUSED → RUNNING; it does not restart the ReAct loop. Pause also does not coordinate a cooperative safe point with in-flight model/tool work.
-- Framework current source no longer contains the former engine/Runtime-SPI `tech.kayys.andalus.execution.CheckpointStore` FQN collision. Runtime still writes both lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
-- No local Maven build, unit test, integration test, native-image build, benchmark, security scan, SBOM, or deployment test was run in this audit session. CI failures must not be represented as passing tests.
+- Runtime main inspected at `50a41124754aa0853877dc1a59f7b835171f47e5`; Runtime root POM declares Quarkus 4.0.2 and Java 25.
+- Framework PR #323 merged Quarkus 4.0.2; CI run #697 and targeted contract build #623 succeeded.
+- Runtime PRs #304, #306 and #307 merged. The pgvector module now uses the concrete Mutiny PostgreSQL client artifact; the checkpoint JDBC transaction-ownership guard is present; Runtime BOM is 4.0.2.
+- Runtime push CI #808 passes external repository/bootstrap steps and fails in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 adds the import; CI #809 is in progress.
+- Runtime PR #304 CI #794 also recorded a later gRPC compile failure due unresolved older `tech.kayys.andalus.client`, `command`, and `workbench` APIs. This remains a separate source/API alignment task; current-main CI has not yet reached that module after the latest changes.
+- The public `AgentExecutionService.resume()` path still does not reconstruct the agent definition/provider set or restart the ReAct loop; `DefaultAgentExecution.resume()` remains a status-only transition. Pause still lacks a cooperative safe-point protocol.
+- Framework no longer contains the former engine/Runtime-SPI checkpoint FQN collision. Runtime still writes lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
+- No local Maven build/test, full current-main Runtime reactor pass, integration test, native-image build, benchmark, security scan, SBOM or deployment test was run in this audit session.
 
 Do not claim production readiness until the relevant M0–M5 exit criteria have passing, reproducible evidence.
-
 ## 9. Next source-audit deliverables
 
 1. Runtime/Framework module and public API inventory.
