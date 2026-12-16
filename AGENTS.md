@@ -289,3 +289,14 @@ Read `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_DESIGN.md` before chang
 - Keep the Framework/Runtime boundary: portable lifecycle/checkpoint semantics belong in Framework; durable stores, agent-definition resolution adapters, leases, invocation ledgers, recovery scheduling and operational policy belong in Runtime.
 - Keep recovery unavailable or fail-closed until the full continuation path is implemented and tested. Do not add a REST/gRPC resume endpoint that only changes status.
 - Require PostgreSQL restart, concurrent-resume fencing, crash-window, current-authorization and no-duplicate-side-effect tests before calling recovery production-ready.
+
+
+## Framework recovery contract boundary
+
+Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12 before adding or changing recovery contracts.
+
+- Reuse Framework `ExecutionCheckpoint`/`CheckpointStore`; do not add another generic checkpoint/recovery SPI without evidence of a portable multi-consumer gap.
+- Do not conflate Framework lifecycle enums or mobility cursor/state with Runtime ReAct continuation.
+- Do not use `ResourceLease` as an execution fencing token.
+- Existing provider/model and tool registries resolve current objects; they do not provide immutable historical revisions or side-effect idempotency.
+- Keep host-owned agent-definition revision resolution, provider configuration snapshots, ReAct continuation DTO, execution lease/fencing, invocation ledger and concrete persistence in Runtime.
