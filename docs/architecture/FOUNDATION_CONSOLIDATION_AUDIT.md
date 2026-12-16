@@ -3,7 +3,7 @@
 **Status:** M0 evidence reconciliation in progress; source-level audit and current CI baseline refreshed 2026-12-16  
 **Audit date:** 2026-12-16  
 **Repositories:** [andalus](https://github.com/andalus-ai/andalus) and [andalus-framework](https://github.com/andalus-ai/andalus-framework)  
-**Default branch baseline:** Runtime `50a41124754aa0853877dc1a59f7b835171f47e5`; Framework current main is Quarkus 4.0.2-aligned (see Framework CI evidence below)  
+**Default branch baseline:** Runtime `0a4092dcff723440b21c64763ac7c3b7fab2a4a5` (main inspected 2026-12-16); Framework current main is Quarkus 4.0.2-aligned (see Framework CI evidence below)  
 **Decision:** Consolidate existing ownership and behavior before adding new abstractions. No flag-day rewrite.
 
 ## 1. Mission and non-goals
@@ -47,10 +47,10 @@ The focused PRs identified in the initial baseline have since been merged. Their
 | [#299](https://github.com/andalus-ai/andalus/pull/299) | Execution state snapshot validation tests | Useful characterization tests; CI did not reach the target tests in the recorded failed run. |
 | [#300](https://github.com/andalus-ai/andalus/pull/300) | ANP key-rotation recovery telemetry | Review metric semantics/cardinality; author reported tests were not executed locally. |
 | [#301](https://github.com/andalus-ai/andalus/pull/301) | PostgreSQL checkpoint restart recovery test | Storage/adapter reconstruction test only; it does not prove public agent-loop resume. |
-| [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinate correction | Merged, but the current main CI still fails on the replacement coordinate because it has no managed version. |
+| [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinate correction | Merged; the later PR #304 replaced the aggregate coordinate with the concrete PostgreSQL Mutiny client artifact. |
 | [#303](https://github.com/andalus-ai/andalus/pull/303) | Runtime foundation audit baseline | Documentation-only; no source build or tests. |
-| [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Draft; CI run #794 passed shadow-worker verification, then failed compiling the active gRPC API module due unresolved Andalus contract/client symbols. |
-| [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Draft; CI run #796 failed before target tests because its branch is based on main and still encounters the un-managed aggregate Mutiny dependency. |
+| [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Merged; CI #794 passed shadow-worker verification and later exposed a separate unresolved gRPC API facade mismatch. |
+| [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Merged; regression test was subsequently fixed by PR #309, and current-main CI #811 is the validation run. |
 
 Framework's paired ownership baseline was merged as [Framework PR #321](https://github.com/andalus-ai/andalus-framework/pull/321).
 
@@ -72,7 +72,7 @@ Required guarantees to prove: atomic checkpoint/state correspondence; legal comp
 
 ### 3.3 Dependency and module governance
 
-The Runtime parent currently targets Java 25 and imports Quarkus 4.0.1. Quarkus must remain an optional Runtime integration and must not leak into portable Framework contracts. The root reactor includes API, runtime, feature, tool, and CLI modules, while some modules are explicitly excluded with comments.
+The Runtime parent currently targets Java 25 and imports Quarkus 4.0.2. Quarkus must remain an optional Runtime integration and must not leak into portable Framework contracts. The root reactor includes API, runtime, feature, tool, and CLI modules, while some modules are explicitly excluded with comments.
 
 Framework governance already specifies staged API compatibility and dependency governance, including report-only dependency evidence and a provisional API surface inventory. Keep those controls evidence-based: do not turn incomplete reports into hard gates, and do not add blanket bans that break explicitly designated adapters.
 
@@ -108,9 +108,9 @@ Runtime PR #307 and Framework PR #323 both merged Quarkus platform BOM 4.0.2. Fr
 
 Runtime PR #306 merged the guard that rejects a borrowed JDBC connection when auto-commit is already disabled, protecting host-managed transaction ownership in both checkpoint `save()` and `delete()` paths.
 
-Runtime push CI run #808 on current main commit `50a41124754aa0853877dc1a59f7b835171f47e5` passed the external dependency bootstrap and Framework dependency installation, then failed during `andalus-runtime-core` test compilation. The error is a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`: the test refers to nested type `ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue` without importing `tech.kayys.andalus.execution.snapshot.ExecutionCheckpointEnvelopeCodec`.
+Runtime push CI run #808 on commit `50a41124754aa0853877dc1a59f7b835171f47e5` reached Runtime Core test compilation and failed because `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest` lacked an import for `ExecutionCheckpointEnvelopeCodec`. Runtime PR #309 merged the missing import. The next main run #812 on `0a4092dcff723440b21c64763ac7c3b7fab2a4a5` passed bootstrap, Framework dependency installation, shadow-worker verification and the checkpoint test compilation, then failed compiling `andalus-api-grpc` due unresolved legacy packages/types in `AndalusGrpcService` (`tech.kayys.andalus.client`, `command`, `workbench`; `AndalusAqliSdk`, `AndalusPlatformApi`, `AndalusCommandApi`, `WorkbenchCommandQuery`). This confirms the checkpoint import blocker is cleared but the full Runtime reactor is still red on a separate gRPC API facade mismatch.
 
-Draft Runtime PR #309 adds that single missing import. Its CI run #809 is in progress at the time of this audit update. Do not treat the transaction fix as fully validated until the test compiles, the focused test passes, and the full reactor reaches a successful result.
+Runtime PR #309 is merged. The follow-up current-main CI run #811 has completed external dependency/bootstrap steps, Framework dependency installation and the shadow-worker protocol/codec/engine/process verification. Its all-modules Build and Test step is currently in progress; the final result is not yet available. Do not treat the transaction fix as fully validated until those steps pass.
 
 ### 3.8 Quarkus 4 compatibility exit criteria
 
@@ -130,12 +130,12 @@ Earlier Runtime PR #304 CI run #794 passed the shadow-worker verification step b
 
 Source inventory shows the current in-repository SDK entry point is `tech.kayys.andalus.sdk.client.AndalusClient`, with a different API surface. The gRPC service imports an older/different facade. The active `andalus-api-grpc/pom.xml` does not declare an explicit dependency for the old package facade, and the CI bootstrap publishes AQLI artifacts under `tech.kayys.aqli`, not the missing `tech.kayys.andalus.*` package namespace.
 
-Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency: the package and API mismatch must first be resolved against the intended product contract. Decide whether the gRPC service should be rewritten against the current `andalus-sdk` APIs, or whether a separately versioned compatibility artifact is an intentional dependency. Preserve existing RPC behavior and add a compile-level contract test. Current-main CI #808 stopped earlier at the checkpoint test compile failure, so this gRPC issue has not yet been re-evaluated after the latest merge sequence.
+Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency: the package and API mismatch must first be resolved against the intended product contract. Decide whether the gRPC service should be rewritten against the current `andalus-sdk` APIs, or whether a separately versioned compatibility artifact is an intentional dependency. Preserve existing RPC behavior and add a compile-level contract test. Current-main CI #812 after PR #309 reached the gRPC module and confirmed the separate facade mismatch remains.
 
 ### 3.10 Current Runtime CI state
 
 - Runtime push CI run #808 on `50a41124754aa0853877dc1a59f7b835171f47e5` completed external bootstrap and failed in `andalus-runtime-core` test compilation due the missing codec import described above. The all-module build step was skipped.
-- Runtime PR #309 CI run #809 is in progress; its outcome is not yet known.
+- Runtime PR #309 merged the missing import. Current-main CI run #812 passed bootstrap and shadow-worker verification, then failed compiling `andalus-api-grpc` on unresolved legacy facade packages/types. The checkpoint import failure is cleared; the full reactor remains red.
 - Framework Quarkus 4.0.2 PR CI run #697 and targeted contract build #623 succeeded.
 - No successful current-main full Runtime reactor, native-image build, publish, Javadoc or deployment validation is established by this evidence.
 ## 4. Target ownership architecture
@@ -264,7 +264,7 @@ Current evidence as of 2026-12-16:
 - Runtime main inspected at `50a41124754aa0853877dc1a59f7b835171f47e5`; Runtime root POM declares Quarkus 4.0.2 and Java 25.
 - Framework PR #323 merged Quarkus 4.0.2; CI run #697 and targeted contract build #623 succeeded.
 - Runtime PRs #304, #306 and #307 merged. The pgvector module now uses the concrete Mutiny PostgreSQL client artifact; the checkpoint JDBC transaction-ownership guard is present; Runtime BOM is 4.0.2.
-- Runtime push CI #808 passes external repository/bootstrap steps and fails in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 adds the import; CI #809 is in progress.
+- Runtime push CI #808 failed in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 merged the import fix; current-main CI #812 has passed bootstrap and shadow-worker verification but failed in `andalus-api-grpc` compilation on the separate legacy facade mismatch.
 - Runtime PR #304 CI #794 also recorded a later gRPC compile failure due unresolved older `tech.kayys.andalus.client`, `command`, and `workbench` APIs. This remains a separate source/API alignment task; current-main CI has not yet reached that module after the latest changes.
 - The public `AgentExecutionService.resume()` path still does not reconstruct the agent definition/provider set or restart the ReAct loop; `DefaultAgentExecution.resume()` remains a status-only transition. Pause still lacks a cooperative safe-point protocol.
 - Framework no longer contains the former engine/Runtime-SPI checkpoint FQN collision. Runtime still writes lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
@@ -280,3 +280,66 @@ Do not claim production readiness until the relevant M0–M5 exit criteria have 
 5. Prioritized implementation PRs with focused scope and regression tests.
 
 No production-grade claim should be made until the relevant exit criteria have passing evidence.
+
+
+### 3.11 Durable execution recovery design — next P0 implementation baseline
+
+Runtime source was re-inspected after PRs #309 and #310 merged. The confirmed execution gap is unchanged: `AgentExecutionService.resume()` still reconstructs with a null `AgentDefinition` and empty provider list; `DefaultAgentExecution.resume()` still only changes PAUSED to RUNNING; `pause()` still checkpoints without a cooperative safe point. The REST `AgentResource` still exposes run/stream but no resume endpoint.
+
+The new design baseline is `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_DESIGN.md`. It defines the required immutable execution descriptor, continuation cursor, write-ahead tool invocation protocol, cooperative pause, fencing, resume algorithm, failure-injection test matrix and staged implementation sequence. This is a design/documentation change, not an implementation or proof of recovery.
+
+Important boundary decision: the REST module's `AgentDefinitionResolver` is transport-facing and must not become a Runtime Core dependency. Before adding a recovery resolver, map the authoritative agent-definition persistence/revision owner and current provider/tool version sources. Add a Framework contract only if the portable lifecycle semantics are genuinely missing; keep durable resolution, leases, invocation ledger and recovery scheduling in Runtime.
+
+**Current validation:** no source code or runtime behavior changed in this design step. Runtime CI #811 remains in progress; publish run #384 is in progress; Javadoc run #384 was cancelled. No full Runtime reactor, PostgreSQL restart-resume, fencing, or no-duplicate-side-effect validation is established.
+
+
+### 3.12 Recovery reconstruction source map — R0 partial
+
+The follow-up source map narrows the unresolved reconstruction problem:
+
+- `RuntimeAgentClient` calls CDI `AgentDefinitionResolver` for new runs. The repository contains the resolver interface in the REST module, but no in-repository implementation or versioned persistent store for the `tech.kayys.andalus.core.AgentDefinition` used by `AgentExecutionService` was found in the Runtime source tree.
+- The separate `runtime/andalus-runtime/AgentRegistry` is a generic registry for `tech.kayys.andalus.definition.AgentDefinition`; it is a different type and is not the execution definition repository.
+- `AgentExecutionService.create()` gathers the current CDI `Provider` beans on each new execution. It does not persist a provider configuration revision or immutable provider-set identity in the lifecycle checkpoint.
+- Tool execution is injected through `AgentToolExecutor`; the inspected checkpoint metadata does not contain a versioned tool capability manifest or durable per-invocation intent/outcome ledger.
+- The request is carried in `AgentContext`, but recovery substitutes `ExecutionBudget.balanced()` instead of restoring the effective budget/deadline/retry state.
+- The lifecycle envelope records attempt identity, status, phase, iteration, context and metadata; the inspected path has no durable ReAct continuation cursor or execution-worker fencing generation.
+
+This is a Runtime repository source-inventory result, not proof that host applications lack external agent-definition persistence. The next implementation must define a host-owned revision-aware resolver seam without creating a Runtime Core → REST dependency or confusing the legacy generic AgentRegistry with the execution definition owner.
+
+
+### 3.13 R1 Framework contract reconciliation — source-level decision
+
+The paired Framework source audit has identified existing contracts and explicitly rejected a new generic checkpoint/recovery SPI:
+
+- Reuse Framework `ExecutionCheckpoint` and `CheckpointStore` as the portable immutable envelope/store port. Runtime owns the agent-specific versioned payload DTO, codec and durable adapter.
+- Do not use generic `ExecutionDurableState`/`ExecutionCursor` as a substitute for ReAct conversation and tool continuation state.
+- Do not conflate `ExecutionLifecycle`, `ExecutionLifecycleState`, `ExecutionState` and `ExecutionStatus`; their scopes differ and a canonical persisted mapping is not yet approved.
+- `CheckpointRestorer` is a generic restoration seam, not a complete agent resume service.
+- `ResourceLease` is scoped to a physical resource, not an execution-worker fencing generation.
+- `ModelDeploymentRegistry` and `ToolResolver` resolve current runtime objects; neither supplies immutable historical provider/tool revisions or side-effect idempotency.
+- Framework `AgentDefinition` is a value object, not a revision repository. A host-owned tenant-scoped immutable revision resolver is required.
+
+The detailed evidence and contract dispositions are in Framework PR documentation: `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12. R1 is a documentation/source-audit decision only; no public Framework or Runtime API changed. Runtime implementation remains blocked on host-owned agent-definition and provider-configuration revision sources.
+
+
+### 3.14 Current-main CI #812 — checkpoint import cleared, gRPC facade blocker confirmed
+
+Runtime CI run #812 (main commit `0a4092dcff723440b21c64763ac7c3b7fab2a4a5`) passed the external dependency bootstrap, Framework dependency installation and shadow-worker protocol/codec/engine/process tests. It progressed beyond Runtime Core test compilation, confirming that PR #309's missing import is no longer the active blocker. The all-modules build then failed at `api/andalus-api-grpc` because `AndalusGrpcService` imports absent legacy packages/types:
+
+- `tech.kayys.andalus.client`
+- `tech.kayys.andalus.command`
+- `tech.kayys.andalus.workbench`
+- `AndalusAqliSdk`, `AndalusPlatformApi`, `AndalusCommandApi`, `WorkbenchCommandQuery`
+
+This is a separate gRPC contract/facade alignment task, not evidence of a Quarkus 4 or checkpoint storage defect. Do not fix it by adding an arbitrary dependency. First decide whether the gRPC service should adapt to the current `andalus-sdk` client API or depend on a deliberately versioned compatibility facade, then preserve RPC semantics with compile-level and behavior tests.
+
+
+### 3.15 R2 host-owned definition revision resolver — implementation gate
+
+R1 established that Framework does not own agent-definition persistence. Runtime source confirms the REST `AgentDefinitionResolver` returns only `Optional<AgentDefinition>`; it does not return immutable revision identity or content digest. No in-repository implementation or versioned persistent store for the execution `core.AgentDefinition` was found.
+
+The next source change must define a Runtime integration resolver with two operations: resolve the exact current revision at execution creation and resolve the exact captured revision at recovery. The returned snapshot must carry tenant ID, agent ID, immutable revision ID, canonical content digest, exact definition object and source identity. The current resolver result and executed definition must be the same snapshot; a later lookup of "latest" is not acceptable.
+
+Provider configuration revisions and tool version/idempotency manifests remain separate requirements. Existing CDI provider beans and Framework `ToolResolver` are current-dispatch mechanisms, not historical recovery records.
+
+**No source implementation is approved yet:** the authoritative host repository and its revision/deletion/tenant semantics have not been identified. A default resolver backed by mutable in-memory state would create false durability. Executions without an immutable revision source must be marked non-resumable; legacy authenticated checkpoints must fail closed.

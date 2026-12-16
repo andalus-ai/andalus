@@ -44,12 +44,16 @@ Acceptance: install cannot report success while declared capabilities remain und
 
 ### M1.3 — Execution context, checkpoint and lifecycle boundary
 
-- Keep execution phase telemetry distinct from execution lifecycle status.
-- Map checkpoint stores and identify the authoritative resume source before changing persistence behavior.
-- Preserve checkpoint serialization and runtime API compatibility through adapters and versioned migrations.
-- Add conformance tests for duplicate checkpoint IDs, monotonic sequence, stale state, resume, cancellation and partial failure.
+- Read `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_DESIGN.md` and the Framework execution-recovery consumer map before changing pause/resume behavior.
+- Keep execution phase telemetry distinct from lifecycle status; a status transition alone is not execution recovery.
+- Map all checkpoint stores, codecs, writers, readers and legacy fallbacks. Select one authoritative recovery record without silently removing compatibility paths.
+- Identify the authoritative agent-definition revision store, provider/model configuration identity, tool manifest/version source, ReAct continuation state and transaction boundaries. Framework R1 contract reconciliation is documented in `andalus-ai/andalus-framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12; it found no need for a new generic Framework SPI.
+- Persist a versioned immutable execution descriptor and committed continuation cursor; resolve exact revisions on recovery and reject incompatible or unavailable capabilities.
+- Implement cooperative pause safe points, current-claim authorization revalidation, tool invocation intent/outcome reconciliation, lease-generation fencing and crash-window handling.
+- Reuse Framework `ExecutionCheckpoint`/`CheckpointStore` as the portable envelope/store; do not add a second generic checkpoint or recovery SPI. Preserve checkpoint serialization and Runtime API compatibility through versioned readers/migrations.
+- Add service-level and PostgreSQL end-to-end tests for restart continuation, duplicate-side-effect prevention, concurrent resume, cancellation, authorization and partial failure.
 
-Acceptance: one authoritative recovery path is documented and tested; no persisted checkpoint format is silently changed.
+Acceptance: a fresh Runtime process can resume a multi-step agent from a committed safe point with the exact compatible execution plan; completed side effects are not replayed; concurrent/stale workers are fenced; unsupported legacy or incompatible plans fail closed. Storage reconstruction or PAUSED/RUNNING status tests alone do not satisfy acceptance.
 
 ### M1.4 — Integration and deployment seams
 
@@ -63,10 +67,12 @@ Acceptance: neutral runtime contracts can be hosted in-process or remotely witho
 ## Execution order
 
 1. Complete M1.1 evidence map and automated guardrails.
-2. Implement M1.2 lifecycle correctness using existing interfaces.
-3. Implement M1.3 checkpoint/lifecycle adapters and tests after identifying the authoritative store.
-4. Tighten module boundaries and dependency declarations only after consumer maps exist.
-5. Validate embedded and remote integration seams, then update architecture diagrams and compatibility matrix.
+2. Implement M1.2 plugin lifecycle correctness using existing interfaces.
+3. Complete M1.3 recovery evidence map and agree the Framework/Runtime contract boundary.
+4. Implement the durable descriptor, safe-point cursor, invocation ledger and fencing in small validated increments.
+5. Expose public resume operations only after service-level recovery works end to end.
+6. Tighten module boundaries and dependency declarations only after consumer maps exist.
+7. Validate embedded and remote integration seams, then update architecture diagrams and compatibility matrix.
 
 ## Validation policy
 

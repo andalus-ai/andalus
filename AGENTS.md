@@ -216,7 +216,7 @@ Framework repository.
 
 ## Quarkus platform compatibility
 
-- The runtime currently targets Quarkus 4.0.1 via the root `quarkus.platform.version` property. Keep the Quarkus BOM and `quarkus-maven-plugin` on the exact same version.
+- The runtime currently targets Quarkus 4.0.2 via the root `quarkus.platform.version` property. Keep the Quarkus BOM and `quarkus-maven-plugin` on the exact same version.
 - Quarkus is a runtime implementation detail. Keep `andalus-framework` contracts and SPIs independent of Quarkus, CDI, RESTEasy/Quarkus REST, Vert.x, and persistence implementations.
 - Do not pin individual Quarkus extension or platform component versions when the platform BOM manages them. Do not work around major-version migration failures by independently downgrading managed components.
 - For Quarkus major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md` and the official Quarkus migration guide. Validate build-time augmentation, configuration, CDI, REST/gRPC, tests, packaging and native-image paths as applicable.
@@ -274,3 +274,29 @@ Rules:
 - Preserve stream, completion, error, timeout and cancellation semantics. Handle synchronous throws, null handles/stages, duplicate terminal callbacks, partial usage and process recovery.
 - Keep provider decorators/CDI wiring in Runtime. Before adding public per-invocation usage or dispatch contracts, inspect Framework SPIs and extend the canonical contract owner only where existing contracts are insufficient.
 - Do not enable or claim production hard-budget enforcement until invocation-scoped usage, estimator, durable recovery, PostgreSQL concurrency and end-to-end provider lifecycle tests pass.
+
+
+## Durable agent execution recovery
+
+Read `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_DESIGN.md` before changing agent pause, resume, retry, checkpoint or recovery behavior.
+
+- A lifecycle status transition is not execution recovery. Never implement resume as only `PAUSED → RUNNING`; the worker must reconstruct the exact execution plan and continue the agent loop from a committed safe-point cursor.
+- Do not construct a resumed execution with a null `AgentDefinition`, empty provider set, default budget, or current/latest agent revision. Resolve the exact immutable agent definition revision and the compatible provider/model and tool capability manifest captured by the execution.
+- Persist secret references, never credentials. Resume re-resolves secrets and re-evaluates current caller authorization; checkpoint roles/permissions/tool grants are never authoritative.
+- Pause is cooperative: do not publish PAUSED until the active worker reaches a safe point and atomically persists the continuation cursor. A pause request must not pretend to stop in-flight model/tool work.
+- Persist tool invocation intent before dispatch and terminal outcome before advancing the cursor. Reconcile ambiguous side effects; do not blindly replay them. Do not promise exactly-once behavior for tools that lack idempotency or reconciliation support.
+- Fence every worker transition/checkpoint/dispatch with a lease generation and compare-and-set. Attempt identity alone is not a fencing token.
+- Keep the Framework/Runtime boundary: portable lifecycle/checkpoint semantics belong in Framework; durable stores, agent-definition resolution adapters, leases, invocation ledgers, recovery scheduling and operational policy belong in Runtime.
+- Keep recovery unavailable or fail-closed until the full continuation path is implemented and tested. Do not add a REST/gRPC resume endpoint that only changes status.
+- Require PostgreSQL restart, concurrent-resume fencing, crash-window, current-authorization and no-duplicate-side-effect tests before calling recovery production-ready.
+
+
+## Framework recovery contract boundary
+
+Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12 before adding or changing recovery contracts.
+
+- Reuse Framework `ExecutionCheckpoint`/`CheckpointStore`; do not add another generic checkpoint/recovery SPI without evidence of a portable multi-consumer gap.
+- Do not conflate Framework lifecycle enums or mobility cursor/state with Runtime ReAct continuation.
+- Do not use `ResourceLease` as an execution fencing token.
+- Existing provider/model and tool registries resolve current objects; they do not provide immutable historical revisions or side-effect idempotency.
+- Keep host-owned agent-definition revision resolution, provider configuration snapshots, ReAct continuation DTO, execution lease/fencing, invocation ledger and concrete persistence in Runtime.
