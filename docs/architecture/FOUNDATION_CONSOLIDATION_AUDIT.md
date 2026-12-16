@@ -1,9 +1,9 @@
 # Andalus Foundation Consolidation Audit
 
-**Status:** M0 baseline; source-level and repository-metadata review in progress  
-**Audit date:** 2026-12-15  
+**Status:** M0 evidence reconciliation in progress; source-level audit and current CI baseline refreshed 2026-12-16  
+**Audit date:** 2026-12-16  
 **Repositories:** [andalus](https://github.com/andalus-ai/andalus) and [andalus-framework](https://github.com/andalus-ai/andalus-framework)  
-**Default branch baseline:** Runtime `8f57ccfd0c33d8cdd4a0d9d5a61c9b464e26d553`; Framework baseline recorded separately in the paired workstream  
+**Default branch baseline:** Runtime `639b1cec22c1a85cbbc73c8caa8ed30b14c17b82`; Framework `6ec2d680ed931c9a5ada8e6584a17345b8d57f7f`  
 **Decision:** Consolidate existing ownership and behavior before adding new abstractions. No flag-day rewrite.
 
 ## 1. Mission and non-goals
@@ -39,22 +39,30 @@ No Maven build or test execution was performed as part of this baseline. GitHub 
 
 Previous focused audits identified competing checkpoint/state representations and resume paths, with legacy `AgentContext` involved in resume while newer lifecycle checkpoint state was not yet the sole authority. The documented risks include in-memory defaults, incomplete crash recovery, pause/cancel not necessarily stopping in-flight work, and late completion racing a lifecycle transition.
 
-The current open PRs add valuable tests, but they do not by themselves close the implementation gap:
+The focused PRs identified in the initial baseline have since been merged. Their merge status must not be confused with successful validation:
 
-| PR | Scope | Audit treatment |
+| PR | Merged change | Audit treatment |
 |---|---|---|
-| [#301](https://github.com/andalus-ai/andalus/pull/301) | PostgreSQL checkpoint restart recovery test | Review the test against actual recovery guarantees; test-only |
-| [#299](https://github.com/andalus-ai/andalus/pull/299) | Execution state snapshot validation tests | Retain if compatible; test-only |
-| [#298](https://github.com/andalus-ai/andalus/pull/298) | JDBC connection transaction ownership | Review as a focused persistence safety fix |
-| [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinates | Review as a build-resolution fix |
-| [#300](https://github.com/andalus-ai/andalus/pull/300) | ANP key-rotation recovery telemetry | Review metric semantics, cardinality, and failure isolation |
+| [#298](https://github.com/andalus-ai/andalus/pull/298) | JDBC connection transaction ownership | Focused safety improvement; author reported no local test run, and no workflow was visible when opened. |
+| [#299](https://github.com/andalus-ai/andalus/pull/299) | Execution state snapshot validation tests | Useful characterization tests; CI did not reach the target tests in the recorded failed run. |
+| [#300](https://github.com/andalus-ai/andalus/pull/300) | ANP key-rotation recovery telemetry | Review metric semantics/cardinality; author reported tests were not executed locally. |
+| [#301](https://github.com/andalus-ai/andalus/pull/301) | PostgreSQL checkpoint restart recovery test | Storage/adapter reconstruction test only; it does not prove public agent-loop resume. |
+| [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinate correction | Merged, but the current main CI still fails on the replacement coordinate because it has no managed version. |
+| [#303](https://github.com/andalus-ai/andalus/pull/303) | Runtime foundation audit baseline | Documentation-only; no source build or tests. |
+| [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Draft; CI run #794 passed shadow-worker verification, then failed compiling the active gRPC API module due unresolved Andalus contract/client symbols. |
+| [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Draft; CI run #796 failed before target tests because its branch is based on main and still encounters the un-managed aggregate Mutiny dependency. |
+
+Framework's paired ownership baseline was merged as [Framework PR #321](https://github.com/andalus-ai/andalus-framework/pull/321).
 
 A more serious end-to-end gap is now confirmed in the current source:
 
 - `AgentExecutionService.resume()` restores checkpoint context and verifies owner identity, but constructs `DefaultAgentExecution` with `agent = null` and an empty provider list.
 - `DefaultAgentExecution.resume()` only changes lifecycle status from PAUSED to RUNNING. It does not restart or continue the ReAct/agent execution loop.
+- The reconstructed `DefaultAgentExecution` receives `agent = null` and an empty provider list. Its normal `execute()` path begins with a PENDING → RUNNING transition; after `resume()` has already changed PAUSED → RUNNING, calling `execute()` cannot serve as a continuation and fails the expected transition. The restored object therefore has neither the execution configuration nor a valid restart path.
+- The inspected REST `AgentResource` exposes execute and stream operations but no resume endpoint. The public Java service resume method is not currently exposed through that REST resource.
+- Existing `DurableAgentLifecycleTest` reconstructs a `DefaultAgentExecution` and asserts PAUSED/RUNNING status changes only; it never invokes the ReAct execution loop, provider, or tool. `AgentExecutionServiceCheckpointFallbackTest` tests the pure checkpoint-context selection helper, not the service's public resume method. The PostgreSQL recovery test likewise reconstructs the store/state and transitions status directly. None is an end-to-end resume test.
 - `DefaultAgentExecution.pause()` changes status and writes checkpoints, but does not coordinate a safe pause point with the active worker; the current worker can continue after the status becomes PAUSED.
-- The current PostgreSQL recovery PR #301 test verifies store reconstruction and a direct state-store PAUSED → RUNNING transition. It does not exercise the public `AgentExecutionService.resume()` path or prove that work continues exactly once. The PostgreSQL value-store test creates its table and indexes directly in test setup; the production adapter exposes a `verifySchema()` method, but the reviewed producer does not invoke it. Schema migration/provisioning and startup fail-fast behavior therefore remain unproven.
+- The current PostgreSQL recovery PR #301 test verifies store reconstruction and a direct state-store PAUSED → RUNNING transition. It does not exercise the public `AgentExecutionService.resume()` path or prove that work continues exactly once. The PostgreSQL value-store test creates its table and indexes directly in test setup. The production adapter exposes `verifySchema()`, and `PostgresExecutionCheckpointReadinessCheck` invokes it as a read-only readiness probe; neither component creates or migrates the schema. The migration must be applied externally before deployment, and startup migration/provisioning remains the deployment's responsibility.
 
 Therefore, restart persistence and lifecycle status restoration are not equivalent to execution recovery. Treat pause/resume as a **P0 correctness gap** until the runtime can durably reconstruct the agent definition, provider/tool capabilities, execution plan and continuation point, stop at safe pause boundaries, and restart without replaying completed side effects. The test PR should remain a storage-level test and must not be used as evidence that end-to-end resume is complete.
 
@@ -76,7 +84,9 @@ A complete resolved dependency graph, duplicate-class scan, package ownership in
 
 Existing guidance explicitly records compatibility copies of inference-planning/runtime classes in `andalus-harness` alongside `andalus-inference-api`. These copies must remain behaviorally aligned until a consumer and artifact migration plan permits consolidation. Do not delete one based only on source similarity.
 
-The previous audit also identified duplicate checkpoint abstractions and overlapping descriptor/execution/registry concepts. Each requires a declaration/implementation/consumer inventory before selecting a canonical owner.
+**Checkpoint FQN correction:** the old same-FQN declaration in `andalus-engine` has been removed from current Framework main. The engine snapshot port is now `tech.kayys.andalus.engine.snapshot.EngineSnapshotStore`; the Runtime-SPI `tech.kayys.andalus.execution.CheckpointStore` remains a distinct legacy `AgentContext` store. Do not report the historical engine/Runtime-SPI FQN collision as a current source defect. The unresolved issue is semantic overlap and Runtime's dual checkpoint write/read path, which requires writer/reader/codec/store mapping and a migration decision.
+
+Other descriptor, execution-context, registry and inference-planner overlaps still require declaration/implementation/consumer inventories before selecting canonical owners.
 
 ### 3.5 Model orchestration
 
@@ -85,6 +95,57 @@ The existing `docs/architecture/MODEL_ORCHESTRATION.md` establishes Andalus as o
 Preserve the distinction between capability routing, model routing, and agent routing. Exact provider/model pins are hard constraints; never silently substitute a different target. Deterministic policy and authorization remain authoritative. Model-assisted proposals are optional, bounded, validated, and advisory.
 
 Before adding more model APIs, reconcile existing Framework inference/catalog contracts and Runtime composition. Do not create a second provider SPI, model registry, capability registry, planner, or workflow DAG.
+
+### 3.6 Current CI and dependency-resolution blocker (2026-12-16)
+
+The current Runtime main commit `639b1cec22c1a85cbbc73c8caa8ed30b14c17b82` has failing GitHub Actions evidence:
+
+- CI run **#793** on main completes repository checkout, Java 25 setup, Framework schema bootstrap, AQLI/Gamelan dependency bootstrap, and Framework dependency installation.
+- The `Verify shadow worker protocol, codec, engine, and process transport` step then fails while Maven constructs the project model for `modules/vector/andalus-vector-pgvector`.
+- Exact error: `io.smallrye.reactive:vertx-mutiny-clients` has no managed version. The full Runtime build/test step is skipped.
+- Publish run **#379** fails in the all-modules build; Javadoc run **#379** fails while installing the Runtime reactor. Neither is release evidence.
+- PR #302 changed the group ID from `io.vertx` to `io.smallrye.reactive`, but did not correct the missing version-management problem.
+- Source inspection shows `PgVectorStore` imports `io.vertx.mutiny.pgclient.PgPool`. The direct dependency should be the concrete PostgreSQL Mutiny client artifact, not the aggregate `vertx-mutiny-clients` POM. A focused draft fix is proposed in [PR #304](https://github.com/andalus-ai/andalus/pull/304), replacing it with `io.smallrye.reactive:smallrye-mutiny-vertx-pg-client`.
+
+**Validation status:** PR #304 is draft. CI #794 verifies that the shadow-worker protocol/codec/engine/process step now passes on that branch, but the full Runtime build fails later in andalus-api-grpc because generated/contract types including AndalusClient, AndalusPlatformApi, AndalusCommandApi, and WorkbenchCommandQuery cannot be resolved. The original Maven model blocker is bypassed on the PR branch, but the Runtime reactor remains red. Inspect gRPC contract generation/dependency wiring separately; do not classify this later failure as a Quarkus 4 regression without evidence.
+
+### 3.7 Checkpoint JDBC transaction ownership
+
+A second JDBC transaction-ownership issue is confirmed in the active PostgreSQL checkpoint adapter:
+
+- `PostgresExecutionCheckpointValueStore.save()` and `delete()` borrow a connection from the configured `DataSource`.
+- Both paths read the previous auto-commit state, unconditionally call `setAutoCommit(false)`, and then commit.
+- If the borrowed connection already has auto-commit disabled because it belongs to a host-managed transaction, the checkpoint store can commit work outside its ownership boundary.
+- This is separate from Runtime PR #298, which fixed the analogous problem in `JdbcAgentRuntimeRegistrationStore`; that change does not cover this checkpoint adapter.
+
+Treat this as a **P1 persistence safety issue**. Draft [PR #306](https://github.com/andalus-ai/andalus/pull/306) applies the same fail-closed ownership rule to both checkpoint save and delete and adds a Docker-independent regression test. The test must prove rejection happens before SQL, commit, rollback, or auto-commit mutation. CI must verify the change before it is considered resolved. CI #796 currently fails before reaching this test because the branch still contains the old un-managed Mutiny coordinate; rerun after PR #304 is integrated or stack the fix on the corrected dependency branch.
+
+### 3.8 Quarkus 4 compatibility and platform alignment
+
+A repository-wide POM inventory confirms that the Quarkus 4 migration is already partially present; this is not a first-time 3.x-to-4.x version bump:
+
+- Runtime root pom.xml declares quarkus.platform.version=4.0.1 and maven.compiler.release=25.
+- Framework root pom.xml also declares Quarkus 4.0.1 and Java 25. Framework has an explicit andalus-inference-provider-bridge-quarkus module using quarkus-arc; portable Framework contracts must remain free of Quarkus APIs and runtime dependencies.
+- Runtime's Quarkus-facing modules include the REST adapter (quarkus-rest-jackson), gRPC adapter (quarkus-grpc), CDI runtime adapter (quarkus-arc), and PostgreSQL vector adapter (quarkus-reactive-pg-client plus Mutiny client APIs). The agent runner exists but is commented out of the active root reactor.
+- Runtime and Framework CI bootstrap already uses Java 25/GraalVM 25. The Quarkus 4 minimum is Java 21; Java 25 is the recommended baseline.
+- POM inspection found explicit Jackson 2 coordinates (jackson-databind, and in the agent runner jackson-datatype-jsr310) in Runtime and the Framework provider bridge. This is a migration-review item, not proof of incompatibility: Quarkus 4's platform uses Jackson 3, so inspect imports, serializers, CDI mapper injection, persisted JSON formats, and any intentional Jackson 2 isolation before changing APIs or dependencies.
+- The pgvector module's aggregate io.smallrye.reactive:vertx-mutiny-clients coordinate is not version-managed under the current platform. PR #304 changes it to the concrete PostgreSQL Mutiny client artifact. Its CI run #794 passed the shadow-worker verification step but the full reactor later failed compiling andalus-api-grpc because several Andalus gRPC contract/client symbols were unresolved. Therefore the POM/model blocker is bypassed on that branch, but the full build remains red and Quarkus compatibility is not yet established.
+- PR #306 is based directly on main, so CI run #796 still fails at Maven model construction on the old aggregate Mutiny coordinate before reaching the transaction-ownership test. Re-run it after the pgvector dependency correction is integrated or explicitly stack it on the corrected dependency branch.
+
+Quarkus 4.0.2 was released on 2026-12-10 as the current 4.0 maintenance patch. Draft alignment PRs were opened independently in both repositories: Runtime #307 (https://github.com/andalus-ai/andalus/pull/307) and Framework #323 (https://github.com/andalus-ai/andalus-framework/pull/323). They change only the platform BOM version from 4.0.1 to 4.0.2; no source/API migration is implied, and both require their respective CI validation.
+
+**Required Quarkus 4 exit evidence (not yet complete):**
+
+1. All active Maven reactor modules resolve against one aligned Quarkus 4.0.x platform BOM; no unmanaged Vert.x/Mutiny coordinates or hand-pinned transitive platform versions remain without an explicit reason.
+2. Review Vert.x 5 and reactive SQL client source usage, especially PgPool, Mutiny wrappers, connection lifecycle, and reactive transaction behavior.
+3. Review Jackson 3 package/API changes, CDI JsonMapper injection/customizers, serialization compatibility, and explicit Jackson 2 dependencies. Preserve persisted checkpoint/event formats through versioned codecs rather than incidental mapper defaults.
+4. Review Jakarta REST 4, gRPC's move onto the main HTTP server/port, TLS configuration, REST client response handling, and API compatibility.
+5. Review Hibernate ORM 8 / Hibernate Reactive 5.1 and persistence schema behavior for every active persistence module.
+6. Build and test REST, gRPC, CDI, reactive PostgreSQL/vector, and optional Quarkus bridge modules on Java 25; run native-image builds for supported executable profiles.
+7. Verify container base-image assumptions, health/readiness, metrics/tracing, and deployment configuration against the Quarkus 4 runtime.
+8. Keep Quarkus optional at the Framework boundary. The portable Framework modules must build and be consumable without a Quarkus runtime; only the explicit Quarkus bridge may depend on Quarkus APIs.
+
+The Quarkus 4 migration must be treated as a dedicated M0/M4 compatibility workstream. Do not mark it complete because the root BOM says 4.x.
 
 ## 4. Target ownership architecture
 
@@ -207,14 +268,19 @@ Dependency direction is strict: Runtime may depend on Framework; Framework must 
 
 ## 8. Verification record
 
-This audit document is not a build or test result. At the time of writing:
+This audit document is not a build or test result. Current evidence as of 2026-12-16:
 
-- Repository metadata, root POMs, READMEs, agent guidance, and selected architecture/governance documents were inspected.
-- Five open Runtime PRs were inspected for metadata and changed-file patches.
-- No Maven build, unit test, integration test, native-image build, benchmark, security scan, SBOM, or deployment test was run in this audit session.
-- CI runs for PR #301 (run 778), #299 (run 776), #302 (run 779), and #300 (run 777) all failed in the shared shadow-worker verification bootstrap before their target tests ran. The logs show Maven model construction failing in `andalus-vector-pgvector` because `vertx-mutiny-clients` has no managed version. On #301/#299/#300 the unresolved coordinate is `io.vertx:vertx-mutiny-clients`; on #302, which changes only the group ID, the replacement `io.smallrye.reactive:vertx-mutiny-clients` is also missing a managed version. Therefore #302 has not yet resolved the common blocker, and the other PR test changes remain unvalidated by CI. A review comment was added to #302 with the evidence and suggested next checks.
-- PR #298 had no visible pull-request workflow run at the time of inspection. Its changes remain unverified by CI.
-- Do not merge based on the added tests alone; first fix the common Maven model-resolution blocker, then rerun the affected PRs and inspect their actual test results.
+- Runtime default branch inspected at `639b1cec22c1a85cbbc73c8caa8ed30b14c17b82`; Framework default branch inspected at `6ec2d680ed931c9a5ada8e6584a17345b8d57f7f`.
+- Runtime PRs #298–#303 and Framework PR #321 are merged. Merge status is recorded separately from test/CI validation.
+- Current Runtime CI run #793 fails at the shadow-worker verification step during Maven model construction because `io.smallrye.reactive:vertx-mutiny-clients` has no managed version. The full build/test step is skipped.
+- Current Runtime publish run #379 fails during the all-modules build; Javadoc run #379 fails while installing the Runtime reactor. No successful release/package/Javadoc evidence is established.
+- Draft PR #304 proposes the concrete `smallrye-mutiny-vertx-pg-client` dependency based on the actual `PgPool` import. CI run #794 passed the shadow-worker protocol/codec/engine/process verification step but failed later compiling `andalus-api-grpc`; the full Runtime build/test is not green.
+- Draft PR #306 addresses the separate PostgreSQL checkpoint JDBC transaction-ownership defect. CI run #796 failed at Maven model construction on the un-managed aggregate Mutiny dependency before reaching the target test; this is a branch-baseline blocker, not validation of the transaction fix.
+- Source-level inspection confirms the public resume path restores context and verifies checkpoint ownership, but constructs the execution with no restored `AgentDefinition` and an empty provider list. `DefaultAgentExecution.resume()` only transitions PAUSED → RUNNING; it does not restart the ReAct loop. Pause also does not coordinate a cooperative safe point with in-flight model/tool work.
+- Framework current source no longer contains the former engine/Runtime-SPI `tech.kayys.andalus.execution.CheckpointStore` FQN collision. Runtime still writes both lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
+- No local Maven build, unit test, integration test, native-image build, benchmark, security scan, SBOM, or deployment test was run in this audit session. CI failures must not be represented as passing tests.
+
+Do not claim production readiness until the relevant M0–M5 exit criteria have passing, reproducible evidence.
 
 ## 9. Next source-audit deliverables
 
