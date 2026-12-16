@@ -3,7 +3,7 @@
 **Status:** M0 evidence reconciliation in progress; source-level audit and current CI baseline refreshed 2026-12-16  
 **Audit date:** 2026-12-16  
 **Repositories:** [andalus](https://github.com/andalus-ai/andalus) and [andalus-framework](https://github.com/andalus-ai/andalus-framework)  
-**Default branch baseline:** Runtime `50a41124754aa0853877dc1a59f7b835171f47e5`; Framework current main is Quarkus 4.0.2-aligned (see Framework CI evidence below)  
+**Default branch baseline:** Runtime `0a4092dcff723440b21c64763ac7c3b7fab2a4a5` (main inspected 2026-12-16); Framework current main is Quarkus 4.0.2-aligned (see Framework CI evidence below)  
 **Decision:** Consolidate existing ownership and behavior before adding new abstractions. No flag-day rewrite.
 
 ## 1. Mission and non-goals
@@ -49,8 +49,8 @@ The focused PRs identified in the initial baseline have since been merged. Their
 | [#301](https://github.com/andalus-ai/andalus/pull/301) | PostgreSQL checkpoint restart recovery test | Storage/adapter reconstruction test only; it does not prove public agent-loop resume. |
 | [#302](https://github.com/andalus-ai/andalus/pull/302) | Mutiny Vert.x dependency coordinate correction | Merged, but the current main CI still fails on the replacement coordinate because it has no managed version. |
 | [#303](https://github.com/andalus-ai/andalus/pull/303) | Runtime foundation audit baseline | Documentation-only; no source build or tests. |
-| [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Draft; CI run #794 passed shadow-worker verification, then failed compiling the active gRPC API module due unresolved Andalus contract/client symbols. |
-| [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Draft; CI run #796 failed before target tests because its branch is based on main and still encounters the un-managed aggregate Mutiny dependency. |
+| [#304](https://github.com/andalus-ai/andalus/pull/304) | Replace aggregate Mutiny clients POM with concrete PostgreSQL client artifact | Merged; CI #794 passed shadow-worker verification and later exposed a separate unresolved gRPC API facade mismatch. |
+| [#306](https://github.com/andalus-ai/andalus/pull/306) | Protect PostgreSQL checkpoint JDBC transaction ownership | Merged; regression test was subsequently fixed by PR #309, and current-main CI #811 is the validation run. |
 
 Framework's paired ownership baseline was merged as [Framework PR #321](https://github.com/andalus-ai/andalus-framework/pull/321).
 
@@ -108,9 +108,9 @@ Runtime PR #307 and Framework PR #323 both merged Quarkus platform BOM 4.0.2. Fr
 
 Runtime PR #306 merged the guard that rejects a borrowed JDBC connection when auto-commit is already disabled, protecting host-managed transaction ownership in both checkpoint `save()` and `delete()` paths.
 
-Runtime push CI run #808 on current main commit `50a41124754aa0853877dc1a59f7b835171f47e5` passed the external dependency bootstrap and Framework dependency installation, then failed during `andalus-runtime-core` test compilation. The error is a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`: the test refers to nested type `ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue` without importing `tech.kayys.andalus.execution.snapshot.ExecutionCheckpointEnvelopeCodec`.
+Runtime push CI run #808 on commit `50a41124754aa0853877dc1a59f7b835171f47e5` reached Runtime Core test compilation and failed because `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest` lacked an import for `ExecutionCheckpointEnvelopeCodec`. Runtime PR #309 merged the missing import.
 
-Draft Runtime PR #309 adds that single missing import. Its CI run #809 is in progress at the time of this audit update. Do not treat the transaction fix as fully validated until the test compiles, the focused test passes, and the full reactor reaches a successful result.
+Runtime PR #309 is merged. The follow-up current-main CI run #811 is in progress; at the latest check it had completed checkout, API inventory, Java 25 setup and schema bootstrap, and was still processing the external Aljabr dependency checkout. The focused checkpoint test and full reactor have not yet been reached. Do not treat the transaction fix as fully validated until those steps pass.
 
 ### 3.8 Quarkus 4 compatibility exit criteria
 
@@ -130,7 +130,7 @@ Earlier Runtime PR #304 CI run #794 passed the shadow-worker verification step b
 
 Source inventory shows the current in-repository SDK entry point is `tech.kayys.andalus.sdk.client.AndalusClient`, with a different API surface. The gRPC service imports an older/different facade. The active `andalus-api-grpc/pom.xml` does not declare an explicit dependency for the old package facade, and the CI bootstrap publishes AQLI artifacts under `tech.kayys.aqli`, not the missing `tech.kayys.andalus.*` package namespace.
 
-Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency: the package and API mismatch must first be resolved against the intended product contract. Decide whether the gRPC service should be rewritten against the current `andalus-sdk` APIs, or whether a separately versioned compatibility artifact is an intentional dependency. Preserve existing RPC behavior and add a compile-level contract test. Current-main CI #808 stopped earlier at the checkpoint test compile failure, so this gRPC issue has not yet been re-evaluated after the latest merge sequence.
+Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency: the package and API mismatch must first be resolved against the intended product contract. Decide whether the gRPC service should be rewritten against the current `andalus-sdk` APIs, or whether a separately versioned compatibility artifact is an intentional dependency. Preserve existing RPC behavior and add a compile-level contract test. Current-main CI #811 is the first run after PR #309 merged; it has not yet reached the gRPC module, so this issue remains to be re-evaluated.
 
 ### 3.10 Current Runtime CI state
 
@@ -280,3 +280,14 @@ Do not claim production readiness until the relevant M0–M5 exit criteria have 
 5. Prioritized implementation PRs with focused scope and regression tests.
 
 No production-grade claim should be made until the relevant exit criteria have passing evidence.
+
+
+### 3.11 Durable execution recovery design — next P0 implementation baseline
+
+Runtime source was re-inspected after PRs #309 and #310 merged. The confirmed execution gap is unchanged: `AgentExecutionService.resume()` still reconstructs with a null `AgentDefinition` and empty provider list; `DefaultAgentExecution.resume()` still only changes PAUSED to RUNNING; `pause()` still checkpoints without a cooperative safe point. The REST `AgentResource` still exposes run/stream but no resume endpoint.
+
+The new design baseline is `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_DESIGN.md`. It defines the required immutable execution descriptor, continuation cursor, write-ahead tool invocation protocol, cooperative pause, fencing, resume algorithm, failure-injection test matrix and staged implementation sequence. This is a design/documentation change, not an implementation or proof of recovery.
+
+Important boundary decision: the REST module's `AgentDefinitionResolver` is transport-facing and must not become a Runtime Core dependency. Before adding a recovery resolver, map the authoritative agent-definition persistence/revision owner and current provider/tool version sources. Add a Framework contract only if the portable lifecycle semantics are genuinely missing; keep durable resolution, leases, invocation ledger and recovery scheduling in Runtime.
+
+**Current validation:** no source code or runtime behavior changed in this design step. Runtime CI #811 remains in progress; publish run #384 is in progress; Javadoc run #384 was cancelled. No full Runtime reactor, PostgreSQL restart-resume, fencing, or no-duplicate-side-effect validation is established.
