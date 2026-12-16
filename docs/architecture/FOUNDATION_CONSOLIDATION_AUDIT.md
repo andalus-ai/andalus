@@ -120,6 +120,33 @@ A second JDBC transaction-ownership issue is confirmed in the active PostgreSQL 
 
 Treat this as a **P1 persistence safety issue**. Draft [PR #306](https://github.com/andalus-ai/andalus/pull/306) applies the same fail-closed ownership rule to both checkpoint save and delete and adds a Docker-independent regression test. The test must prove rejection happens before SQL, commit, rollback, or auto-commit mutation. CI must verify the change before it is considered resolved.
 
+### 3.8 Quarkus 4 compatibility and platform alignment
+
+A repository-wide POM inventory confirms that the Quarkus 4 migration is already partially present; this is not a first-time 3.x-to-4.x version bump:
+
+- Runtime root pom.xml declares quarkus.platform.version=4.0.1 and maven.compiler.release=25.
+- Framework root pom.xml also declares Quarkus 4.0.1 and Java 25. Framework has an explicit andalus-inference-provider-bridge-quarkus module using quarkus-arc; portable Framework contracts must remain free of Quarkus APIs and runtime dependencies.
+- Runtime's Quarkus-facing modules include the REST adapter (quarkus-rest-jackson), gRPC adapter (quarkus-grpc), CDI runtime adapter (quarkus-arc), and PostgreSQL vector adapter (quarkus-reactive-pg-client plus Mutiny client APIs). The agent runner exists but is commented out of the active root reactor.
+- Runtime and Framework CI bootstrap already uses Java 25/GraalVM 25. The Quarkus 4 minimum is Java 21; Java 25 is the recommended baseline.
+- POM inspection found explicit Jackson 2 coordinates (jackson-databind, and in the agent runner jackson-datatype-jsr310) in Runtime and the Framework provider bridge. This is a migration-review item, not proof of incompatibility: Quarkus 4's platform uses Jackson 3, so inspect imports, serializers, CDI mapper injection, persisted JSON formats, and any intentional Jackson 2 isolation before changing APIs or dependencies.
+- The pgvector module's aggregate io.smallrye.reactive:vertx-mutiny-clients coordinate is not version-managed under the current platform. PR #304 changes it to the concrete PostgreSQL Mutiny client artifact. Its CI run #794 passed the shadow-worker verification step but the full reactor later failed compiling andalus-api-grpc because several Andalus gRPC contract/client symbols were unresolved. Therefore the POM/model blocker is bypassed on that branch, but the full build remains red and Quarkus compatibility is not yet established.
+- PR #306 is based directly on main, so CI run #796 still fails at Maven model construction on the old aggregate Mutiny coordinate before reaching the transaction-ownership test. Re-run it after the pgvector dependency correction is integrated or explicitly stack it on the corrected dependency branch.
+
+Quarkus 4.0.2 was released on 2026-12-10 as the current 4.0 maintenance patch. Draft alignment PRs were opened independently in both repositories: Runtime #307 (https://github.com/andalus-ai/andalus/pull/307) and Framework #323 (https://github.com/andalus-ai/andalus-framework/pull/323). They change only the platform BOM version from 4.0.1 to 4.0.2; no source/API migration is implied, and both require their respective CI validation.
+
+**Required Quarkus 4 exit evidence (not yet complete):**
+
+1. All active Maven reactor modules resolve against one aligned Quarkus 4.0.x platform BOM; no unmanaged Vert.x/Mutiny coordinates or hand-pinned transitive platform versions remain without an explicit reason.
+2. Review Vert.x 5 and reactive SQL client source usage, especially PgPool, Mutiny wrappers, connection lifecycle, and reactive transaction behavior.
+3. Review Jackson 3 package/API changes, CDI JsonMapper injection/customizers, serialization compatibility, and explicit Jackson 2 dependencies. Preserve persisted checkpoint/event formats through versioned codecs rather than incidental mapper defaults.
+4. Review Jakarta REST 4, gRPC's move onto the main HTTP server/port, TLS configuration, REST client response handling, and API compatibility.
+5. Review Hibernate ORM 8 / Hibernate Reactive 5.1 and persistence schema behavior for every active persistence module.
+6. Build and test REST, gRPC, CDI, reactive PostgreSQL/vector, and optional Quarkus bridge modules on Java 25; run native-image builds for supported executable profiles.
+7. Verify container base-image assumptions, health/readiness, metrics/tracing, and deployment configuration against the Quarkus 4 runtime.
+8. Keep Quarkus optional at the Framework boundary. The portable Framework modules must build and be consumable without a Quarkus runtime; only the explicit Quarkus bridge may depend on Quarkus APIs.
+
+The Quarkus 4 migration must be treated as a dedicated M0/M4 compatibility workstream. Do not mark it complete because the root BOM says 4.x.
+
 ## 4. Target ownership architecture
 
 ```mermaid
