@@ -108,7 +108,7 @@ Runtime PR #307 and Framework PR #323 both merged Quarkus platform BOM 4.0.2. Fr
 
 Runtime PR #306 merged the guard that rejects a borrowed JDBC connection when auto-commit is already disabled, protecting host-managed transaction ownership in both checkpoint `save()` and `delete()` paths.
 
-Runtime push CI run #808 on commit `50a41124754aa0853877dc1a59f7b835171f47e5` reached Runtime Core test compilation and failed because `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest` lacked an import for `ExecutionCheckpointEnvelopeCodec`. Runtime PR #309 merged the missing import.
+Runtime push CI run #808 on commit `50a41124754aa0853877dc1a59f7b835171f47e5` reached Runtime Core test compilation and failed because `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest` lacked an import for `ExecutionCheckpointEnvelopeCodec`. Runtime PR #309 merged the missing import. The next main run #812 on `0a4092dcff723440b21c64763ac7c3b7fab2a4a5` passed bootstrap, Framework dependency installation, shadow-worker verification and the checkpoint test compilation, then failed compiling `andalus-api-grpc` due unresolved legacy packages/types in `AndalusGrpcService` (`tech.kayys.andalus.client`, `command`, `workbench`; `AndalusAqliSdk`, `AndalusPlatformApi`, `AndalusCommandApi`, `WorkbenchCommandQuery`). This confirms the checkpoint import blocker is cleared but the full Runtime reactor is still red on a separate gRPC API facade mismatch.
 
 Runtime PR #309 is merged. The follow-up current-main CI run #811 has completed external dependency/bootstrap steps, Framework dependency installation and the shadow-worker protocol/codec/engine/process verification. Its all-modules Build and Test step is currently in progress; the final result is not yet available. Do not treat the transaction fix as fully validated until those steps pass.
 
@@ -130,12 +130,12 @@ Earlier Runtime PR #304 CI run #794 passed the shadow-worker verification step b
 
 Source inventory shows the current in-repository SDK entry point is `tech.kayys.andalus.sdk.client.AndalusClient`, with a different API surface. The gRPC service imports an older/different facade. The active `andalus-api-grpc/pom.xml` does not declare an explicit dependency for the old package facade, and the CI bootstrap publishes AQLI artifacts under `tech.kayys.aqli`, not the missing `tech.kayys.andalus.*` package namespace.
 
-Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency: the package and API mismatch must first be resolved against the intended product contract. Decide whether the gRPC service should be rewritten against the current `andalus-sdk` APIs, or whether a separately versioned compatibility artifact is an intentional dependency. Preserve existing RPC behavior and add a compile-level contract test. Current-main CI #811 is the first run after PR #309 merged; it has not yet reached the gRPC module, so this issue remains to be re-evaluated.
+Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency: the package and API mismatch must first be resolved against the intended product contract. Decide whether the gRPC service should be rewritten against the current `andalus-sdk` APIs, or whether a separately versioned compatibility artifact is an intentional dependency. Preserve existing RPC behavior and add a compile-level contract test. Current-main CI #812 after PR #309 reached the gRPC module and confirmed the separate facade mismatch remains.
 
 ### 3.10 Current Runtime CI state
 
 - Runtime push CI run #808 on `50a41124754aa0853877dc1a59f7b835171f47e5` completed external bootstrap and failed in `andalus-runtime-core` test compilation due the missing codec import described above. The all-module build step was skipped.
-- Runtime PR #309 merged the missing import. Current-main CI run #811 has passed bootstrap and shadow-worker verification and is running the all-modules Build and Test step; final result is pending.
+- Runtime PR #309 merged the missing import. Current-main CI run #812 passed bootstrap and shadow-worker verification, then failed compiling `andalus-api-grpc` on unresolved legacy facade packages/types. The checkpoint import failure is cleared; the full reactor remains red.
 - Framework Quarkus 4.0.2 PR CI run #697 and targeted contract build #623 succeeded.
 - No successful current-main full Runtime reactor, native-image build, publish, Javadoc or deployment validation is established by this evidence.
 ## 4. Target ownership architecture
@@ -264,7 +264,7 @@ Current evidence as of 2026-12-16:
 - Runtime main inspected at `50a41124754aa0853877dc1a59f7b835171f47e5`; Runtime root POM declares Quarkus 4.0.2 and Java 25.
 - Framework PR #323 merged Quarkus 4.0.2; CI run #697 and targeted contract build #623 succeeded.
 - Runtime PRs #304, #306 and #307 merged. The pgvector module now uses the concrete Mutiny PostgreSQL client artifact; the checkpoint JDBC transaction-ownership guard is present; Runtime BOM is 4.0.2.
-- Runtime push CI #808 failed in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 merged the import fix; current-main CI #811 has passed bootstrap and shadow-worker verification and is running the all-modules Build and Test step; final result is pending.
+- Runtime push CI #808 failed in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 merged the import fix; current-main CI #812 has passed bootstrap and shadow-worker verification but failed in `andalus-api-grpc` compilation on the separate legacy facade mismatch.
 - Runtime PR #304 CI #794 also recorded a later gRPC compile failure due unresolved older `tech.kayys.andalus.client`, `command`, and `workbench` APIs. This remains a separate source/API alignment task; current-main CI has not yet reached that module after the latest changes.
 - The public `AgentExecutionService.resume()` path still does not reconstruct the agent definition/provider set or restart the ReAct loop; `DefaultAgentExecution.resume()` remains a status-only transition. Pause still lacks a cooperative safe-point protocol.
 - Framework no longer contains the former engine/Runtime-SPI checkpoint FQN collision. Runtime still writes lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
@@ -320,3 +320,15 @@ The paired Framework source audit has identified existing contracts and explicit
 - Framework `AgentDefinition` is a value object, not a revision repository. A host-owned tenant-scoped immutable revision resolver is required.
 
 The detailed evidence and contract dispositions are in Framework PR documentation: `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12. R1 is a documentation/source-audit decision only; no public Framework or Runtime API changed. Runtime implementation remains blocked on host-owned agent-definition and provider-configuration revision sources.
+
+
+### 3.14 Current-main CI #812 — checkpoint import cleared, gRPC facade blocker confirmed
+
+Runtime CI run #812 (main commit `0a4092dcff723440b21c64763ac7c3b7fab2a4a5`) passed the external dependency bootstrap, Framework dependency installation and shadow-worker protocol/codec/engine/process tests. It progressed beyond Runtime Core test compilation, confirming that PR #309's missing import is no longer the active blocker. The all-modules build then failed at `api/andalus-api-grpc` because `AndalusGrpcService` imports absent legacy packages/types:
+
+- `tech.kayys.andalus.client`
+- `tech.kayys.andalus.command`
+- `tech.kayys.andalus.workbench`
+- `AndalusAqliSdk`, `AndalusPlatformApi`, `AndalusCommandApi`, `WorkbenchCommandQuery`
+
+This is a separate gRPC contract/facade alignment task, not evidence of a Quarkus 4 or checkpoint storage defect. Do not fix it by adding an arbitrary dependency. First decide whether the gRPC service should adapt to the current `andalus-sdk` client API or depend on a deliberately versioned compatibility facade, then preserve RPC semantics with compile-level and behavior tests.
