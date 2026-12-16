@@ -110,7 +110,7 @@ Runtime PR #306 merged the guard that rejects a borrowed JDBC connection when au
 
 Runtime push CI run #808 on commit `50a41124754aa0853877dc1a59f7b835171f47e5` reached Runtime Core test compilation and failed because `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest` lacked an import for `ExecutionCheckpointEnvelopeCodec`. Runtime PR #309 merged the missing import.
 
-Runtime PR #309 is merged. The follow-up current-main CI run #811 is in progress; at the latest check it had completed checkout, API inventory, Java 25 setup and schema bootstrap, and was still processing the external Aljabr dependency checkout. The focused checkpoint test and full reactor have not yet been reached. Do not treat the transaction fix as fully validated until those steps pass.
+Runtime PR #309 is merged. The follow-up current-main CI run #811 has completed external dependency/bootstrap steps, Framework dependency installation and the shadow-worker protocol/codec/engine/process verification. Its all-modules Build and Test step is currently in progress; the final result is not yet available. Do not treat the transaction fix as fully validated until those steps pass.
 
 ### 3.8 Quarkus 4 compatibility exit criteria
 
@@ -135,7 +135,7 @@ Do not fix this by blindly adding `andalus-sdk` or an arbitrary AQLI dependency:
 ### 3.10 Current Runtime CI state
 
 - Runtime push CI run #808 on `50a41124754aa0853877dc1a59f7b835171f47e5` completed external bootstrap and failed in `andalus-runtime-core` test compilation due the missing codec import described above. The all-module build step was skipped.
-- Runtime PR #309 merged the missing import. Current-main CI run #811 is in progress; it has not yet reached the focused checkpoint test or full reactor.
+- Runtime PR #309 merged the missing import. Current-main CI run #811 has passed bootstrap and shadow-worker verification and is running the all-modules Build and Test step; final result is pending.
 - Framework Quarkus 4.0.2 PR CI run #697 and targeted contract build #623 succeeded.
 - No successful current-main full Runtime reactor, native-image build, publish, Javadoc or deployment validation is established by this evidence.
 ## 4. Target ownership architecture
@@ -264,7 +264,7 @@ Current evidence as of 2026-12-16:
 - Runtime main inspected at `50a41124754aa0853877dc1a59f7b835171f47e5`; Runtime root POM declares Quarkus 4.0.2 and Java 25.
 - Framework PR #323 merged Quarkus 4.0.2; CI run #697 and targeted contract build #623 succeeded.
 - Runtime PRs #304, #306 and #307 merged. The pgvector module now uses the concrete Mutiny PostgreSQL client artifact; the checkpoint JDBC transaction-ownership guard is present; Runtime BOM is 4.0.2.
-- Runtime push CI #808 failed in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 merged the import fix; current-main CI #811 is still in dependency bootstrap. The focused test and full reactor have not yet been reached.
+- Runtime push CI #808 failed in test compilation due a missing import in `PostgresExecutionCheckpointValueStoreConnectionOwnershipTest`. PR #309 merged the import fix; current-main CI #811 has passed bootstrap and shadow-worker verification and is running the all-modules Build and Test step; final result is pending.
 - Runtime PR #304 CI #794 also recorded a later gRPC compile failure due unresolved older `tech.kayys.andalus.client`, `command`, and `workbench` APIs. This remains a separate source/API alignment task; current-main CI has not yet reached that module after the latest changes.
 - The public `AgentExecutionService.resume()` path still does not reconstruct the agent definition/provider set or restart the ReAct loop; `DefaultAgentExecution.resume()` remains a status-only transition. Pause still lacks a cooperative safe-point protocol.
 - Framework no longer contains the former engine/Runtime-SPI checkpoint FQN collision. Runtime still writes lifecycle and legacy AgentContext checkpoint representations sequentially and retains a legacy fallback read path.
