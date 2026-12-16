@@ -332,3 +332,14 @@ Runtime CI run #812 (main commit `0a4092dcff723440b21c64763ac7c3b7fab2a4a5`) pas
 - `AndalusAqliSdk`, `AndalusPlatformApi`, `AndalusCommandApi`, `WorkbenchCommandQuery`
 
 This is a separate gRPC contract/facade alignment task, not evidence of a Quarkus 4 or checkpoint storage defect. Do not fix it by adding an arbitrary dependency. First decide whether the gRPC service should adapt to the current `andalus-sdk` client API or depend on a deliberately versioned compatibility facade, then preserve RPC semantics with compile-level and behavior tests.
+
+
+### 3.15 R2 host-owned definition revision resolver — implementation gate
+
+R1 established that Framework does not own agent-definition persistence. Runtime source confirms the REST `AgentDefinitionResolver` returns only `Optional<AgentDefinition>`; it does not return immutable revision identity or content digest. No in-repository implementation or versioned persistent store for the execution `core.AgentDefinition` was found.
+
+The next source change must define a Runtime integration resolver with two operations: resolve the exact current revision at execution creation and resolve the exact captured revision at recovery. The returned snapshot must carry tenant ID, agent ID, immutable revision ID, canonical content digest, exact definition object and source identity. The current resolver result and executed definition must be the same snapshot; a later lookup of "latest" is not acceptable.
+
+Provider configuration revisions and tool version/idempotency manifests remain separate requirements. Existing CDI provider beans and Framework `ToolResolver` are current-dispatch mechanisms, not historical recovery records.
+
+**No source implementation is approved yet:** the authoritative host repository and its revision/deletion/tenant semantics have not been identified. A default resolver backed by mutable in-memory state would create false durability. Executions without an immutable revision source must be marked non-resumable; legacy authenticated checkpoints must fail closed.
