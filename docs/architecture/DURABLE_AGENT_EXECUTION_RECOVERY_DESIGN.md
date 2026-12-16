@@ -132,3 +132,50 @@ Minimum end-to-end acceptance: execute a multi-step agent with at least two prov
 - **R6 — End-to-end verification:** PostgreSQL restart, concurrency, crash-window, authorization and no-duplicate-side-effect tests; then update operational docs and release criteria.
 
 Do not combine all phases into one broad rewrite. Each phase needs focused tests and a clear rollback/compatibility story.
+
+
+## 11. R2 gate — host-owned agent-definition revision resolver
+
+R1 established that Framework `AgentDefinition` is a definition value, not a historical revision repository. Runtime cannot safely resume from `agentId`, a display/version label, or the current CDI resolver result. Before writing the durable execution descriptor, the host must expose an immutable revision lookup seam.
+
+### Required resolver semantics
+
+The Runtime integration contract should provide two distinct operations:
+
+- **Resolve current for a new execution:** resolve the current tenant-scoped definition revision and return the exact definition object that will be executed, its opaque immutable revision ID and canonical content digest. The resolution must be atomic with the choice of definition used to start the run; do not execute one object and record metadata for another.
+- **Resolve exact for recovery:** resolve the exact `(tenantId, agentId, revisionId, contentDigest)` captured at execution creation. Never fall back to the latest revision. Return unavailable/incompatible when that revision has been deleted, revoked, or cannot be reconstructed.
+
+The resolved value must contain, at minimum:
+
+| Field | Requirement |
+|---|---|
+| `tenantId` | Authoritative owner namespace, checked against the trusted caller. |
+| `agentId` | Stable logical agent identity. |
+| `revisionId` | Opaque immutable repository revision identifier; not a mutable display version. |
+| `contentDigest` | Canonical SHA-256 digest of the exact definition representation. |
+| `definition` | Exact `core.AgentDefinition` used for the execution. |
+| `sourceId` | Stable repository/provider identity for diagnostics and migration. |
+
+The host adapter must guarantee that the returned definition corresponds to the revision ID and digest. The Runtime must validate tenant and agent identity and reject blank/mismatched revision metadata. The Runtime must not invent a digest by hashing `toString()`, serialize Java objects, or infer immutability from `Metadata.version()`.
+
+### Placement and compatibility
+
+- This is a Runtime integration extension point, not a Framework SPI. Its package/artifact placement must follow the Runtime public API inventory and downstream consumer review.
+- The REST `AgentDefinitionResolver` remains a request/authorization boundary. Runtime Core must not depend on REST. The transport must pass trusted caller context into Runtime; it must not pass caller-controlled revision IDs as authorization evidence.
+- Existing host implementations that only return `AgentDefinition` can continue ordinary non-durable execution during migration, but those executions must be explicitly marked non-resumable. Do not silently fabricate revision metadata.
+- Recovery of legacy checkpoints without a complete revision descriptor must fail closed for tenant-scoped/authenticated execution. An anonymous compatibility fallback is not a production recovery guarantee.
+- A host must re-authorize the current caller for the exact agent revision at resume. A previously authorized execution does not grant permanent permission.
+
+### Separate provider and tool requirements
+
+The agent-definition resolver does not solve provider/tool reconstruction:
+
+- Provider configuration must have its own immutable revision/reference and exact resolver. A live CDI `Provider` bean or `ModelDeployment` object is not a persisted configuration snapshot.
+- Tool manifests must record stable tool identity, version/schema digest and declared idempotency/reconciliation capability. The current `ToolResolver` remains a dispatch-time resolver; the invocation ledger is Runtime-owned.
+- Credentials are represented only by host secret references and are resolved at recovery time.
+
+### R2 implementation gate
+
+Do not add a default resolver that reads mutable definitions or falls back to current state. Before implementation, identify the host-owned repository and its transaction/revision semantics. If the host cannot provide immutable historical revisions, disable durable resume for those executions and report that capability honestly.
+
+R2 is not complete until a test proves: resolve current → execute exact returned definition → persist its revision/digest → restart → resolve that exact revision → reject a changed/deleted revision and a cross-tenant lookup.
