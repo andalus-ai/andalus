@@ -22,6 +22,8 @@
 
 ---
 
+See [Platform Neutrality Audit](docs/architecture/PLATFORM-NEUTRALITY-AUDIT.md) for the review of backend coupling, product boundaries, reproducible builds, and prioritized remediation.
+
 ## 🏗️ Architecture: Framework + Runtime
 
 The Andalus ecosystem is split into two repositories:
