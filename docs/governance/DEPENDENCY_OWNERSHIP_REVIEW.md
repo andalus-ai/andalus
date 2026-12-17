@@ -41,6 +41,16 @@ The module has one large `andalus_api.proto` containing multiple service familie
 
 **Neutrality finding:** `CodeService` / `CodeRequest` / `CodeChunk` are coding-oriented concepts embedded in the otherwise general Andalus protocol. That is a product-boundary warning. Do not silently remove them from the existing proto (wire-breaking); plan a versioned migration or optional service package before moving coding-specific protocol ownership to Cifr.
 
+## Platform REST/gRPC semantic ownership — source audit
+
+The focused source audit is recorded in [Platform REST and gRPC API ownership](../architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md).
+
+The existing `AndalusService` RPC family is mirrored by REST platform and command resources. Both transport families currently delegate to the legacy `AndalusPlatformApi` / `AndalusCommandApi` facade, while the current `andalus-sdk` source exposes a different agent/provider/project/session-oriented API. The four legacy client/command/workbench types imported by the REST/gRPC resources are not declared in the current Runtime source tree.
+
+**Decision:** do not solve the gRPC compile failure by adding a dependency or adapting to unrelated methods in the current SDK. The same migration must address REST. First identify the historical artifact/source that supplied the legacy facade and establish semantic ownership for status/readiness, product catalogs/profiles, SDK-boundary metadata and command discovery. Then implement shared application services/ports and migrate both transports additively.
+
+The neutral Runtime must not become the owner of consuming-product catalogs or product-specific command definitions by default. Command visibility and execution authorization must be enforced by the authoritative registry/application layer. The gRPC schema remains compatibility-sensitive; preserve its current RPC and message identities while this ownership work proceeds.
+
 ## Runtime SDK and AQLI coupling
 
 The `api/andalus-sdk` POM directly declares `andalus-aqli-sdk`, while the inspected SDK source tree does not directly import AQLI types. The source currently exposes a facade around Andalus agent, provider, project, session, execution, sandbox and artifact APIs.
