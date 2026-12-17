@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import io.grpc.stub.StreamObserver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,6 +19,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class GrpcSdkServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-17T00:00:00Z");
+
+    @Test
+    void serviceReadsThroughPortableCatalogReaderContract() {
+        ModelCatalogSnapshot snapshot = ModelCatalogSnapshot.of(0, NOW, List.of());
+        GrpcSdkService service = new GrpcSdkService(() -> snapshot);
+        AtomicReference<ModelList> response = new AtomicReference<>();
+
+        service.listModels(ListModelsRequest.getDefaultInstance(), new StreamObserver<>() {
+            @Override public void onNext(ModelList value) { response.set(value); }
+            @Override public void onError(Throwable failure) { throw new AssertionError(failure); }
+            @Override public void onCompleted() { }
+        });
+
+        assertTrue(response.get().getModelsList().isEmpty());
+    }
 
     @Test
     void emptyCatalogProducesEmptyProviderAndModelListsWithoutExternalRuntime() {
