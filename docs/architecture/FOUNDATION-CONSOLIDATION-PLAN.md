@@ -55,6 +55,16 @@ Acceptance: install cannot report success while declared capabilities remain und
 
 Acceptance: a fresh Runtime process can resume a multi-step agent from a committed safe point with the exact compatible execution plan; completed side effects are not replayed; concurrent/stale workers are fenced; unsupported legacy or incompatible plans fail closed. Storage reconstruction or PAUSED/RUNNING status tests alone do not satisfy acceptance.
 
+### M1.5 — Platform REST/gRPC application ownership
+
+- Use `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` as the source-level migration gate for the legacy platform and command facade.
+- Trace REST and gRPC consumers together; the two transports currently share legacy client/command/workbench types that are not present in the current Runtime source tree.
+- Locate historical artifact/source ownership and identify authoritative status/readiness contributors, product catalog/profile owner, SDK-boundary metadata source and command registry.
+- Define only the smallest shared application services/ports required by both transports. Keep REST/gRPC as adapters and do not make Runtime Core depend on transport modules or the current Java client SDK.
+- Preserve REST paths and protobuf identities; add equivalent behavior, authorization, tenant-isolation and failure-state tests before deprecating any old surface.
+
+Acceptance: every retained REST/gRPC operation has one identified semantic owner, both transports use the same application behavior where appropriate, and generated clients plus endpoint compatibility tests pass. A compile-only fix or synthetic catalog/command response does not satisfy acceptance.
+
 ### M1.4 — Integration and deployment seams
 
 - Preserve embedded/in-process, sidecar and remote runtime deployment modes.
