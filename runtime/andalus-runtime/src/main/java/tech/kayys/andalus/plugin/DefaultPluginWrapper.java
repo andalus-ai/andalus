@@ -6,9 +6,7 @@ import tech.kayys.andalus.spi.plugin.Manifest;
 import tech.kayys.andalus.spi.plugin.Plugin;
 import tech.kayys.andalus.spi.plugin.PluginState;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,19 +26,9 @@ final class DefaultPluginWrapper implements Plugin {
     private final List<Extension> initializedExtensions = new ArrayList<>();
     private volatile PluginState state = PluginState.LOADED;
 
-    public DefaultPluginWrapper(String id, Path path) {
-        this.id = requireId(id);
-        this.manifest = new Manifest(
-                id, Version.VERSION_1_0_0, id, null, null,
-                List.of(), List.of(), List.of(), List.of(),
-                Map.of(), List.of(), null, null, null, Map.of());
-        this.classLoader = Thread.currentThread().getContextClassLoader();
-        this.extensions = List.of();
-    }
-
     public DefaultPluginWrapper(Manifest manifest, ClassLoader classLoader, List<Extension> extensions) {
         this.manifest = Objects.requireNonNull(manifest, "manifest cannot be null");
-        this.id = requireId(manifest.id());
+        this.id = requireId(manifest.id().asString());
         this.classLoader = Objects.requireNonNull(classLoader, "classLoader cannot be null");
         this.extensions = List.copyOf(Objects.requireNonNull(extensions, "extensions cannot be null"));
         if (this.extensions.stream().anyMatch(Objects::isNull)) {
