@@ -43,24 +43,24 @@ The proto uses package `andalus.api` and Java package `tech.kayys.andalus.api.gr
 
 Therefore a gRPC-only fix would leave the REST resources coupled to the unresolved facade.
 
-### Current SDK is a different surface
+### Current SDK and Framework command module are different surfaces
 
-The current `api/andalus-sdk` source exposes `tech.kayys.andalus.sdk.client.AndalusClient`, created from an `AndalusAgent` and workspace `Path`. Its public groups are providers, models, inference, projects, sessions, executions, sandboxes and artifacts.
+The current `api/andalus-sdk` source exposes `tech.kayys.andalus.sdk.client.AndalusClient`, created from an `AndalusAgent` and workspace `Path`. Its public groups are providers, models, inference, projects, sessions, executions, sandboxes and artifacts. It is not a drop-in replacement for the platform facade.
 
-It does not expose the legacy types referenced by REST/gRPC:
+The Framework repository does contain `framework/andalus-command` sources for `AndalusCommandApi` and `AndalusCommandDiscoveryService`. Their current responsibilities need to be distinguished:
 
-- `tech.kayys.andalus.client.AndalusAqliSdk`
-- `tech.kayys.andalus.client.AndalusPlatformApi`
-- `tech.kayys.andalus.command.AndalusCommandApi`
-- `tech.kayys.andalus.workbench.WorkbenchCommandQuery`
+- `AndalusCommandApi` is a facade that directly holds `AndalusAqliSdk`, calls `sdk.commandDiscovery(query)` / `sdk.workbench(query)`, and serializes the result. It is not an independent host registry port.
+- `AndalusCommandDiscoveryService` filters a caller-supplied `List<WorkbenchCommand>` / `AndalusWorkbenchModel`. It does not own command registration, persistence, tenant scope, authorization, or the source of the workbench model.
+- The module README explicitly tells the host application to implement the discovery service and expose its result. That makes the host's command registry/workbench composition authoritative.
+- The inspected Framework source tree did not contain the declaration for `AndalusAqliSdk` or `WorkbenchCommandQuery`; their source/artifact ownership and the module's actual reactor/dependency wiring still need verification.
 
-A current SDK client is not a drop-in replacement for the platform facade. Do not adapt these RPCs by manufacturing status, readiness, product profile or command data from unrelated SDK methods.
+Therefore Framework has command-discovery models/utility and a legacy SDK facade, but the audit has not found a portable command-registry SPI or an authoritative host registry implementation. Do not infer that the existence of `AndalusCommandApi` solves the Runtime transport integration.
 
 ### Repository source inventory
 
-The Runtime repository's recursive source tree contains the REST resources and gRPC service, but no source declaration for the four legacy facade/query types above. The current SDK tree contains only the new `tech.kayys.andalus.sdk.client` entry point for the inspected client class.
+The Runtime repository's recursive source tree contains the REST resources and gRPC service, but no source declarations for `AndalusPlatformApi`, `AndalusAqliSdk`, `AndalusCommandApi` or `WorkbenchCommandQuery`. The Framework repository contains `AndalusCommandApi` and `AndalusCommandDiscoveryService`, but those sources still refer to the legacy client/workbench types described above. The current Runtime SDK source contains only the new `tech.kayys.andalus.sdk.client` entry point for the inspected client class.
 
-This is a bounded source-tree finding, not proof that no historical or externally published artifact ever supplied those types. The build and artifact history must be checked before removing any compatibility surface.
+This is a bounded source-tree finding, not proof that no historical or externally published artifact ever supplied the missing types. The build, branch and artifact history must be checked before removing any compatibility surface.
 
 ## Ownership map and implementation gates
 
@@ -70,7 +70,7 @@ This is a bounded source-tree finding, not proof that no historical or externall
 | Runtime readiness | Runtime readiness checks and profile evaluation | REST/gRPC map report and profile detail | Reuse the authoritative readiness registry/report; establish profile source and authorization |
 | Product catalog and product profiles | Consuming application or optional product integration, unless a genuinely neutral capability catalog is proven | Transport maps an application-provided catalog view | Do not move product surfaces/policies into neutral Runtime by default; identify actual consumers and host extension point |
 | SDK boundary catalog | Versioned architecture/SDK metadata owner | Transport serializes the same catalog | Identify canonical metadata source and versioning policy; do not duplicate a second handwritten catalog in each transport |
-| Command discovery/index/workbench | Command registry/application layer that owns command definitions and authorization | Transport validates filters and maps discovery results | Identify registry SPI, command identity/version, authorization and visibility rules; do not scan developer workspaces or invent commands |
+| Command discovery/index/workbench | Host application owns the command registry and workbench model; Framework currently supplies command value/discovery helpers, not an authoritative registry | Transport validates filters and maps host-authorized discovery results | Verify Framework module dependency/source completeness; identify registry SPI, command identity/version, tenant scope and authorization; do not scan developer workspaces or invent commands |
 | Current agent/provider/project/session SDK APIs | `andalus-sdk` and its owning Runtime/Framework contracts | Client SDK surface; not a platform-health or product-catalog implementation | Keep this distinct from the legacy platform facade |
 
 The semantic owner must be transport-neutral. REST and gRPC should be thin adapters over the same application service/port where behavior is shared. Framework changes are required only if an existing portable contract is missing; do not create a duplicate Framework SPI to solve an application service composition problem.
