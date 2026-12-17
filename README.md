@@ -24,6 +24,8 @@
 
 See [Platform Neutrality Audit](docs/architecture/PLATFORM-NEUTRALITY-AUDIT.md) for the review of backend coupling, product boundaries, reproducible builds, and prioritized remediation.
 
+See [Framework Provider SPI Source Audit](docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md) for the source-backed ownership decision across inference invocation, provider health, plugin lifecycle, model catalogs and provider inventory.
+
 ## 🏗️ Architecture: Framework + Runtime
 
 The Andalus ecosystem is split into two repositories:
