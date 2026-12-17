@@ -51,6 +51,12 @@ The existing `AndalusService` RPC family is mirrored by REST platform and comman
 
 The neutral Runtime must not become the owner of consuming-product catalogs or product-specific command definitions by default. Command visibility and execution authorization must be enforced by the authoritative registry/application layer. The gRPC schema remains compatibility-sensitive; preserve its current RPC and message identities while this ownership work proceeds.
 
+### Framework command-discovery source finding
+
+The Framework repository contains `framework/andalus-command` with `AndalusCommandApi` and `AndalusCommandDiscoveryService`. The former directly wraps `AndalusAqliSdk`; the latter filters a supplied workbench model/list. The module README instructs host applications to implement the discovery service and expose its result. This is not evidence of an authoritative, tenant-aware command registry SPI or of a runtime registry implementation.
+
+The inspected Framework source tree did not expose declarations for `AndalusAqliSdk` or `WorkbenchCommandQuery`; verify their artifact/source ownership and actual Maven reactor dependency closure before changing the module. Keep command definition/registration, authorization and tenant visibility in the host/application registry. Reuse Framework's filtering/schema helpers only for their present scope. If multiple hosts need a portable registry contract, propose it in Framework and pair it with Runtime adapters; do not promote the legacy AQLI facade into a generic contract by assumption.
+
 ## Runtime SDK and AQLI coupling
 
 The `api/andalus-sdk` POM directly declares `andalus-aqli-sdk`, while the inspected SDK source tree does not directly import AQLI types. The source currently exposes a facade around Andalus agent, provider, project, session, execution, sandbox and artifact APIs.
