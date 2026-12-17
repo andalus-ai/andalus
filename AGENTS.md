@@ -403,3 +403,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A drain timeout or interruption is not permission to stop the delegate. Retain ownership and retry/escalate; do not discard the adapter/resource handle.
 - Do not cancel admitted calls as a substitute for draining unless an explicit provider cancellation contract and policy exist.
 - This wrapper is a lifecycle primitive, not a plugin registry or coordinator. Do not claim plugin activation/deactivation is integrated until Runtime lifecycle callbacks invoke it for the exact affected plugin and dependency closure.
+
+
+## Plugin lifecycle observer integration
+
+- Use Framework `PluginLifecycleObserver` as the host-side hook for optional runtime resources; keep the plugin lifecycle module independent of inference and provider implementations.
+- `afterStarted` is invoked only after successful activation; use it for plugin-owned adapter publication.
+- `beforeStopping` receives the affected active dependency closure in dependent-first order. Withdraw admission and drain the whole set before allowing plugin shutdown.
+- If observer pre-stop fails or times out, the coordinator must veto delegate shutdown. Never catch that failure and continue stopping plugins.
+- Maintain explicit plugin-to-adapter ownership. Do not infer ownership from class names, provider IDs, ServiceLoader presence, or arbitrary plugin extensions.
+- The observer may be called again after a failed plugin stop; implementations must be idempotent and retain cleanup handles until resource shutdown succeeds.
+- The default no-op observer preserves applications that do not integrate optional host resources.
