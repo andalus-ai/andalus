@@ -339,7 +339,7 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 ## Provider SPI ownership guardrails
 
 - The canonical inference invocation contracts are Framework's `andalus-inference-api` (`InferenceProviderAdapter`, `InferenceRuntime`, `InferenceCandidate`, and provider health value contracts). Do not create a second invocation SPI or registry.
-- Provider inventory/registration management is distinct from invocation, model catalog metadata, provider health and plugin lifecycle. Keep the initial inventory/read model in Runtime; extract a portable Framework contract only when a second independent host demonstrates reuse.
+- Provider inventory/registration management is distinct from invocation, model catalog metadata, provider health and plugin lifecycle. Runtime owns provider inventory and lifecycle; Framework owns the portable model metadata snapshot/read contract consumed by transport APIs. Do not move refresh orchestration or runtime source management into Framework.
 - Keep logical provider ID, implementation ID/version and runtime registration/instance ID distinct. The current Framework inference runtime accepts one adapter per logical provider ID; do not silently overwrite it or add instance IDs to inference requests without a demonstrated routing need.
 - Reuse Framework's generic plugin lifecycle where providers are packaged as plugins, but do not assume every CDI/ServiceLoader/direct adapter is a plugin. Runtime owns the explicit plugin-to-inference-adapter composition.
 - Publish invocation adapters only after successful provider/plugin startup; withdraw them only after successful stop and request drain. Failed optional providers must not block unrelated providers or a zero-provider deployment.
@@ -369,3 +369,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A plugin in ERROR may still own resources. The lifecycle manager must call `Plugin.stop()` before transitioning it to STOPPED or unloading it; failed cleanup remains ERROR and retryable.
 - Keep lifecycle operations serialized by the Framework manager. Test idempotency, invalid transitions, partial initialization, reverse shutdown, multiple failures, cleanup retry, and dependent-plugin ordering.
 - Do not publish provider/capability contributions until plugin startup succeeds; do not withdraw them until shutdown succeeds and in-flight work is drained.
+
+
+## API/runtime catalog boundary guardrails
+
+- Transport APIs consume Framework's `ModelCatalogReader` and immutable `ModelCatalogSnapshot`; do not inject Runtime's `ModelCatalogManager` into an API module.
+- Runtime Core implements the Framework reader and remains the owner of source discovery, refresh, timeouts, last-known-good retention, trust policy, and atomic publication.
+- A catalog snapshot is metadata only. It is not provider inventory, configuration state, health, authorization, or proof of invocation eligibility.
+- gRPC `ListProviders` is a projection of providers represented in published model metadata, not an installed-provider inventory.
+- Keep API projections read-only and snapshot-consistent; do not add duplicate catalog caches or refresh logic to transport modules.
+- Verify CDI resolution in the assembled runtime host, including the valid zero-source/empty-snapshot case.
