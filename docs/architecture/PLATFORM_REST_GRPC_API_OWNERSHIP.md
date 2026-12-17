@@ -177,3 +177,37 @@ The repository identified by the project owner, [andalus-ai/aqli](https://github
 **AQLI source references:** [AQLI root build](https://github.com/andalus-ai/aqli/blob/main/build.gradle.kts), [AQLI SDK module map](https://github.com/andalus-ai/aqli/blob/main/framework/sdk/README.md), [canonical AQLI client API](https://github.com/andalus-ai/aqli/tree/main/framework/sdk/aqli-sdk-api/src/main/java/tech/kayys/aqli/sdk/api), [SDK contract consolidation](https://github.com/andalus-ai/aqli/blob/main/docs/architecture/SDK_CONTRACT_CONSOLIDATION.md), [CI snapshot publication workflow](https://github.com/andalus-ai/aqli/blob/main/.github/workflows/ci.yml).
 
 **Validation:** public source/build/workflow inspection only. No AQLI build, package download, or Andalus Maven build was run for this follow-up.
+
+
+### Follow-up: Runtime readiness contributor inventory (2026-12-18)
+
+This inventory narrows the aggregate-readiness migration gate to checks actually present in the current Runtime source tree. It is not a claim that the legacy readiness profile registry or its report implementation has been recovered.
+
+| Runtime contributor | Registration/activation semantics | What it establishes | Aggregation rule |
+|---|---|---|---|
+| `AgentRuntimeRegistrationReadiness` | CDI application-scoped state holder; exposes a MicroProfile `@Readiness` check. Initial state is `NOT_CONFIGURED`. | Distributed agent registration lifecycle state. `NOT_CONFIGURED` is deliberately treated as ready; STARTING, DEGRADED and STOPPED are down. | Include when the distributed-registration capability is enabled; do not make an unused registration subsystem a platform prerequisite. |
+| `PostgresExecutionCheckpointReadinessCheck` | CDI `HealthCheck`, `@Readiness`, and build-property-gated by `andalus.execution.checkpoint-store=postgres`. | Read-only verification of the PostgreSQL checkpoint schema through the configured store. | Include only for the explicitly selected PostgreSQL checkpoint backend. It does not represent all checkpoint-store implementations. |
+| `FeedbackEvidenceReadinessCheck` | CDI `HealthCheck` and `@Readiness`; resolves a `DataSource` through CDI `Instance`. | Read-only verification of the durable feedback evidence ledger schema; missing/ambiguous datasource or database/schema failure is down. | Treat as a required capability only when feedback evidence is enabled/required by the host deployment. The current check itself has no build-property gate in the inspected source. |
+| `ShadowEvaluationTrustReadinessCheck` | CDI `HealthCheck` and `@Readiness`; requires unique datasource, manifest verifier, key resolver, byte-only artifact resolver and execution boundary. | Verifies trust registry schema and requires container or micro-VM isolation for evaluator execution. | Treat as required when shadow evaluation is enabled/required. Do not silently downgrade the isolation requirement. |
+
+#### Important distinctions
+
+- These checks use MicroProfile Health and are operational contributors. They are not interchangeable with the legacy `AndalusReadinessReport`, readiness-profile descriptors, profile validation policy, profile source registry or JSON envelope.
+- The registration class is a CDI state holder that supplies a health-check function; it is not itself declared as a `HealthCheck` implementation.
+- The checkpoint check is conditional on the selected PostgreSQL backend. Its absence under another backend must not be interpreted as a failed checkpoint subsystem.
+- Feedback-evidence and shadow-evaluation checks are present in Runtime Core and fail closed when their required dependencies are unavailable. Whether a host enables those capabilities is a separate deployment-policy decision; aggregate readiness must not turn every optional capability into a global prerequisite.
+- Health output deliberately redacts database/SQL details. A future aggregator must preserve that property and must not expose credentials, connection strings, hostnames or raw exception messages.
+- A platform-level readiness service should consume the health/readiness system's registered results or a narrow adapter over it. It should not duplicate each check's database/schema logic or maintain a second manually synchronized list of contributors.
+- The inspected source does not establish a Runtime-owned profile registry, profile-to-contributor binding policy, profile authorization rules, or a stable transport-neutral aggregate report matching the legacy SDK contract. Those remain explicit blockers before restoring `/readiness/{profileId}` semantics.
+
+#### Implementation boundary
+
+1. Use MicroProfile Health as the operational source of truth for registered readiness checks; do not create parallel CDI discovery or re-probe subsystem dependencies in the platform service.
+2. Add a transport-neutral aggregate application service only after its report semantics are defined: status mapping, check identity, optional/disabled capability treatment, partial/unavailable behavior and timestamp/freshness policy.
+3. Keep profile selection/evaluation separate from raw health collection. A profile requires an authoritative descriptor source and explicit policy for required, optional and excluded checks.
+4. Keep REST, gRPC and CLI as projections of the same application result. JSON/protobuf/text serialization remains at the adapter edge.
+5. Add tests for disabled optional capabilities, missing required capabilities, ambiguous CDI providers, failing probes, redaction and equivalent REST/gRPC results before replacing the legacy facade.
+
+**Source references:** [AgentRuntimeRegistrationReadiness](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/coordination/discovery/AgentRuntimeRegistrationReadiness.java), [PostgresExecutionCheckpointReadinessCheck](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/PostgresExecutionCheckpointReadinessCheck.java), [FeedbackEvidenceReadinessCheck](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/runtime/learning/FeedbackEvidenceReadinessCheck.java), [ShadowEvaluationTrustReadinessCheck](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/runtime/learning/ShadowEvaluationTrustReadinessCheck.java).
+
+**Validation:** current-main source inspection only. No code, dependency or transport contract changed; no build or tests run.
