@@ -37,12 +37,10 @@ do not introduce Quarkus dependencies or Quarkus-specific contracts there.
 
 ## CI build-tool compatibility
 
-The Runtime CI keeps the AQLI/Aljabr bootstrap on its separately validated
-Gradle 9.4.0 toolchain. Gamelan's Quarkus 4.0 Gradle plugin requires Gradle
-9.6 or later, so CI switches to Gradle 9.6.0 specifically before building and
-publishing Gamelan artifacts. This isolates the external dependency's plugin
-requirement without changing the Framework Maven/Java contract or silently
-raising the AQLI toolchain.
+The Runtime CI currently uses Gradle 9.6.0 for the AQLI/Aljabr and Gamelan
+bootstrap builds. Gamelan's Quarkus 4 Gradle plugin requires Gradle 9.6 or
+later. Keep the shared CI toolchain explicit and validate the external builds
+when changing it; this does not change the Framework Maven/Java contract.
 
 ## Validation gates
 
@@ -55,10 +53,11 @@ installed as documented in CI:
 ./mvnw -B -ntp -Pci -DskipTests=false verify
 ```
 
-Also validate the isolated gRPC contract generation proof. The Quarkus 4.0.1
-upstream BOM manages protobuf/protoc `4.35.1` and gRPC `1.81.0`; the standalone
-proof pins those versions explicitly because it intentionally does not import
-the Quarkus BOM. Reconcile them again on every platform upgrade.
+Also validate the isolated gRPC contract generation proof. It intentionally
+does not import the Quarkus BOM and therefore pins protobuf/protoc and gRPC
+versions explicitly. Reconcile those pins against the Quarkus 4.0.2 platform
+and the gRPC extension on every platform upgrade; do not assume that the
+standalone proof's pins are automatically aligned.
 
 ## Current status
 
