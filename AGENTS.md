@@ -171,6 +171,8 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 
 
 ## Coordinated Andalus foundation consolidation
+## API and dependency governance
+
 ## Platform REST and gRPC API ownership
 
 - Follow `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` before changing platform status/readiness, product catalog/profile, SDK-boundary, or command/workbench APIs.
@@ -181,7 +183,6 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Preserve existing REST paths and protobuf service/method/message/field identities. Any deprecation or wire change requires a consumer inventory, compatibility tests, and a migration window.
 - Do not add `andalus-aqli-sdk` to gRPC as a compile workaround; use canonical optional `tech.kayys.aqli` integrations only when an actual AQLI adapter is required.
 
-## API and dependency governance
 
 - Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API, wire-schema, configuration and dependency changes.
 - Review `docs/governance/DEPENDENCY_OWNERSHIP_REVIEW.md` before changing REST/gRPC transport boundaries, the Runtime SDK dependency set, or Framework contract dependencies.
