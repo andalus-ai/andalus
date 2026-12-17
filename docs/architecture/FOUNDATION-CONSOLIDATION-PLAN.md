@@ -67,6 +67,9 @@ Acceptance: neutral runtime contracts can be hosted in-process or remotely witho
 
 ### M1.5 — Platform REST/gRPC application ownership
 
+- The gRPC POM removed its `andalus-aqli-sdk` dependency on 2026-12-10 while its legacy service imports remained; REST still declares that artifact. Verify the historical artifact's actual contents/ownership before restoring or replacing the dependency.
+- The Framework command helper module was already excluded as `wayang-command` before the namespace rename, with the same parent-version mismatch. Resolve its stale/orphaned status rather than treating the problem as a rename regression.
+
 - Use `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` as the source-level migration gate for the legacy platform and command facade.
 - Trace REST and gRPC consumers together; the two transports currently share legacy client/command/workbench types that are not present in the current Runtime source tree.
 - Locate historical artifact/source ownership and identify authoritative status/readiness contributors, product catalog/profile owner, SDK-boundary metadata source and host command registry. Framework's existing `andalus-command` facade/filtering helpers are not themselves an authoritative registry SPI. The module is absent from the default Framework reactor, its child POM parent version is inconsistent with the inspected reactor parent, and its POM declares no dependencies for imported client/workbench types; resolve intended publication/build status and missing type ownership before reuse.
