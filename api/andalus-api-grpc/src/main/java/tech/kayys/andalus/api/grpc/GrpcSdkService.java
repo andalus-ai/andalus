@@ -7,7 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tech.kayys.andalus.inference.catalog.ModelCatalogSnapshot;
 import tech.kayys.andalus.inference.catalog.ModelDescriptor;
-import tech.kayys.andalus.model.catalog.ModelCatalogManager;
+import tech.kayys.andalus.inference.catalog.ModelCatalogReader;
 
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -26,10 +26,10 @@ import java.util.stream.Collectors;
 public class GrpcSdkService extends SdkServiceGrpc.SdkServiceImplBase {
     private static final Logger log = LoggerFactory.getLogger(GrpcSdkService.class);
 
-    private final ModelCatalogManager modelCatalog;
+    private final ModelCatalogReader modelCatalog;
 
     @Inject
-    public GrpcSdkService(ModelCatalogManager modelCatalog) {
+    public GrpcSdkService(ModelCatalogReader modelCatalog) {
         this.modelCatalog = modelCatalog;
     }
 
