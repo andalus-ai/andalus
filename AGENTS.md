@@ -26,6 +26,18 @@ This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GU
 - Treat checkpoints, retries, cancellation, approval and resumption as durable lifecycle concerns; document their consistency and idempotency behavior.
 - Do not log prompts, secrets, credentials, tokens, personal data or full tool payloads by default.
 
+## Neutral platform and optional integration rules
+
+- Andalus is a neutral agentic platform. Do not make Framework or the default Runtime distribution depend on a particular application/product, inference engine, workflow engine, database, broker, vector store, identity provider, or local developer tool.
+- AQLI, Gamelan, MCP, storage engines, provider implementations, and other infrastructure integrations remain optional adapters. Keep their types and dependency graphs out of generic contracts and the base SDK unless the contract is genuinely backend-neutral.
+- Generic discovery must use registered runtime services and declared descriptors. Never scan a developer's workspace, assume a source checkout layout, invoke a provider-specific CLI, or fabricate a default provider/model in a generic API.
+- Treat no provider configured as a valid minimal deployment. Distinguish empty, unavailable, stale, and failed catalog states; do not hide backend failure behind a synthetic provider.
+- Keep product catalogs, product-shell navigation, vertical workflows, tenant business rules, and domain persistence in consuming applications or clearly optional integration modules unless multiple unrelated consumers prove the abstraction belongs in Andalus.
+- Optional modules must be removable without startup-time network/process side effects, missing CDI beans, classpath linkage failures, or accidental transitive dependencies.
+- Anonymous/local-development invocation must be an explicit deployment policy. Production tenant-scoped operations fail closed when authenticated subject or tenant context is missing.
+- Pin external source bootstraps to immutable tags/commit SHAs for CI and release. Keep toolchain versions and dependency manifests consistent across CI, publish, release, and documentation workflows.
+- Before extracting or moving product/backend-specific code, trace public API consumers, dependency trees, persisted formats, and tests; provide a compatibility/deprecation plan.
+
 ## Java and Maven
 
 - Follow the Java version and Maven configuration declared by the repository; currently the parent POM targets Java 25.
