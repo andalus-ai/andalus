@@ -334,3 +334,15 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Treat registry state as discovery/diagnostics, not authorization or proof of dispatch eligibility. The dispatch boundary validates the exact provider/model pair and current policy independently.
 - Provider lifecycle mutations are privileged control-plane operations with authenticated operator identity, authorization, audit, bounded execution, and isolated failure handling.
 - Do not introduce a new registry implementation until the Framework contract audit establishes that existing extension/plugin mechanisms cannot supply the required lifecycle semantics.
+
+
+## Provider SPI ownership guardrails
+
+- The canonical inference invocation contracts are Framework's `andalus-inference-api` (`InferenceProviderAdapter`, `InferenceRuntime`, `InferenceCandidate`, and provider health value contracts). Do not create a second invocation SPI or registry.
+- Provider inventory/registration management is distinct from invocation, model catalog metadata, provider health and plugin lifecycle. Keep the initial inventory/read model in Runtime; extract a portable Framework contract only when a second independent host demonstrates reuse.
+- Keep logical provider ID, implementation ID/version and runtime registration/instance ID distinct. The current Framework inference runtime accepts one adapter per logical provider ID; do not silently overwrite it or add instance IDs to inference requests without a demonstrated routing need.
+- Reuse Framework's generic plugin lifecycle where providers are packaged as plugins, but do not assume every CDI/ServiceLoader/direct adapter is a plugin. Runtime owns the explicit plugin-to-inference-adapter composition.
+- Publish invocation adapters only after successful provider/plugin startup; withdraw them only after successful stop and request drain. Failed optional providers must not block unrelated providers or a zero-provider deployment.
+- Provider health is provider-wide and time-bounded in the current contract. Do not present it as per-instance or per-model health.
+- `GrpcSdkService.ListProviders` is a projection of providers represented in the published model catalog, not an installed-provider inventory. Keep this distinction explicit in API names and documentation.
+- Before changing these boundaries, read `docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md` and trace CDI, ServiceLoader, plugin and direct-construction consumers in both repositories.
