@@ -110,14 +110,8 @@ public class GamelanBackendAdapter implements WorkflowBackend {
 
         return gamelanClient.runs()
                 .cancel(runId.id(), reason)
-                .replaceWith(() -> new tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse(
-                        runId,
-                        null,
-                        new RunStatus(runId, "cancelled", 0, 0, 0, Instant.now(), Instant.now()),
-                        Map.of(),
-                        reason,
-                        0,
-                        Instant.now()))
+                .flatMap(ignored -> gamelanClient.runs().get(runId.id()))
+                .map(this::toRunResponse)
                 .onFailure().transform(error -> wrap("cancel", runId, error));
     }
 
@@ -132,14 +126,8 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 .name(signal.name())
                 .payload(signal.payload() == null ? Map.of() : signal.payload())
                 .execute()
-                .replaceWith(() -> new tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse(
-                        runId,
-                        null,
-                        null,
-                        Map.of(),
-                        null,
-                        0,
-                        Instant.now()))
+                .flatMap(ignored -> gamelanClient.runs().get(runId.id()))
+                .map(this::toRunResponse)
                 .onFailure().transform(error -> wrap("signal", runId, error));
     }
 
