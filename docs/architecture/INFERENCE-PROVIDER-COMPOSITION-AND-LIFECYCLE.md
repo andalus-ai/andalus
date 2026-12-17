@@ -57,3 +57,31 @@ A Runtime-owned composition coordinator must connect the existing plugin activat
 8. preserve zero-provider startup and keep model catalog, health, authorization and plugin inventory separate.
 
 The coordinator should use existing plugin lifecycle and inference contracts. Add a Framework SPI only if a second non-Quarkus host demonstrates a genuine need for a portable lifecycle boundary.
+
+
+## N1.9 — drainable adapter primitive
+
+The Framework inference bridge now provides `DrainableInferenceProviderAdapter`, a host-neutral wrapper around an existing `InferenceProviderAdapter`.
+
+The wrapper:
+- atomically closes admission with `stopAccepting()`;
+- rejects calls made through stale adapter references after admission closes;
+- counts every admitted asynchronous invocation until its completion stage settles;
+- exposes `inFlightCount()` for lifecycle diagnostics;
+- supports bounded waiting with `awaitDrained(Duration)`, returning false on timeout;
+- releases its in-flight count when the delegate throws synchronously or returns a null stage.
+
+The required host shutdown sequence is:
+
+1. call `stopAccepting()` on the wrapper;
+2. unregister that exact wrapper from `DefaultInferenceRuntime` so future lookups cannot select it;
+3. call `awaitDrained(timeout)`;
+4. only after a successful drain, stop the owning plugin/provider resources.
+
+If the drain times out or is interrupted, the host must not shut down the delegate. It must retain ownership and retry or escalate according to its operational shutdown policy. The wrapper does not cancel in-flight requests and does not itself invoke plugin shutdown.
+
+## Remaining integration work
+
+The existing Framework `PluginLifecycleCoordinator` currently coordinates plugin state with capability publication, not inference adapters. The Quarkus inference bridge composes CDI `InferenceProvider` beans at startup and is not currently wired to plugin activation callbacks. The Runtime Quarkus module also does not currently declare the Framework plugin/inference bridge dependencies needed to create that composition.
+
+Therefore N1.9 delivers the safe drain primitive and defines the exact host sequence; it does not claim dynamic plugin registration is connected yet. The next integration change must provide a lifecycle hook that runs before each affected plugin's stop (including dependent plugins), and after each successful activation. It must preserve capability publication, avoid withdrawing unrelated providers, and keep timed-out adapters owned and retryable.
