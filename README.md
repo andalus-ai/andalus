@@ -32,6 +32,8 @@ See [Plugin Lifecycle Implementation](docs/architecture/PLUGIN-LIFECYCLE-IMPLEME
 
 See [gRPC Model Catalog Boundary](docs/architecture/GRPC-MODEL-CATALOG-BOUNDARY.md) for the portable Framework read contract and Runtime-owned catalog publication boundary.
 
+See [Inference Provider Composition and Lifecycle](docs/architecture/INFERENCE-PROVIDER-COMPOSITION-AND-LIFECYCLE.md) for the CDI adapter composition path, deterministic identity validation, and the remaining plugin activation/drain integration gap.
+
 ## 🏗️ Architecture: Framework + Runtime
 
 The Andalus ecosystem is split into two repositories:
