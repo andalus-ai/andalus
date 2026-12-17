@@ -393,3 +393,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - On plugin shutdown, withdraw an adapter from new dispatch first, then drain in-flight executions with a bounded policy, then release provider resources. The Framework runtime's `unregisterProvider` alone does not drain already-dispatched calls.
 - Keep plugin activation/deactivation integration in Runtime composition until multiple hosts require a portable Framework lifecycle SPI. Do not add lifecycle APIs to `InferenceRuntime` just for one Quarkus host.
 - Preserve failed cleanup state and retryability; never report a provider/plugin fully stopped while resources remain owned.
+
+
+## Drainable inference adapter lifecycle
+
+- For any dynamically managed inference adapter, wrap the delegate with Framework `DrainableInferenceProviderAdapter` before registering it in `DefaultInferenceRuntime`.
+- Shutdown order is strict: `stopAccepting()`, unregister the same wrapper from dispatch, await bounded drain, then stop provider/plugin resources.
+- A stale reference resolved before unregistration must still be rejected after `stopAccepting()`.
+- A drain timeout or interruption is not permission to stop the delegate. Retain ownership and retry/escalate; do not discard the adapter/resource handle.
+- Do not cancel admitted calls as a substitute for draining unless an explicit provider cancellation contract and policy exist.
+- This wrapper is a lifecycle primitive, not a plugin registry or coordinator. Do not claim plugin activation/deactivation is integrated until Runtime lifecycle callbacks invoke it for the exact affected plugin and dependency closure.
