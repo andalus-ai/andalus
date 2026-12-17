@@ -346,3 +346,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Provider health is provider-wide and time-bounded in the current contract. Do not present it as per-instance or per-model health.
 - `GrpcSdkService.ListProviders` is a projection of providers represented in the published model catalog, not an installed-provider inventory. Keep this distinction explicit in API names and documentation.
 - Before changing these boundaries, read `docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md` and trace CDI, ServiceLoader, plugin and direct-construction consumers in both repositories.
+
+
+## Runtime provider registration path guardrails
+
+- Read `docs/architecture/RUNTIME-PROVIDER-REGISTRATION-AUDIT.md` before changing provider discovery or lifecycle.
+- Keep the CDI agent-execution Provider path, TUI ProviderFactory, BackendProvider ServiceLoader, legacy InferenceProvider ServiceLoader, Gollek LLMProvider ServiceLoader, and generic Plugin SPI distinct until each consumer and contract is traced.
+- The first provider inventory is Runtime-owned and scoped to CDI agent-execution inference providers. Do not create a universal registry that mixes workflow backends, tools, embedding, sandbox, node providers, Gollek integrations or TUI providers.
+- Do not treat a ServiceLoader declaration, plugin manifest, CDI bean, model catalog descriptor or provider health observation as proof of dispatch readiness.
+- Do not bind provider contributions to DefaultPluginWrapper until extension start/stop semantics are corrected and tested. A wrapper must not report ACTIVE without successful extension startup or STOPPED after swallowed shutdown failures.
+- Verify service descriptor implementation class names against compiled package names. In particular, investigate the Gollek provider service descriptors that currently name tech.kayys.aqli.provider classes while source paths show tech.kayys.gollek.provider packages.
+- Keep optional provider modules removable and preserve a valid zero-provider deployment.
