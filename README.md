@@ -28,6 +28,8 @@ See [Framework Provider SPI Source Audit](docs/architecture/FRAMEWORK-PROVIDER-S
 
 See [Runtime Provider Registration Path Audit](docs/architecture/RUNTIME-PROVIDER-REGISTRATION-AUDIT.md) for the inventory of CDI, ServiceLoader, TUI factory, Gollek and plugin lifecycle paths and the recommended Runtime-owned composition boundary.
 
+See [Plugin Lifecycle Implementation](docs/architecture/PLUGIN-LIFECYCLE-IMPLEMENTATION.md) for extension initialization, rollback, reverse shutdown, retryable cleanup and Framework/Runtime ownership.
+
 ## 🏗️ Architecture: Framework + Runtime
 
 The Andalus ecosystem is split into two repositories:
