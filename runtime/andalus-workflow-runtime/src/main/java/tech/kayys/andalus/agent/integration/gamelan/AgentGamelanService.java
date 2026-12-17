@@ -9,6 +9,7 @@ import tech.kayys.gamelan.engine.execution.ExecutionHistory;
 import tech.kayys.gamelan.engine.run.RunResponse;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
+import tech.kayys.andalus.agent.spi.WorkflowBackend;
 
 import java.time.Instant;
 import java.util.*;
@@ -36,6 +37,9 @@ public class AgentGamelanService {
 
     @Inject
     AgentMemoryService memoryService;
+
+    @Inject
+    WorkflowBackend workflowBackend;
 
     /**
      * Creates and starts a workflow run with agent context.
@@ -260,10 +264,21 @@ public class AgentGamelanService {
      * @return count of active workflow runs
      */
     public Uni<Long> getActiveWorkflowCount() {
-        return gamelanClient.runs()
-            .getActiveCount()
+        if (workflowBackend == null) {
+            return Uni.createFrom().failure(new IllegalStateException(
+                "No WorkflowBackend is available for active workflow counting"));
+        }
+
+        var clientConfig = gamelanClient.config();
+        String tenantId = clientConfig == null ? null : clientConfig.tenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            return Uni.createFrom().failure(new IllegalStateException(
+                "The configured Gamelan client has no tenant scope for active workflow counting"));
+        }
+
+        return workflowBackend.countActiveRuns(tenantId)
             .onFailure().invoke(failure ->
-                logger.errorf(failure, "Failed to get active workflow count")
+                logger.errorf(failure, "Failed to get active workflow count for tenant %s", tenantId)
             );
     }
 

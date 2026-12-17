@@ -205,6 +205,30 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     }
 
     @Override
+    public Uni<Long> countActiveRuns(String tenantId) {
+        ensureInitialized();
+        if (tenantId == null || tenantId.isBlank()) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("tenantId must not be blank"));
+        }
+
+        GamelanClientConfig clientConfig = gamelanClient.config();
+        if (clientConfig == null || !tenantId.equals(clientConfig.tenantId())) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Requested tenant does not match the configured Gamelan client tenant"));
+        }
+
+        // The Gamelan SDK applies its configured tenant to the active-count request.
+        return gamelanClient.runs()
+                .getActiveCount()
+                .onFailure().transform(error -> {
+                    LOG.errorf(error, "Failed to count active Gamelan workflow runs for tenant %s", tenantId);
+                    return new RuntimeException(
+                            "Failed to count active workflow runs for tenant " + tenantId, error);
+                });
+    }
+
+    @Override
     public boolean isHealthy() {
         return initialized;
     }
