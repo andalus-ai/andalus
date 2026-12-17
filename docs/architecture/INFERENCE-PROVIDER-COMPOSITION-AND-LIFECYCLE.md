@@ -85,3 +85,32 @@ If the drain times out or is interrupted, the host must not shut down the delega
 The existing Framework `PluginLifecycleCoordinator` currently coordinates plugin state with capability publication, not inference adapters. The Quarkus inference bridge composes CDI `InferenceProvider` beans at startup and is not currently wired to plugin activation callbacks. The Runtime Quarkus module also does not currently declare the Framework plugin/inference bridge dependencies needed to create that composition.
 
 Therefore N1.9 delivers the safe drain primitive and defines the exact host sequence; it does not claim dynamic plugin registration is connected yet. The next integration change must provide a lifecycle hook that runs before each affected plugin's stop (including dependent plugins), and after each successful activation. It must preserve capability publication, avoid withdrawing unrelated providers, and keep timed-out adapters owned and retryable.
+
+
+## N1.10 — plugin lifecycle observer integration seam
+
+The Framework `PluginLifecycleCoordinator` now supports a neutral
+`PluginLifecycleObserver`:
+
+- `afterStarted(plugin)` runs after successful activation, including dependencies
+  activated by the delegate.
+- `beforeStopping(dependentFirst)` runs before disable/unload and receives the
+  affected active dependency closure in dependent-first order.
+- If the pre-stop observer fails, the coordinator vetoes shutdown. A drain timeout
+  therefore cannot be followed by plugin resource teardown.
+- The existing constructor remains source-compatible and uses a no-op observer.
+
+This is a lifecycle integration seam, not yet a concrete inference provider
+registrar. The current `Plugin` contract exposes `extensions()`, but no verified
+contract associates an extension or ServiceLoader provider with a specific
+`InferenceProvider` instance. The Runtime also has no explicit plugin-to-adapter
+ownership map. Do not claim automatic plugin-owned inference provider registration
+until that ownership and discovery bridge is implemented and tested.
+
+The Runtime implementation must provide an observer that:
+1. resolves the exact inference adapters owned by each plugin;
+2. publishes them only after `afterStarted`;
+3. on `beforeStopping`, stops admission and unregisters those exact adapters;
+4. waits for all affected adapters to drain within a configured timeout;
+5. throws on timeout so plugin shutdown is vetoed and resources remain owned;
+6. preserves handles for retry after a failed drain or plugin stop.
