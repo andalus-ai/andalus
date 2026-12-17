@@ -1,0 +1,101 @@
+# Platform REST and gRPC API ownership audit
+
+**Status:** source-level audit and migration gate; no endpoint implementation or protobuf change is made by this document.
+**Date:** 2026-12-17
+**Scope:** `andalus-api-rest`, `andalus-api-grpc`, `andalus-sdk`, Runtime CLI and current Runtime source tree.
+
+## Executive decision
+
+Preserve the existing REST paths and gRPC service/method identities while their consumers and authoritative service owners are mapped. Do not repair the gRPC compile failure by adding a legacy AQLI SDK dependency, inventing compatibility classes, or replacing the old platform facade with the current Java SDK.
+
+The source audit shows that the platform and command APIs are shared across REST and gRPC, but their current implementation dependency is not present in the Runtime source tree and is not provided by the current `andalus-sdk` facade. The next implementation must establish transport-neutral application ports and their authoritative providers before adapting either transport.
+
+This is a cross-transport ownership problem, not a gRPC-only import problem.
+
+## Source evidence
+
+### Existing wire contract
+
+`api/andalus-api-grpc/src/main/proto/andalus_api.proto` declares the `AndalusService` RPCs:
+
+| RPC | Existing request/reply | Existing behavior represented in source |
+|---|---|---|
+| `GetStatus` | `StatusRequest` → `StatusReply` | Platform boundary/adapter status JSON |
+| `GetReadiness` | `ReadinessRequest` → `ReadinessReply` | Aggregate platform readiness JSON |
+| `GetReadinessProfile` | `ReadinessProfileRequest` → `ReadinessReply` | One readiness profile |
+| `GetProductCatalog` | `CatalogRequest` → `CatalogReply` | Product surface catalog JSON |
+| `GetProfilesForSurface` | `SurfaceProfilesRequest` → `ProfilesReply` | Product profiles filtered by surface |
+| `GetProfileDetail` | `ProfileDetailRequest` → `ProfileDetailReply` | Product profile detail |
+| `GetSdkBoundaryCatalog` | `BoundaryCatalogRequest` → `BoundaryCatalogReply` | SDK boundary catalog |
+| `GetSdkBoundaryDetail` | `BoundaryDetailRequest` → `BoundaryDetailReply` | One SDK boundary |
+| `DiscoverCommands` | `CommandQueryRequest` → `CommandDiscoveryReply` | Command discovery JSON |
+| `IndexCommands` | `CommandQueryRequest` → `CommandIndexReply` | Command index JSON |
+| `WorkbenchCommands` | `CommandQueryRequest` → `WorkbenchReply` | Workbench command JSON |
+
+The proto uses package `andalus.api` and Java package `tech.kayys.andalus.api.grpc`. RPC names, message names, field numbers, package identity and response semantics are compatibility-sensitive. This audit does not change them.
+
+### REST shares the same legacy facade
+
+- `PlatformResource` exposes `/api/v1/platform/status`, `/readiness`, `/readiness/{profileId}`, `/catalog`, `/surfaces/{surfaceId}/profiles`, `/profiles/{profileId}`, `/boundaries` and `/boundaries/{boundaryId}`.
+- `CommandResource` exposes `/api/v1/commands/discover`, `/index` and `/workbench`.
+- Both resources initialize `Andalus.local()` and delegate to `AndalusClient.of(sdk).platform()` or `.commands()`.
+- `AndalusGrpcService` follows the same delegation pattern and imports the same legacy package family.
+
+Therefore a gRPC-only fix would leave the REST resources coupled to the unresolved facade.
+
+### Current SDK and Framework command module are different surfaces
+
+The current `api/andalus-sdk` source exposes `tech.kayys.andalus.sdk.client.AndalusClient`, created from an `AndalusAgent` and workspace `Path`. Its public groups are providers, models, inference, projects, sessions, executions, sandboxes and artifacts. It is not a drop-in replacement for the platform facade.
+
+The Framework repository does contain `framework/andalus-command` sources for `AndalusCommandApi` and `AndalusCommandDiscoveryService`. Their current responsibilities need to be distinguished:
+
+- `AndalusCommandApi` is a facade that directly holds `AndalusAqliSdk`, calls `sdk.commandDiscovery(query)` / `sdk.workbench(query)`, and serializes the result. It is not an independent host registry port.
+- `AndalusCommandDiscoveryService` filters a caller-supplied `List<WorkbenchCommand>` / `AndalusWorkbenchModel`. It does not own command registration, persistence, tenant scope, authorization, or the source of the workbench model.
+- The module README explicitly tells the host application to implement the discovery service and expose its result. That makes the host's command registry/workbench composition authoritative.
+- The inspected Framework source tree did not contain the declaration for `AndalusAqliSdk` or `WorkbenchCommandQuery`; their source/artifact ownership and the module's actual reactor/dependency wiring still need verification.
+
+Therefore Framework has command-discovery models/utility and a legacy SDK facade, but the audit has not found a portable command-registry SPI or an authoritative host registry implementation. Do not infer that the existence of `AndalusCommandApi` solves the Runtime transport integration.
+
+### Repository source inventory
+
+The Runtime repository's recursive source tree contains the REST resources and gRPC service, but no source declarations for `AndalusPlatformApi`, `AndalusAqliSdk`, `AndalusCommandApi` or `WorkbenchCommandQuery`. The Framework repository contains `AndalusCommandApi` and `AndalusCommandDiscoveryService`, but those sources still refer to the legacy client/workbench types described above. The current Runtime SDK source contains only the new `tech.kayys.andalus.sdk.client` entry point for the inspected client class.
+
+This is a bounded source-tree finding, not proof that no historical or externally published artifact ever supplied the missing types. The build, branch and artifact history must be checked before removing any compatibility surface.
+
+## Ownership map and implementation gates
+
+| API family | Intended semantic owner | Transport responsibility | Gate before implementation |
+|---|---|---|---|
+| Runtime status | Runtime operational/application services | REST/gRPC map an immutable status view | Identify registered status contributors and define degraded/unavailable behavior; do not invent a static status payload |
+| Runtime readiness | Runtime readiness checks and profile evaluation | REST/gRPC map report and profile detail | Reuse the authoritative readiness registry/report; establish profile source and authorization |
+| Product catalog and product profiles | Consuming application or optional product integration, unless a genuinely neutral capability catalog is proven | Transport maps an application-provided catalog view | Do not move product surfaces/policies into neutral Runtime by default; identify actual consumers and host extension point |
+| SDK boundary catalog | Versioned architecture/SDK metadata owner | Transport serializes the same catalog | Identify canonical metadata source and versioning policy; do not duplicate a second handwritten catalog in each transport |
+| Command discovery/index/workbench | Host application owns the command registry and workbench model; Framework currently supplies command value/discovery helpers, not an authoritative registry | Transport validates filters and maps host-authorized discovery results | Verify Framework module dependency/source completeness; identify registry SPI, command identity/version, tenant scope and authorization; do not scan developer workspaces or invent commands |
+| Current agent/provider/project/session SDK APIs | `andalus-sdk` and its owning Runtime/Framework contracts | Client SDK surface; not a platform-health or product-catalog implementation | Keep this distinct from the legacy platform facade |
+
+The semantic owner must be transport-neutral. REST and gRPC should be thin adapters over the same application service/port where behavior is shared. Framework changes are required only if an existing portable contract is missing; do not create a duplicate Framework SPI to solve an application service composition problem.
+
+## Recommended migration sequence
+
+1. **Confirm consumers and compatibility.** Inventory generated gRPC clients, REST callers, CLI consumers, release artifacts and published versions. Record which endpoints/RPCs are externally supported versus internal/experimental.
+2. **Locate historical implementation and artifact ownership.** Inspect prior tags/branches and Maven dependency metadata for the legacy facade. Establish whether the types were intentionally removed, moved, or are supplied by a separately published artifact. Do not add that artifact as a blind compile fix.
+3. **Resolve semantic owners.** For status/readiness, identify Runtime's actual contributors and report types. For product profiles and commands, establish whether the authoritative registry belongs to Runtime, an optional integration, or a consuming product. For SDK boundaries, identify one canonical metadata source.
+4. **Define the smallest application ports.** Add ports only for semantics that are genuinely needed by more than one transport. Keep them in the application/runtime layer that owns the data; do not make Runtime Core depend on REST, gRPC, or the client SDK.
+5. **Implement shared application services and adapters.** Migrate REST and gRPC together. Preserve REST paths, gRPC RPC/message identity, response meaning and structured failure behavior. Validate authorization and tenant scope before returning application data.
+6. **Add contract and behavior tests.** Cover empty, unavailable, failed and partial states; invalid filters/profile IDs; authorization; tenant isolation; and equivalent REST/gRPC results for shared semantics. Compile generated protobuf clients against the unchanged descriptor.
+7. **Reconcile CLI and documentation.** Migrate CLI consumers to the authoritative application/client surface or clearly classify them as optional legacy commands. Update the API compatibility matrix and release notes before deprecating any public surface.
+
+## Non-goals and prohibitions
+
+- Do not add `tech.kayys.andalus:andalus-aqli-sdk` to the gRPC module as a compile workaround. Repository guidance already states that the gRPC module does not need it and that new AQLI integrations use canonical `tech.kayys.aqli` coordinates.
+- Do not use the current `AndalusClient` SDK as a substitute for platform status/readiness or product command discovery.
+- Do not add synthetic providers, profiles, commands, readiness checks or boundary entries merely to satisfy non-null responses.
+- Do not silently remove RPCs, REST paths, generated types, or CLI commands.
+- Do not place transport dependencies in Framework contracts or make Runtime Core depend on REST/gRPC.
+- Do not claim the migration is complete based on compilation alone; semantic ownership, authorization, tenant scope and behavior parity are acceptance requirements.
+
+## Current blocker
+
+The recorded Runtime CI failure in `AndalusGrpcService` is consistent with unresolved legacy package imports. This audit establishes that the REST platform/command resources share the same legacy facade, while the current SDK is not API-compatible. A safe code fix is blocked until the historical implementation/artifact and authoritative semantic owners are identified.
+
+**Validation:** documentation/source audit only. No Maven build or tests are claimed by this document.

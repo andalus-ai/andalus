@@ -64,6 +64,16 @@ Acceptance: a fresh Runtime process can resume a multi-step agent from a committ
 
 Acceptance: neutral runtime contracts can be hosted in-process or remotely without product-specific dependencies.
 
+
+### M1.5 — Platform REST/gRPC application ownership
+
+- Use `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` as the source-level migration gate for the legacy platform and command facade.
+- Trace REST and gRPC consumers together; the two transports currently share legacy client/command/workbench types that are not present in the current Runtime source tree.
+- Locate historical artifact/source ownership and identify authoritative status/readiness contributors, product catalog/profile owner, SDK-boundary metadata source and host command registry. Framework's existing `andalus-command` facade/filtering helpers are not themselves an authoritative registry SPI; verify their legacy AQLI type dependencies before reuse.
+- Define only the smallest shared application services/ports required by both transports. Keep REST/gRPC as adapters and do not make Runtime Core depend on transport modules or the current Java client SDK.
+- Preserve REST paths and protobuf identities; add equivalent behavior, authorization, tenant-isolation and failure-state tests before deprecating any old surface.
+
+Acceptance: every retained REST/gRPC operation has one identified semantic owner, both transports use the same application behavior where appropriate, and generated clients plus endpoint compatibility tests pass. A compile-only fix or synthetic catalog/command response does not satisfy acceptance.
 ## Execution order
 
 1. Complete M1.1 evidence map and automated guardrails.
