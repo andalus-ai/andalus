@@ -43,6 +43,17 @@ The proto uses package `andalus.api` and Java package `tech.kayys.andalus.api.gr
 
 Therefore a gRPC-only fix would leave the REST resources coupled to the unresolved facade.
 
+### CLI is a third in-repository consumer
+
+The CLI is not independent of this legacy client boundary:
+
+- `cli/andalus-cli/pom.xml` directly declares `tech.kayys.andalus:andalus-aqli-sdk` using `${andalus-aqli-sdk.version}`. Its POM comment describes `andalus-tui` as retained for the transitive chain `andalus-aqli-sdk → andalus-agent`.
+- `AndalusPlatformCommands` imports `tech.kayys.andalus.client.AndalusClient`, `AndalusPlatformApi`, and `AndalusPlatformStatus`. Its commands expose status/readiness, product surfaces/policies/profiles, SDK boundaries, and readiness-profile registry/validation/provider diagnostics.
+- `AndalusWorkbenchCommands` uses `AndalusClient.commands()` for command discovery/index and workbench model rendering. The CLI therefore consumes the same platform and command facade families as the REST/gRPC adapters.
+- `AndalusCliContext` explicitly resolves an `AndalusClient` and documents that CLI domain access is through SDK facades. `AndalusPlatformCommandsTest` constructs `AndalusAqliSdk.local()` and verifies platform/readiness/profile/boundary commands.
+
+This expands the compatibility inventory: the legacy facade is consumed by REST, gRPC, and the CLI. Do not remove or replace the REST dependency in isolation, or treat the CLI dependency as proof that every legacy type is correctly supplied by the declared artifact. The CLI POM's dependency and source imports must be migrated together with the transport adapters after artifact ownership and current CLI behavior are established.
+
 ### Current SDK and Framework command module are different surfaces
 
 The current `api/andalus-sdk` source exposes `tech.kayys.andalus.sdk.client.AndalusClient`, created from an `AndalusAgent` and workspace `Path`. Its public groups are providers, models, inference, projects, sessions, executions, sandboxes and artifacts. It is not a drop-in replacement for the platform facade.
