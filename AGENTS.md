@@ -176,7 +176,7 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 ## Platform REST and gRPC API ownership
 
 - Follow `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` before changing platform status/readiness, product catalog/profile, SDK-boundary, or command/workbench APIs.
-- REST `PlatformResource`/`CommandResource` and gRPC `AndalusGrpcService` currently share legacy `tech.kayys.andalus.client` / command / workbench facade types that are absent from the current Runtime source tree.
+- REST `PlatformResource`/`CommandResource` and gRPC `AndalusGrpcService` currently share legacy `tech.kayys.andalus.client` / command / workbench facade types that are absent from the current Runtime source tree. Framework's `andalus-command` contains a legacy AQLI-bound facade and filtering helpers, not an authoritative host command registry.
 - The current `tech.kayys.andalus.sdk.client.AndalusClient` is a different agent/provider/project/session SDK; it is not a replacement for platform status, readiness, product-profile, or command-discovery semantics.
 - Migrate REST and gRPC together over shared application services/ports owned by the domain/runtime layer. Keep transport adapters thin; Runtime Core must not depend on REST, gRPC, or the client SDK.
 - Establish authoritative status/readiness contributors, product-catalog ownership, SDK-boundary metadata source, command registry, authorization and tenant-scope behavior before implementing adapters. Do not fabricate fallback catalogs, profiles, commands, or readiness values.
