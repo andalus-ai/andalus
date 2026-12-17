@@ -126,7 +126,7 @@ message CreateSdkRequest { string provider_id = 1; map<string,string> config = 2
 message CreateSdkResponse { OperationResponse status = 1; string sdk_id = 2; }
 message DestroySdkRequest { string sdk_id = 1; }
 message ListModelsRequest { string sdk_id = 1; }
-message ModelInfo { string id = 1; string name = 2; string description = 3; }
+message ModelInfo { string id = 1; string name = 2; string description = 3; string provider_id = 4; }
 message ModelList { repeated ModelInfo models = 1; }
 message CreateSdkSessionRequest { string sdk_id = 1; string model_id = 2; string session_name = 3; }
 message CreateSdkSessionResponse { OperationResponse status = 1; string session_id = 2; }
