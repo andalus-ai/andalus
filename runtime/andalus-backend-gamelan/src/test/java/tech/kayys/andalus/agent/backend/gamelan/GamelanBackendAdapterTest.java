@@ -5,12 +5,14 @@ import org.junit.jupiter.api.Test;
 import tech.kayys.gamelan.engine.run.RunResponse;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.gamelan.sdk.client.GamelanClientConfig;
+import tech.kayys.gamelan.sdk.client.QueryRunsBuilder;
 import tech.kayys.gamelan.sdk.client.TransportType;
 import tech.kayys.gamelan.sdk.client.WorkflowRunOperations;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -68,13 +70,59 @@ class GamelanBackendAdapterTest {
     }
 
     @Test
-    void doesNotReportAnEmptyTenantRunListWhenSdkCannotFilterByTenant() {
+    void listsRunsUsingTheConfiguredTenantScopedSdkQuery() {
         GamelanClient client = mock(GamelanClient.class);
+        WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
+        QueryRunsBuilder query = mock(QueryRunsBuilder.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        RunResponse sdkResponse = RunResponse.builder()
+                .runId("run-2")
+                .workflowId("workflow.beta")
+                .status("RUNNING")
+                .createdAt(Instant.parse("2026-05-26T01:02:03Z"))
+                .nodesExecuted(1)
+                .nodesTotal(3)
+                .build();
+
+        when(client.config()).thenReturn(config);
+        when(client.runs()).thenReturn(runs);
+        when(runs.query()).thenReturn(query);
+        when(query.page(0)).thenReturn(query);
+        when(query.size(25)).thenReturn(query);
+        when(query.execute()).thenReturn(Uni.createFrom().item(List.of(sdkResponse)));
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        var result = adapter.listRuns("tenant-a", 25).await().indefinitely();
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).runId()).isEqualTo(new WorkflowRunId("run-2"));
+        assertThat(result.get(0).workflowId()).isEqualTo("workflow.beta");
+        assertThat(result.get(0).tenantId()).isEqualTo("tenant-a");
+
+        adapter.shutdown();
+
+        verify(query).size(25);
+    }
+
+    @Test
+    void rejectsRunListingForTenantDifferentFromConfiguredClient() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        when(client.config()).thenReturn(config);
+
         GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
 
-        assertThatThrownBy(() -> adapter.listRuns("tenant-a", 25).await().indefinitely())
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("Tenant-scoped run listing");
+        assertThatThrownBy(() -> adapter.listRuns("tenant-b", 25).await().indefinitely())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not match");
 
         adapter.shutdown();
     }
