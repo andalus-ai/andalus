@@ -92,6 +92,7 @@ public class GrpcSdkService extends SdkServiceGrpc.SdkServiceImplBase {
                     result.addModels(ModelInfo.newBuilder()
                             .setId(model.modelId())
                             .setName(model.displayName().orElse(model.modelId()))
+                            .setProviderId(model.providerId())
                             .setDescription(description)
                             .build());
                 });
