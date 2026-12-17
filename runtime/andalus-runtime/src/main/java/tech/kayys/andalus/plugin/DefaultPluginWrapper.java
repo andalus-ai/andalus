@@ -100,17 +100,25 @@ final class DefaultPluginWrapper implements Plugin {
 
     private Exception shutdownInitializedInReverseOrder() {
         Exception firstFailure = null;
+        List<Extension> failedExtensions = new ArrayList<>();
         for (int i = initializedExtensions.size() - 1; i >= 0; i--) {
+            Extension extension = initializedExtensions.get(i);
             try {
-                initializedExtensions.get(i).shutdown();
+                extension.shutdown();
             } catch (Exception failure) {
+                failedExtensions.add(extension);
                 if (firstFailure == null) {
                     firstFailure = new Exception("One or more extensions failed to shut down for plugin " + id);
                 }
                 firstFailure.addSuppressed(failure);
             }
         }
+        // Keep failed extensions in their original order so a later stop()
+        // can retry cleanup without repeating successful shutdown hooks.
         initializedExtensions.clear();
+        for (int i = failedExtensions.size() - 1; i >= 0; i--) {
+            initializedExtensions.add(failedExtensions.get(i));
+        }
         return firstFailure;
     }
 
