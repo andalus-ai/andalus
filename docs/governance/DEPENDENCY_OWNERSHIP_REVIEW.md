@@ -43,6 +43,11 @@ The module has one large `andalus_api.proto` containing multiple service familie
 
 ## Platform REST/gRPC semantic ownership — source audit
 
+The transport dependency history sharpens the current gRPC blocker: REST still declares `andalus-aqli-sdk`, but commit `bae2c2c30a2b52b05b830fc93e940216fc166f32` removed it from the gRPC POM on 2026-12-10 without changing the legacy imports in `AndalusGrpcService`. The AQLI repository source inventory does not contain an `andalus-aqli-sdk` module or declarations for the imported platform/workbench types, so the old artifact's actual ownership remains unverified. Do not re-add it as an assumed fix.
+
+The Framework `andalus-command` orphan predates the rename: the prior `wayang-command` POM had the same parent mismatch and was already omitted from the Framework reactor module list at the 2026-09-20 parent commit. Treat this as longstanding stale module metadata/source, not a newly introduced rename regression.
+
+
 The focused source audit is recorded in [Platform REST and gRPC API ownership](../architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md).
 
 The existing `AndalusService` RPC family is mirrored by REST platform and command resources. Both transport families currently delegate to the legacy `AndalusPlatformApi` / `AndalusCommandApi` facade, while the current `andalus-sdk` source exposes a different agent/provider/project/session-oriented API. The four legacy client/command/workbench types imported by the REST/gRPC resources are not declared in the current Runtime source tree.
