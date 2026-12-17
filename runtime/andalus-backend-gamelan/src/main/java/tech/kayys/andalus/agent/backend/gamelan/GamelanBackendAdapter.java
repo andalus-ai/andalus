@@ -175,12 +175,33 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                     new IllegalArgumentException("limit must be greater than zero"));
         }
 
-        // The current Gamelan SDK query API cannot apply a tenant filter. Returning
-        // an unfiltered page and filtering it locally would produce incomplete,
-        // misleading results in a multi-tenant deployment. Fail explicitly until
-        // tenant-scoped querying is supported by the SDK.
-        return Uni.createFrom().failure(new UnsupportedOperationException(
-                "Tenant-scoped run listing is not supported by the current Gamelan SDK"));
+        GamelanClientConfig clientConfig = gamelanClient.config();
+        if (clientConfig == null || !tenantId.equals(clientConfig.tenantId())) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Requested tenant does not match the configured Gamelan client tenant"));
+        }
+
+        // Tenant scope is applied by the SDK transport: REST sends the configured
+        // tenant header and gRPC embeds the configured tenant in QueryRunsRequest.
+        // Do not fetch an unscoped page and filter it locally.
+        return gamelanClient.runs()
+                .query()
+                .page(0)
+                .size(limit)
+                .execute()
+                .map(responses -> responses.stream()
+                        .map(response -> toWorkflowRun(
+                                response,
+                                new CreateRunRequest(
+                                        response.getWorkflowId(),
+                                        tenantId,
+                                        null,
+                                        Map.of())))
+                        .toList())
+                .onFailure().transform(error -> {
+                    LOG.errorf(error, "Failed to list Gamelan workflow runs for tenant %s", tenantId);
+                    return new RuntimeException("Failed to list workflow runs for tenant " + tenantId, error);
+                });
     }
 
     @Override
