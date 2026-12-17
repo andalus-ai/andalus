@@ -355,5 +355,5 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - The first provider inventory is Runtime-owned and scoped to CDI agent-execution inference providers. Do not create a universal registry that mixes workflow backends, tools, embedding, sandbox, node providers, Gollek integrations or TUI providers.
 - Do not treat a ServiceLoader declaration, plugin manifest, CDI bean, model catalog descriptor or provider health observation as proof of dispatch readiness.
 - Do not bind provider contributions to DefaultPluginWrapper until extension start/stop semantics are corrected and tested. A wrapper must not report ACTIVE without successful extension startup or STOPPED after swallowed shutdown failures.
-- Verify service descriptor implementation class names against compiled package names. In particular, investigate the Gollek provider service descriptors that currently name tech.kayys.aqli.provider classes while source paths show tech.kayys.gollek.provider packages.
+- Keep Java source paths aligned with declared packages and ServiceLoader implementation class names. The AQLI, Anthropic, Gemini and Cerebras source paths have been corrected; still require Maven compilation and packaged-JAR ServiceLoader verification.
 - Keep optional provider modules removable and preserve a valid zero-provider deployment.
