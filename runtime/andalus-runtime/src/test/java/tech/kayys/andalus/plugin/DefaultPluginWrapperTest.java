@@ -9,6 +9,7 @@ import tech.kayys.andalus.spi.plugin.PluginState;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -63,6 +64,38 @@ class DefaultPluginWrapperTest {
         assertEquals(2, failure.getSuppressed().length);
         assertEquals(List.of("init:first", "init:second", "stop:second", "stop:first"), calls);
         assertEquals(PluginState.ERROR, plugin.state());
+    }
+
+    @Test
+    void retriesOnlyExtensionsWhoseShutdownFailed() throws Exception {
+        List<String> calls = new ArrayList<>();
+        AtomicBoolean fail = new AtomicBoolean(true);
+        Extension retryable = (Extension) Proxy.newProxyInstance(
+                Extension.class.getClassLoader(),
+                new Class<?>[]{Extension.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("initialize")) {
+                        calls.add("init:retryable");
+                        return null;
+                    }
+                    if (method.getName().equals("shutdown")) {
+                        calls.add("stop:retryable");
+                        if (fail.get()) throw new IllegalStateException("temporary failure");
+                        return null;
+                    }
+                    return null;
+                });
+        DefaultPluginWrapper plugin = plugin(retryable);
+        plugin.initialize();
+        plugin.start();
+
+        assertThrows(Exception.class, plugin::stop);
+        assertEquals(PluginState.ERROR, plugin.state());
+
+        fail.set(false);
+        plugin.stop();
+        assertEquals(PluginState.STOPPED, plugin.state());
+        assertEquals(List.of("init:retryable", "stop:retryable", "stop:retryable"), calls);
     }
 
     @Test
