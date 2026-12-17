@@ -47,6 +47,8 @@ The transport dependency history sharpens the current gRPC blocker: REST still d
 
 The Framework `andalus-command` orphan predates the rename: the prior `wayang-command` POM had the same parent mismatch and was already omitted from the Framework reactor module list at the 2026-09-20 parent commit. Treat this as longstanding stale module metadata/source, not a newly introduced rename regression.
 
+The Framework A2UI integration has a separate dependency-boundary issue. Its Maven POM declares `tech.kayys.andalus:andalus-aqli-sdk:1.0.0-SNAPSHOT` and imports `tech.kayys.andalus.aqli.sdk` types, but the current AQLI repository builds Gradle SDK modules under `tech.kayys.aqli` (`aqli-sdk-api` / `aqli-sdk-core`, version `0.1.0-SNAPSHOT`). The AQLI source tree does not produce the Andalus-coordinate artifact or declare the A2UI run types. A2UI is also omitted from the default Framework Maven reactor and its parent POM coordinates do not match the relative parent file. Treat this as an unverified, separate integration artifact; do not conflate it with canonical AQLI SDK dependencies or the missing REST/gRPC legacy client/workbench facade.
+
 
 The focused source audit is recorded in [Platform REST and gRPC API ownership](../architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md).
 
