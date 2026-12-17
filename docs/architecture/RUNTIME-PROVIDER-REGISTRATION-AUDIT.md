@@ -67,8 +67,8 @@ Vendor provider modules register classes under tech.kayys.gollek.spi.provider.LL
 
 A package-name discrepancy requires investigation before enabling these modules:
 - Service descriptors for Anthropic/Gemini/Cerebras name implementations under tech.kayys.aqli.provider.*.
-- The inspected source tree places the corresponding implementation classes under tech.kayys.gollek.provider.*.
-- This may be stale service metadata or a source/package migration mismatch. It must be checked by compiling the modules and inspecting packaged JAR service descriptors before the providers are declared loadable.
+- Their Java package declarations also use tech.kayys.aqli.provider.*, while their source paths previously used tech/kayys/gollek/provider/.
+- N1.5 corrected the three source paths to match their declared packages. The AQLI adapter source path was likewise aligned to its declared package. Maven compilation and packaged-JAR ServiceLoader verification remain required before declaring these providers loadable.
 
 ### 3.5 Generic plugin wrapper
 
@@ -116,7 +116,8 @@ After the CDI inventory is tested, a later milestone can introduce an explicit p
 - [ ] Inspect DefaultAgentExecution provider selection, duplicate handling and invocation context propagation.
 - [ ] Locate the BackendProvider ServiceLoader consumer and confirm ordering/duplicate semantics.
 - [ ] Locate all consumers of legacy InferenceProvider and decide whether this module is active, transitional or dead.
-- [ ] Validate Gollek service descriptor class names against compiled implementation packages.
+- [x] Align AQLI/Anthropic/Gemini/Cerebras source paths with their declared Java packages and existing service descriptor names.
+- [ ] Compile provider modules and inspect packaged JAR service descriptors to verify ServiceLoader loadability.
 - [ ] Trace the JAR manifest plugin loader and prove whether provider plugins enter DefaultPluginWrapper.
 - [ ] Correct DefaultPluginWrapper lifecycle semantics separately, including failure aggregation and bounded stop.
 - [ ] Retrieve CI build logs/test reports for N1.1; current workflow metadata exposes only aggregate build failures, not the first diagnostic.
