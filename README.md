@@ -30,6 +30,8 @@ See [Runtime Provider Registration Path Audit](docs/architecture/RUNTIME-PROVIDE
 
 See [Plugin Lifecycle Implementation](docs/architecture/PLUGIN-LIFECYCLE-IMPLEMENTATION.md) for extension initialization, rollback, reverse shutdown, retryable cleanup and Framework/Runtime ownership.
 
+See [gRPC Model Catalog Boundary](docs/architecture/GRPC-MODEL-CATALOG-BOUNDARY.md) for the portable Framework read contract and Runtime-owned catalog publication boundary.
+
 ## 🏗️ Architecture: Framework + Runtime
 
 The Andalus ecosystem is split into two repositories:
