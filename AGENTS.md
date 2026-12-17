@@ -379,3 +379,17 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - gRPC `ListProviders` is a projection of providers represented in published model metadata, not an installed-provider inventory.
 - Keep API projections read-only and snapshot-consistent; do not add duplicate catalog caches or refresh logic to transport modules.
 - Verify CDI resolution in the assembled runtime host, including the valid zero-source/empty-snapshot case.
+
+
+## Inference provider composition and lifecycle guardrails
+
+- Keep legacy agent-execution `tech.kayys.andalus.provider.Provider`, legacy inference `tech.kayys.andalus.inference.InferenceProvider`, and Framework `InferenceProviderAdapter` distinct. Never adapt one to another without an explicit, tested bridge.
+- Use the Framework `AndalusInferenceProviderAdapter` and existing `DefaultInferenceRuntime`; do not create another provider dispatch registry.
+- Resolve logical provider IDs only from explicit provider metadata. Reject missing, inconsistent, or duplicate logical IDs; never infer identity from class names or model names.
+- Keep provider registration separate from model catalog metadata, health, authorization, and plugin inventory.
+- Treat no configured providers as a valid minimal deployment. Isolate optional provider inventory lookup failures without logging exception messages, prompts, endpoints, credentials, or tokens.
+- Do not assume ServiceLoader declarations are CDI beans. Trace and test the actual discovery bridge for each deployment mode.
+- Do not publish adapters before their owning plugin has completed initialization and reached ACTIVE.
+- On plugin shutdown, withdraw an adapter from new dispatch first, then drain in-flight executions with a bounded policy, then release provider resources. The Framework runtime's `unregisterProvider` alone does not drain already-dispatched calls.
+- Keep plugin activation/deactivation integration in Runtime composition until multiple hosts require a portable Framework lifecycle SPI. Do not add lifecycle APIs to `InferenceRuntime` just for one Quarkus host.
+- Preserve failed cleanup state and retryability; never report a provider/plugin fully stopped while resources remain owned.
