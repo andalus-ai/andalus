@@ -109,6 +109,45 @@ class GamelanBackendAdapterTest {
     }
 
     @Test
+    void countsActiveRunsUsingTheConfiguredTenantScopedSdkOperation() {
+        GamelanClient client = mock(GamelanClient.class);
+        WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+
+        when(client.config()).thenReturn(config);
+        when(client.runs()).thenReturn(runs);
+        when(runs.getActiveCount()).thenReturn(Uni.createFrom().item(7L));
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        Long count = adapter.countActiveRuns("tenant-a").await().indefinitely();
+
+        assertThat(count).isEqualTo(7L);
+        verify(runs).getActiveCount();
+        adapter.shutdown();
+    }
+
+    @Test
+    void rejectsActiveRunCountForTenantDifferentFromConfiguredClient() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        when(client.config()).thenReturn(config);
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        assertThatThrownBy(() -> adapter.countActiveRuns("tenant-b").await().indefinitely())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not match");
+        adapter.shutdown();
+    }
+
+    @Test
     void rejectsRunListingForTenantDifferentFromConfiguredClient() {
         GamelanClient client = mock(GamelanClient.class);
         GamelanClientConfig config = GamelanClientConfig.builder()
