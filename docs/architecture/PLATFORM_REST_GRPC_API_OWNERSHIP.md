@@ -114,3 +114,23 @@ The semantic owner must be transport-neutral. REST and gRPC should be thin adapt
 The recorded Runtime CI failure in `AndalusGrpcService` is consistent with unresolved legacy package imports. This audit establishes that the REST platform/command resources share the same legacy facade, while the current SDK is not API-compatible. A safe code fix is blocked until the historical implementation/artifact and authoritative semantic owners are identified.
 
 **Validation:** documentation/source audit only. No Maven build or tests are claimed by this document.
+
+
+## Historical Wayang SDK lineage (source snapshot before the 2026-07-19 reorganization)
+
+The original Wayang repository provides a concrete historical source for the platform/command facade shape. At parent commit `6e13700e67f23636aef7745d436da0c9b509ba83` (the parent of reorganization commit `e477a494f671bb9b652af603ff105d466600db30`), the repository contained the following in `api/wayang-client`:
+
+- `WayangPlatformApi`, a transport-neutral client facade over `WayangGollekSdk` and `WayangWireApi`. It grouped status, readiness, product surfaces/policies/profiles, SDK boundaries, code-agent extension discovery and readiness-profile registry/validation operations.
+- `WayangPlatformEnvelopes` and `WayangPlatformStatus`, plus `ProductSurface`, `ProductSurfacePolicy` and `ProductProfile` value/catalog types. The facade owned JSON envelope construction/serialization rather than making REST or gRPC each define the payload.
+- `WayangGollekSdk` default operations for platform readiness, readiness-profile discovery/validation, product-profile lookup and SDK-boundary catalog/validation. These methods delegated to SDK-owned readiness/catalog components.
+- `WayangCommandApi` and `WorkbenchCommandQuery`/envelope types. The command facade delegated `workbench(query)` and `commandDiscovery(query)` to the configured SDK and exposed shared discovery/index/workbench envelopes.
+
+This is evidence that the earlier design separated SDK semantics and JSON projection from transport adapters. It is not evidence that every historical Wayang behavior should be copied into Andalus: product-surface catalogs and workbench commands still require an explicit owner in the consuming application, while Runtime readiness/status must be backed by current Runtime contributors.
+
+### Reorganization caveat
+
+The Wayang current-main snapshot is not a safe dependency or build reference for these types. The 2026-07-19 reorganization commit removed the historical `api/wayang-client/.../WayangPlatformApi.java` (298 lines). In the current recursive tree, `core/wayang-client/.../WayangClient.java` still constructs and returns `WayangPlatformApi`, but no `WayangPlatformApi.java` declaration is present. The current REST and gRPC adapter sources also import `tech.kayys.wayang.gollek.sdk.*`, while the current client SDK sources inspected are declared under `tech.kayys.wayang.client`. This indicates unresolved source/package drift in the current Wayang snapshot; it must not be treated as a complete, compilable source of truth without further repair/history inspection.
+
+The migration evidence therefore supports recovering the *boundary pattern* (SDK-owned semantic operations + one shared envelope mapper + thin REST/gRPC adapters), not restoring an old Wayang artifact or mechanically copying the former API. For Andalus, implement only the operations whose semantic owners and current data sources are established. Preserve the existing Andalus wire identities and keep product/command catalogs host-owned unless a real neutral registry is demonstrated.
+
+**Historical source references:** [Wayang reorganization commit](https://github.com/n90d1n9/wayang/commit/e477a494f671bb9b652af603ff105d466600db30), [pre-reorganization Wayang SDK facade](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/client/WayangPlatformApi.java), [pre-reorganization SDK contract](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/client/WayangGollekSdk.java).
