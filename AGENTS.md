@@ -175,6 +175,9 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 
 ## Platform REST and gRPC API ownership
 
+- The REST POM still declares `andalus-aqli-sdk`; the gRPC POM removed that dependency on 2026-12-10 while `AndalusGrpcService` retained its legacy AQLI/client/command/workbench imports. Do not infer that the remaining REST dependency is a verified owner of all those types: inspect the artifact/source before using it as a migration shortcut.
+- The Framework `andalus-command` module's exclusion from the default reactor and its parent mismatch predate the Wayang-to-Andalus rename; the same orphaned module existed as `wayang-command` before the rename.
+
 - Follow `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` before changing platform status/readiness, product catalog/profile, SDK-boundary, or command/workbench APIs.
 - REST `PlatformResource`/`CommandResource` and gRPC `AndalusGrpcService` currently share legacy `tech.kayys.andalus.client` / command / workbench facade types that are absent from the current Runtime source tree. Framework's `andalus-command` contains a legacy AQLI-bound facade and filtering helpers, not an authoritative host command registry. It is also absent from the default Framework Maven reactor; its child POM parent version is inconsistent with the inspected parent POM, and its imports have no declared dependencies in that POM. Do not consume it until its intended publication/build status and missing type ownership are resolved.
 - The current `tech.kayys.andalus.sdk.client.AndalusClient` is a different agent/provider/project/session SDK; it is not a replacement for platform status, readiness, product-profile, or command-discovery semantics.
