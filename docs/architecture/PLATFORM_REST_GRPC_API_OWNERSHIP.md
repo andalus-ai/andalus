@@ -177,3 +177,46 @@ The repository identified by the project owner, [andalus-ai/aqli](https://github
 **AQLI source references:** [AQLI root build](https://github.com/andalus-ai/aqli/blob/main/build.gradle.kts), [AQLI SDK module map](https://github.com/andalus-ai/aqli/blob/main/framework/sdk/README.md), [canonical AQLI client API](https://github.com/andalus-ai/aqli/tree/main/framework/sdk/aqli-sdk-api/src/main/java/tech/kayys/aqli/sdk/api), [SDK contract consolidation](https://github.com/andalus-ai/aqli/blob/main/docs/architecture/SDK_CONTRACT_CONSOLIDATION.md), [CI snapshot publication workflow](https://github.com/andalus-ai/aqli/blob/main/.github/workflows/ci.yml).
 
 **Validation:** public source/build/workflow inspection only. No AQLI build, package download, or Andalus Maven build was run for this follow-up.
+
+
+## Legacy platform API compatibility map (2026-12-18)
+
+The current REST, gRPC and CLI source consumers establish the compatibility surface, but not the implementation ownership. The legacy facade declarations (`AndalusAqliSdk`, `AndalusPlatformApi`, `AndalusCommandApi`, `WorkbenchCommandQuery`, and related value types) are not present in the current Andalus Runtime source tree. The current `api/andalus-sdk` client is a separate product SDK and is not a replacement for these contracts.
+
+### Operation inventory and ownership decision
+
+| Legacy operation | Existing consumer surface | Evidence-backed semantic owner / migration gate |
+|---|---|---|
+| Platform status | REST `GET /api/v1/platform/status`; gRPC `GetStatus`; CLI `status` | Runtime host status application service. Define one aggregation contract over actual runtime contributors; do not synthesize status from provider/model APIs. |
+| Aggregate readiness | REST `GET /api/v1/platform/readiness`; gRPC `GetReadiness`; CLI `status --readiness` | Runtime readiness aggregation over registered health/readiness contributors. Existing individual runtime checks are evidence sources, not proof that a platform-level aggregator or report contract already exists. |
+| Profile readiness | REST `GET /api/v1/platform/readiness/{profileId}`; gRPC `GetReadinessProfile`; CLI `status --readiness-profile` | A real readiness-profile registry and validation policy must be identified or introduced with an explicit owner. Do not recreate profile descriptors/config diagnostics from CLI imports alone. |
+| Product catalog | REST `GET /api/v1/platform/catalog`; gRPC `GetProductCatalog`; CLI `products` | Host/product integration registry. AQLI model/provider catalogs are not product-surface catalogs. Keep product-specific entries outside neutral Runtime defaults. |
+| Profiles for surface | REST `GET /api/v1/platform/surfaces/{surfaceId}/profiles`; gRPC `GetProfilesForSurface`; CLI product/profile views | Same host-owned product surface/profile registry as the product catalog; no independent second registry. |
+| Product profile detail | REST `GET /api/v1/platform/profiles/{profileId}`; gRPC `GetProfileDetail`; CLI product views | Same product profile registry and identity/authorization policy. |
+| SDK-boundary catalog | REST `GET /api/v1/platform/boundaries`; gRPC `GetSdkBoundaryCatalog`; CLI `sdk-boundaries` | Curated SDK/module ownership metadata with a documented source of truth. Do not claim the current runtime model catalog or Java dependency graph is this catalog. |
+| SDK-boundary detail | REST `GET /api/v1/platform/boundaries/{boundaryId}`; gRPC `GetSdkBoundaryDetail`; CLI `sdk-boundaries <id>` | Same boundary metadata source; detail must resolve from the same catalog and preserve not-found semantics. |
+| Command discovery | REST `GET /api/v1/commands/discover`; gRPC `DiscoverCommands`; CLI workbench discovery | Host command registry/provider SPI, with tenant/identity-aware filtering and authorization. Framework `andalus-command` currently provides query/filter helpers, not an authoritative registration or persistence source. |
+| Command index | REST `GET /api/v1/commands/index`; gRPC `IndexCommands`; CLI command indexing | Projection of the same command registry used by discovery; must not be a separately populated registry. |
+| Workbench model | REST `GET /api/v1/commands/workbench`; gRPC `WorkbenchCommands`; CLI workbench rendering | Host-owned workbench projection built from registered commands and capabilities. The renderer belongs to CLI/UI; the authoritative command definitions do not. |
+
+### Current adapter risks confirmed in source
+
+- `PlatformResource` and `CommandResource` instantiate `Andalus.local()` into a field and construct the legacy facade for each request. They are not thin adapters over an injected application service; the SDK/facade types they import are absent from the current source tree.
+- `AndalusGrpcService` repeats the same local-SDK/facade composition and JSON projection. It uses `@Inject` without an injected dependency in the inspected source. This is duplicated composition across transports, not a shared application boundary.
+- REST and gRPC both return JSON strings/envelopes for several operations. Preserve their externally visible paths, protobuf service/RPC/message/field identities and JSON shapes until contract fixtures establish a safe migration. Avoid transport-specific recomputation of domain semantics.
+- `AndalusPlatformCommands` is a third consumer. It uses the same legacy platform facade for status/readiness/catalog/boundary operations and additionally exposes readiness registry diagnostics and workbench behavior. CLI output formatting is a projection, not the owner of readiness or command data.
+- The current `api/andalus-sdk` `AndalusClient` exposes provider, model, inference, project, session, execution, sandbox and artifact APIs. It does not expose the legacy `.platform()` or `.commands()` semantics. A class-name match is not a compatibility match.
+- Runtime source contains individual health/readiness contributors (for example checkpoint, registration, feedback-evidence and shadow-evaluation checks) and a separate inference model catalog. These are potential contributors to a future aggregator, not proof that all eleven legacy operations already have authoritative sources.
+
+### Safe migration sequence
+
+1. Preserve and fixture the current REST paths, query parameters, protobuf service/RPC/message/field identities, CLI command names/options and JSON output contracts.
+2. Define the smallest transport-neutral Runtime application services for status/readiness, host product surfaces/profiles, SDK boundary metadata and command/workbench discovery. Share a service only where semantics and data ownership are genuinely shared.
+3. Bind readiness to registered runtime contributors and a single explicit profile registry; keep product surfaces/profiles and commands host-provided/optional. Do not add synthetic defaults to make endpoints return success.
+4. Make REST, gRPC and CLI adapters consume the same application services. Keep JSON/protobuf/terminal formatting at their respective adapter edges.
+5. Add authorization, tenant isolation, not-found/unavailable behavior, failure-state and contract-fixture tests for each retained operation before removing any legacy dependency.
+6. Only after source and binary inventory is known, decide whether to restore the historical artifact, publish a compatibility module, or migrate consumers to new contracts. Do not silently change the Maven coordinate or reuse AQLI's current inference SDK.
+
+**Source references:** [PlatformResource](https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/PlatformResource.java), [CommandResource](https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/CommandResource.java), [AndalusGrpcService](https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-grpc/src/main/java/tech/kayys/andalus/api/grpc/AndalusGrpcService.java), [AndalusPlatformCommands](https://github.com/andalus-ai/andalus/blob/main/cli/andalus-cli/src/main/java/tech/kayys/andalus/cli/AndalusPlatformCommands.java), [current Andalus SDK client](https://github.com/andalus-ai/andalus/blob/main/api/andalus-sdk/src/main/java/tech/kayys/andalus/sdk/client/AndalusClient.java), [gRPC contract](https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-grpc/src/main/proto/andalus_api.proto).
+
+**Validation:** source and contract inventory only. No package binary was available through the connected GitHub package API; no code was changed and no build/test was run.

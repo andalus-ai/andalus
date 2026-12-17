@@ -418,3 +418,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Maintain explicit plugin-to-adapter ownership. Do not infer ownership from class names, provider IDs, ServiceLoader presence, or arbitrary plugin extensions.
 - The observer may be called again after a failed plugin stop; implementations must be idempotent and retain cleanup handles until resource shutdown succeeds.
 - The default no-op observer preserves applications that do not integrate optional host resources.
+
+
+## Platform API compatibility and ownership
+
+- Before changing legacy platform, readiness, product-catalog, SDK-boundary, command or workbench APIs, read `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` and its operation-by-operation compatibility map.
+- Treat REST, gRPC and CLI as adapters over shared application behavior where semantics are identical. Do not let each transport instantiate a separate local SDK or own a duplicate registry.
+- Keep runtime readiness contributors, host/product surface registries, SDK-boundary metadata and command registries as distinct semantic sources. Do not substitute the AQLI inference/model catalog for product-surface metadata.
+- Preserve existing REST paths, protobuf identities and CLI command/option contracts until compatibility fixtures and migration tests pass. Do not remove or recreate the historical `andalus-aqli-sdk` dependency until its binary/API inventory and all consumers are accounted for.
+- Do not fabricate product surfaces, readiness profiles, SDK boundaries or workbench commands to satisfy an endpoint. Optional host registries may legitimately be empty or unavailable and must report that state explicitly.
