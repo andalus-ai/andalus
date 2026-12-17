@@ -323,3 +323,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not use `ResourceLease` as an execution fencing token.
 - Existing provider/model and tool registries resolve current objects; they do not provide immutable historical revisions or side-effect idempotency.
 - Keep host-owned agent-definition revision resolution, provider configuration snapshots, ReAct continuation DTO, execution lease/fencing, invocation ledger and concrete persistence in Runtime.
+
+## Provider registry and lifecycle guardrails
+
+- Follow `docs/architecture/PROVIDER-REGISTRY-CONTRACT.md` before adding provider discovery or lifecycle APIs.
+- First trace the canonical Framework provider/inference/plugin contracts and their consumers. Verify the published artifact/source for `andalus-provider` and `andalus-plugin-spi`; do not infer contract ownership from artifact names.
+- Keep invocation SPI, provider descriptor/registration, configuration state, operational health, and model metadata separate. Do not merge them into one provider status or duplicate Framework contracts.
+- Reuse `ProviderHealthManager` and Framework health snapshots; health observations are time-bound and must not be inferred from registration or model catalog refresh.
+- Provider descriptor discovery is optional. A runtime with no provider implementation is valid; no CLI process, workspace scan, implicit default provider, or vendor dependency may be required.
+- Treat registry state as discovery/diagnostics, not authorization or proof of dispatch eligibility. The dispatch boundary validates the exact provider/model pair and current policy independently.
+- Provider lifecycle mutations are privileged control-plane operations with authenticated operator identity, authorization, audit, bounded execution, and isolated failure handling.
+- Do not introduce a new registry implementation until the Framework contract audit establishes that existing extension/plugin mechanisms cannot supply the required lifecycle semantics.
