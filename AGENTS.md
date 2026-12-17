@@ -357,3 +357,15 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not bind provider contributions to DefaultPluginWrapper until extension start/stop semantics are corrected and tested. A wrapper must not report ACTIVE without successful extension startup or STOPPED after swallowed shutdown failures.
 - Keep Java source paths aligned with declared packages and ServiceLoader implementation class names. The AQLI, Anthropic, Gemini and Cerebras source paths have been corrected; still require Maven compilation and packaged-JAR ServiceLoader verification.
 - Keep optional provider modules removable and preserve a valid zero-provider deployment.
+
+
+## Plugin lifecycle implementation guardrails
+
+- Reuse Framework's `Plugin`, `PluginState`, `PluginLifecycleManager` and existing extension hooks; do not introduce another lifecycle SPI.
+- Framework lifecycle orchestration owns dependency ordering and plugin-level state coordination. Runtime wrappers own concrete extension initialization/shutdown behavior.
+- The current `Extension` contract has `initialize()` and `shutdown()`, but no extension-level `start()`. Do not imply that a distinct extension start hook ran; add one only through a reviewed additive Framework contract change.
+- Track only successfully initialized extensions for cleanup. Roll back them in reverse order when a later initialization fails.
+- Shutdown in reverse initialization order, attempt every eligible extension, aggregate failures, and retain failed extensions for explicit cleanup retry. Never report STOPPED after swallowed cleanup failures.
+- A plugin in ERROR may still own resources. The lifecycle manager must call `Plugin.stop()` before transitioning it to STOPPED or unloading it; failed cleanup remains ERROR and retryable.
+- Keep lifecycle operations serialized by the Framework manager. Test idempotency, invalid transitions, partial initialization, reverse shutdown, multiple failures, cleanup retry, and dependent-plugin ordering.
+- Do not publish provider/capability contributions until plugin startup succeeds; do not withdraw them until shutdown succeeds and in-flight work is drained.
