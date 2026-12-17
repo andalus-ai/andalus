@@ -55,6 +55,7 @@ class GrpcSdkServiceTest {
         assertEquals(1, models.getModelsCount());
         assertEquals("model/alpha", models.getModels(0).getId());
         assertEquals("Alpha", models.getModels(0).getName());
+        assertEquals("provider-z", models.getModels(0).getProviderId());
         assertTrue(models.getModels(0).getDescription().contains("revision-2"));
     }
 }
