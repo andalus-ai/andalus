@@ -33,10 +33,10 @@
             <version>${project.version}</version>
         </dependency>
 
-        <!-- Read-only provider/model metadata is owned by the runtime catalog. -->
+        <!-- Portable model metadata contract; implementation is supplied by the runtime host. -->
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
-            <artifactId>andalus-runtime-core</artifactId>
+            <artifactId>andalus-provider</artifactId>
             <version>${project.version}</version>
         </dependency>
 
