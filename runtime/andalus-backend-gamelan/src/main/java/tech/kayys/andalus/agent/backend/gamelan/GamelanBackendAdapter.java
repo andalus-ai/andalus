@@ -166,8 +166,21 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     @Override
     public Uni<java.util.List<WorkflowRun>> listRuns(String tenantId, int limit) {
         ensureInitialized();
-        // Returning empty list as stub, or implement actual gamelanClient.runs().list(tenantId, limit) if it exists.
-        return Uni.createFrom().item(java.util.List.of());
+        if (tenantId == null || tenantId.isBlank()) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("tenantId must not be blank"));
+        }
+        if (limit <= 0) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("limit must be greater than zero"));
+        }
+
+        // The current Gamelan SDK query API cannot apply a tenant filter. Returning
+        // an unfiltered page and filtering it locally would produce incomplete,
+        // misleading results in a multi-tenant deployment. Fail explicitly until
+        // tenant-scoped querying is supported by the SDK.
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+                "Tenant-scoped run listing is not supported by the current Gamelan SDK"));
     }
 
     @Override

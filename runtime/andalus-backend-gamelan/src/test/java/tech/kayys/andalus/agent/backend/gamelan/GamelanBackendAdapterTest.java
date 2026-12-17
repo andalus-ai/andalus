@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,4 +66,17 @@ class GamelanBackendAdapterTest {
 
         verify(client).close();
     }
+
+    @Test
+    void doesNotReportAnEmptyTenantRunListWhenSdkCannotFilterByTenant() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+
+        assertThatThrownBy(() -> adapter.listRuns("tenant-a", 25).await().indefinitely())
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("Tenant-scoped run listing");
+
+        adapter.shutdown();
+    }
+
 }
