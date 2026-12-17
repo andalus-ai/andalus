@@ -43,6 +43,17 @@ The proto uses package `andalus.api` and Java package `tech.kayys.andalus.api.gr
 
 Therefore a gRPC-only fix would leave the REST resources coupled to the unresolved facade.
 
+### CLI is a third in-repository consumer
+
+The CLI is not independent of this legacy client boundary:
+
+- `cli/andalus-cli/pom.xml` directly declares `tech.kayys.andalus:andalus-aqli-sdk` using `${andalus-aqli-sdk.version}`. Its POM comment describes `andalus-tui` as retained for the transitive chain `andalus-aqli-sdk → andalus-agent`.
+- `AndalusPlatformCommands` imports `tech.kayys.andalus.client.AndalusClient`, `AndalusPlatformApi`, and `AndalusPlatformStatus`. Its commands expose status/readiness, product surfaces/policies/profiles, SDK boundaries, and readiness-profile registry/validation/provider diagnostics.
+- `AndalusWorkbenchCommands` uses `AndalusClient.commands()` for command discovery/index and workbench model rendering. The CLI therefore consumes the same platform and command facade families as the REST/gRPC adapters.
+- `AndalusCliContext` explicitly resolves an `AndalusClient` and documents that CLI domain access is through SDK facades. `AndalusPlatformCommandsTest` constructs `AndalusAqliSdk.local()` and verifies platform/readiness/profile/boundary commands.
+
+This expands the compatibility inventory: the legacy facade is consumed by REST, gRPC, and the CLI. Do not remove or replace the REST dependency in isolation, or treat the CLI dependency as proof that every legacy type is correctly supplied by the declared artifact. The CLI POM's dependency and source imports must be migrated together with the transport adapters after artifact ownership and current CLI behavior are established.
+
 ### Current SDK and Framework command module are different surfaces
 
 The current `api/andalus-sdk` source exposes `tech.kayys.andalus.sdk.client.AndalusClient`, created from an `AndalusAgent` and workspace `Path`. Its public groups are providers, models, inference, projects, sessions, executions, sandboxes and artifacts. It is not a drop-in replacement for the platform facade.
@@ -66,6 +77,8 @@ Therefore Framework has command-discovery models/utility and a legacy SDK facade
 - On 2026-12-10, commit `bae2c2c30a2b52b05b830fc93e940216fc166f32` removed `andalus-aqli-sdk` from the gRPC POM only. The same commit did not migrate `AndalusGrpcService` imports or its `AndalusAqliSdk` field. The current gRPC POM still has no direct AQLI SDK dependency, while the REST POM still declares it. This is a concrete dependency/source mismatch and a likely direct cause of the current gRPC compile blocker; it does not establish that the AQLI artifact actually owns every legacy type.
 - The inspected `bhangun/aqli` repository is an inference engine repository; its current recursive source tree contains no `andalus-aqli-sdk` Maven module and no declarations for `AndalusAqliSdk`, `AndalusPlatformApi`, or `WorkbenchCommandQuery`. This bounded source finding cannot rule out a separately published historical artifact.
 - The current `andalus-framework` root POM still manages `tech.kayys.andalus:andalus-aqli-sdk` at `1.0.0-SNAPSHOT`; `framework/a2ui/andalus-a2ui/pom.xml` declares that artifact using `${project.version}`. A2UI source consumes `tech.kayys.andalus.aqli.sdk` run-query/result types (for example, `AgentRunHistoryQuery`, `AgentRunEvents`, and `AgentRunStatus`). This confirms an active Framework-side SDK consumption path, but it does not prove that the artifact contains the separate legacy `tech.kayys.andalus.client` / `workbench` facade types required by REST/gRPC and `andalus-command`. The Framework root reactor itself still lists only the `framework` aggregator, so the A2UI module's actual publication/build path must be checked separately.
+- The A2UI dependency is not the current AQLI SDK artifact. In `andalus-ai/aqli`, the SDK is built as Gradle projects `:sdk:aqli-sdk-api` and `:sdk:aqli-sdk-core`, with group `tech.kayys.aqli`, version `0.1.0-SNAPSHOT`, and canonical packages under `tech.kayys.aqli.sdk`. A2UI instead imports `tech.kayys.andalus.aqli.sdk` and declares `tech.kayys.andalus:andalus-aqli-sdk:1.0.0-SNAPSHOT`. The AQLI repository's current tree contains no Maven module producing that Andalus-coordinate artifact and no declarations for the A2UI run-query/status types or `WayangAqliSdk`; organization code search finds the artifact coordinate only in the Framework root POM and A2UI POM. This establishes that the current AQLI SDK build is not the producer for the A2UI artifact. It does not rule out a separately published historical/private artifact, whose package contents still need verification.
+- The A2UI Maven parent chain is also unresolved: `framework/a2ui/pom.xml` declares parent `andalus-parent:1.0.0-SNAPSHOT` but its `../pom.xml` resolves to `framework/pom.xml`, whose artifact is `andalus-framework-parent:0.0.1`. Further, the default root reactor includes only `framework`, and `framework/pom.xml` does not include `a2ui`; the A2UI modules are therefore outside the default reactor. Do not treat their dependency declaration as proof of a currently buildable or published artifact.
 - The Framework command module was already an orphan before the Wayang-to-Andalus rename: at parent commit `3375cc7718098ab14371d436b6a2ff94f1ca792a` (2026-09-20), it existed as `framework/wayang-command`, declared the same `1.0.0-SNAPSHOT` parent mismatch, and was absent from `framework/pom.xml`'s module list. The 2026-09-21 rename carried it forward as `framework/andalus-command`; the exclusion and parent mismatch were not introduced by that rename.
 
 This narrows the diagnosis: the gRPC POM change removed a previously declared dependency without migrating its legacy imports, while the command helper module was already excluded and incomplete before the rename. Restore neither dependency nor module membership blindly; first identify the artifact and semantic owners, then migrate both transports coherently.
@@ -112,3 +125,23 @@ The semantic owner must be transport-neutral. REST and gRPC should be thin adapt
 The recorded Runtime CI failure in `AndalusGrpcService` is consistent with unresolved legacy package imports. This audit establishes that the REST platform/command resources share the same legacy facade, while the current SDK is not API-compatible. A safe code fix is blocked until the historical implementation/artifact and authoritative semantic owners are identified.
 
 **Validation:** documentation/source audit only. No Maven build or tests are claimed by this document.
+
+
+## Historical Wayang SDK lineage (source snapshot before the 2026-07-19 reorganization)
+
+The original Wayang repository provides a concrete historical source for the platform/command facade shape. At parent commit `6e13700e67f23636aef7745d436da0c9b509ba83` (the parent of reorganization commit `e477a494f671bb9b652af603ff105d466600db30`), the repository contained the following in `api/wayang-client`:
+
+- `WayangPlatformApi`, a transport-neutral client facade over `WayangGollekSdk` and `WayangWireApi`. It grouped status, readiness, product surfaces/policies/profiles, SDK boundaries, code-agent extension discovery and readiness-profile registry/validation operations.
+- `WayangPlatformEnvelopes` and `WayangPlatformStatus`, plus `ProductSurface`, `ProductSurfacePolicy` and `ProductProfile` value/catalog types. The facade owned JSON envelope construction/serialization rather than making REST or gRPC each define the payload.
+- `WayangGollekSdk` default operations for platform readiness, readiness-profile discovery/validation, product-profile lookup and SDK-boundary catalog/validation. These methods delegated to SDK-owned readiness/catalog components.
+- `WayangCommandApi` and `WorkbenchCommandQuery`/envelope types. The command facade delegated `workbench(query)` and `commandDiscovery(query)` to the configured SDK and exposed shared discovery/index/workbench envelopes.
+
+This is evidence that the earlier design separated SDK semantics and JSON projection from transport adapters. It is not evidence that every historical Wayang behavior should be copied into Andalus: product-surface catalogs and workbench commands still require an explicit owner in the consuming application, while Runtime readiness/status must be backed by current Runtime contributors.
+
+### Reorganization caveat
+
+The Wayang current-main snapshot is not a safe dependency or build reference for these types. The 2026-07-19 reorganization commit removed the historical `api/wayang-client/.../WayangPlatformApi.java` (298 lines). In the current recursive tree, `core/wayang-client/.../WayangClient.java` still constructs and returns `WayangPlatformApi`, but no `WayangPlatformApi.java` declaration is present. The current REST and gRPC adapter sources also import `tech.kayys.wayang.gollek.sdk.*`, while the current client SDK sources inspected are declared under `tech.kayys.wayang.client`. This indicates unresolved source/package drift in the current Wayang snapshot; it must not be treated as a complete, compilable source of truth without further repair/history inspection.
+
+The migration evidence therefore supports recovering the *boundary pattern* (SDK-owned semantic operations + one shared envelope mapper + thin REST/gRPC adapters), not restoring an old Wayang artifact or mechanically copying the former API. For Andalus, implement only the operations whose semantic owners and current data sources are established. Preserve the existing Andalus wire identities and keep product/command catalogs host-owned unless a real neutral registry is demonstrated.
+
+**Historical source references:** [Wayang reorganization commit](https://github.com/n90d1n9/wayang/commit/e477a494f671bb9b652af603ff105d466600db30), [pre-reorganization Wayang SDK facade](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/client/WayangPlatformApi.java), [pre-reorganization SDK contract](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/client/WayangGollekSdk.java).
