@@ -70,6 +70,80 @@ class GamelanBackendAdapterTest {
     }
 
     @Test
+    void cancelRunReturnsTheAuthoritativeUpdatedRunResponse() {
+        GamelanClient client = mock(GamelanClient.class);
+        WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        RunResponse updated = RunResponse.builder()
+                .runId("run-cancel")
+                .workflowId("workflow.cancel")
+                .status("CANCELLED")
+                .errorMessage("requested cancellation")
+                .outputs(Map.of("checkpoint", "saved"))
+                .build();
+
+        when(client.config()).thenReturn(config);
+        when(client.runs()).thenReturn(runs);
+        when(runs.cancel("run-cancel", "requested cancellation"))
+                .thenReturn(Uni.createFrom().voidItem());
+        when(runs.get("run-cancel")).thenReturn(Uni.createFrom().item(updated));
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        var result = adapter.cancelRun(new WorkflowRunId("run-cancel"), "requested cancellation")
+                .await().indefinitely();
+
+        assertThat(result.workflowId()).isEqualTo("workflow.cancel");
+        assertThat(result.status().state()).isEqualTo("CANCELLED");
+        assertThat(result.error()).isEqualTo("requested cancellation");
+        assertThat(result.outputs()).containsEntry("checkpoint", "saved");
+        verify(runs).get("run-cancel");
+        adapter.shutdown();
+    }
+
+    @Test
+    void signalRunReturnsTheAuthoritativeUpdatedRunResponse() {
+        GamelanClient client = mock(GamelanClient.class);
+        WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
+        tech.kayys.gamelan.sdk.client.SignalBuilder signalBuilder =
+                mock(tech.kayys.gamelan.sdk.client.SignalBuilder.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        RunResponse updated = RunResponse.builder()
+                .runId("run-signal")
+                .workflowId("workflow.signal")
+                .status("RUNNING")
+                .outputs(Map.of("signalAccepted", true))
+                .build();
+
+        when(client.config()).thenReturn(config);
+        when(client.runs()).thenReturn(runs);
+        when(runs.signal("run-signal")).thenReturn(signalBuilder);
+        when(signalBuilder.name("approval")).thenReturn(signalBuilder);
+        when(signalBuilder.payload(Map.of("approved", true))).thenReturn(signalBuilder);
+        when(signalBuilder.execute()).thenReturn(Uni.createFrom().voidItem());
+        when(runs.get("run-signal")).thenReturn(Uni.createFrom().item(updated));
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        var result = adapter.signalRun(
+                new WorkflowRunId("run-signal"),
+                new tech.kayys.andalus.agent.spi.WorkflowTypes.Signal("approval", Map.of("approved", true)))
+                .await().indefinitely();
+
+        assertThat(result.workflowId()).isEqualTo("workflow.signal");
+        assertThat(result.status().state()).isEqualTo("RUNNING");
+        assertThat(result.outputs()).containsEntry("signalAccepted", true);
+        verify(runs).get("run-signal");
+        adapter.shutdown();
+    }
+
+    @Test
     void listsRunsUsingTheConfiguredTenantScopedSdkQuery() {
         GamelanClient client = mock(GamelanClient.class);
         WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
