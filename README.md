@@ -989,3 +989,7 @@ Connection lifecycle fault-injection tests verify that a close failure is suppre
 when a database operation has already failed, and that a close failure after otherwise
 successful work is surfaced to the caller. The tests also verify that a host-managed
 (non-auto-commit) connection is not committed, rolled back, or modified by the store.
+
+## Provider registry architecture
+
+The proposed neutral provider lifecycle contract is documented in [`docs/architecture/PROVIDER-REGISTRY-CONTRACT.md`](docs/architecture/PROVIDER-REGISTRY-CONTRACT.md). It is a design baseline, not a claim that a unified registry is already implemented.
