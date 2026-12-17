@@ -69,6 +69,7 @@ Acceptance: neutral runtime contracts can be hosted in-process or remotely witho
 
 - The gRPC POM removed its `andalus-aqli-sdk` dependency on 2026-12-10 while its legacy service imports remained; REST still declares that artifact. Verify the historical artifact's actual contents/ownership before restoring or replacing the dependency.
 - The Framework command helper module was already excluded as `wayang-command` before the namespace rename, with the same parent-version mismatch. Resolve its stale/orphaned status rather than treating the problem as a rename regression.
+- The Framework A2UI module also sits outside the default Maven reactor and has an unresolved parent coordinate. Its `tech.kayys.andalus:andalus-aqli-sdk` dependency is distinct from AQLI's current Gradle `tech.kayys.aqli` SDK; verify the separate artifact's producer and publication before treating it as a usable integration or a source for legacy platform facade types.
 
 - Use `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` as the source-level migration gate for the legacy platform and command facade.
 - Trace REST and gRPC consumers together; the two transports currently share legacy client/command/workbench types that are not present in the current Runtime source tree.
