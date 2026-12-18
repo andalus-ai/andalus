@@ -61,10 +61,18 @@ standalone proof's pins are automatically aligned.
 
 ## Current status
 
-The root platform BOM is now 4.0.2. The CLI previously imported a nested Quarkus 3.13.0 BOM, overriding the root platform for its dependency graph; that nested import is being aligned to `${quarkus.platform.version}`. Source/configuration
-compatibility and full reactor verification remain pending until CI completes.
-Record each migration fix and test result in the pull request; do not suppress
-failing tests or silently exclude modules.
+The root platform BOM is 4.0.2, and the CLI nested BOM now uses `${quarkus.platform.version}` (merged in PR #317). This is version alignment only; it does not establish source compatibility.
+
+The latest main-branch CI run inspected on 2026-12-18 (run `50195618780`, commit `87bab1494bff0f30cb6db526e730a72b9e8f30eb`) fails during `Build and Test (all modules)` in `api/andalus-api-grpc`, before Quarkus runtime compatibility can be evaluated. The concrete compiler failures are:
+
+- `AndalusGrpcService` still imports and invokes the removed `tech.kayys.andalus.client` facade (`AndalusClient`, `AndalusPlatformApi`, `AndalusCommandApi`, and `WorkbenchCommandQuery`). The current `api/andalus-sdk` exposes a different `tech.kayys.andalus.sdk.client.AndalusClient` API; it is not a drop-in replacement.
+- `AndalusServe` constructs `GrpcSdkService` with no arguments, but the current service requires a `ModelCatalogReader`.
+
+These are existing API ownership/composition defects, not Quarkus 4 migration errors. Follow `PLATFORM_REST_GRPC_API_OWNERSHIP.md` to resolve the transport-neutral application ports and host-owned registries. Do not restore a legacy dependency, add synthetic implementations, or remove RPCs merely to make compilation pass.
+
+An earlier PR #317 validation also stopped in the external Framework bootstrap at `DefaultPluginLifecycleManagerTest.java:76`: a checked-exception call is used inside an `assertThrows` lambda. That is a separate Framework test-compilation blocker. The Runtime workflow must pass its prerequisite bootstraps before the Quarkus 4 module gates can be considered exercised.
+
+Record each migration fix and test result in the pull request; do not suppress failing tests or silently exclude modules.
 
 
 ## December 2026 alignment findings
