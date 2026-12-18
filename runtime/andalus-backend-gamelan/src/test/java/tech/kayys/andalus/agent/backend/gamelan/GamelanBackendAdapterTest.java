@@ -57,7 +57,7 @@ class GamelanBackendAdapterTest {
         assertThat(result.workflowId()).isEqualTo("workflow.alpha");
         assertThat(result.outputs()).containsEntry("ok", true);
         assertThat(result.durationMs()).isEqualTo(42);
-        assertThat(result.updatedAt()).isEqualTo(completedAt);
+        assertThat(result.updatedAt()).isNull(); // Gamelan does not expose an updatedAt field.
         assertThat(result.status().state()).isEqualTo("running");
         assertThat(result.status().currentStep()).isEqualTo(2);
         assertThat(result.status().totalSteps()).isEqualTo(5);
@@ -258,6 +258,35 @@ class GamelanBackendAdapterTest {
                 .isInstanceOf(UnsupportedOperationException.class)
                 .hasMessageContaining("cannot apply input overrides");
 
+        adapter.shutdown();
+    }
+
+    @Test
+    void preservesMissingSdkTimestampsAsUnknownInsteadOfInventingCurrentTime() {
+        GamelanClient client = mock(GamelanClient.class);
+        WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        RunResponse sdkResponse = RunResponse.builder()
+                .runId("run-without-times")
+                .workflowId("workflow.timestamps")
+                .status("CREATED")
+                .build();
+
+        when(client.config()).thenReturn(config);
+        when(client.runs()).thenReturn(runs);
+        when(runs.start("run-without-times")).thenReturn(Uni.createFrom().item(sdkResponse));
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        var result = adapter.startRun(new WorkflowRunId("run-without-times"), Map.of())
+                .await().indefinitely();
+
+        assertThat(result.updatedAt()).isNull();
+        assertThat(result.status().startedAt()).isNull();
+        assertThat(result.status().completedAt()).isNull();
         adapter.shutdown();
     }
 
