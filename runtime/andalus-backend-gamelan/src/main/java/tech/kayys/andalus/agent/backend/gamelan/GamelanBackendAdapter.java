@@ -385,7 +385,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 true,
                 true,
                 true,
-                1000,
+                0, // Gamelan does not currently expose a configured concurrency limit.
                 List.of(transport));
     }
 
