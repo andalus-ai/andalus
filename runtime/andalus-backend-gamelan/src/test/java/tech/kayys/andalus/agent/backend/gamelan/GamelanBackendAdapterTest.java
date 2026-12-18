@@ -66,6 +66,7 @@ class GamelanBackendAdapterTest {
         assertThat(result.status().totalSteps()).isEqualTo(5);
         assertThat(result.status().startedAt()).isEqualTo(startedAt);
         assertThat(adapter.capabilities().supportedTransports()).containsExactly("LOCAL");
+        assertThat(adapter.capabilities().maxConcurrentRuns()).isZero();
 
         adapter.shutdown();
 
