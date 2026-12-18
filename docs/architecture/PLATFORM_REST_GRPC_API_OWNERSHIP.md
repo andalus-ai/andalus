@@ -323,3 +323,36 @@ These files should be treated as historical output fixtures until their test con
 **Historical source references:** [historical profile registry](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/readiness/WayangPlatformReadinessProfileRegistry.java), [profile validation](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/readiness/WayangPlatformReadinessProfileValidation.java), [profile source contract](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/readiness/WayangPlatformReadinessProfileSource.java), [aggregate report](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/readiness/WayangReadinessReports.java), [historical profile output fixture](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/cli/wayang-cli/src/test/resources/contracts/status-readiness-profile-json.golden).
 
 **Validation:** historical source and current repository tree/fixture inventory only. No production source or wire contract changed; no build or tests run.
+
+### Follow-up: model-catalog provider and standalone gRPC composition (2026-12-18)
+
+A second source pass resolves part of the gRPC model-catalog ownership question and exposes a separate composition-root defect.
+
+#### Authoritative model-catalog owner
+
+- Framework defines the portable `ModelCatalogReader` contract. It is intentionally read-only and exposes an immutable published `ModelCatalogSnapshot`; it does not represent provider installation, provider health, authorization, or invocation capability.
+- Runtime Core provides `ModelCatalogManager`, an `@ApplicationScoped` implementation of that contract. It discovers `ModelDescriptorSource` beans through CDI `Instance<ModelDescriptorSource>`, publishes immutable snapshots atomically, retains last-known-good source batches on refresh failure, and exposes source refresh diagnostics.
+- Runtime Core also provides `ModelCatalogCandidateFactory`, which projects catalog declarations into planner candidates without asserting that a provider is installed, healthy, authorized, or invocable.
+- The existing REST model-catalog resource and gRPC SDK service are distinct projections of this metadata. Keep the catalog contract read-only and do not merge it with provider runtime inventory or readiness.
+
+The implementation's lifecycle is important: `ModelCatalogManager` starts with generation zero and an empty snapshot. Its Javadoc says hosts explicitly trigger refresh after source dependencies are ready. No automatic refresh lifecycle was evidenced in the inspected manager. The host composition root must therefore own startup/refresh orchestration and decide how an empty, not-yet-refreshed, unavailable, or valid-but-empty catalog is represented. A zero-model response alone cannot distinguish these states.
+
+#### Two different gRPC hosting models currently coexist
+
+1. **Quarkus-managed API:** `AndalusGrpcService` is annotated `@GrpcService`. It is currently blocked by the unresolved legacy platform/command facade imports documented above.
+2. **Manual standalone launcher:** `AndalusServe` builds a raw `io.grpc.Server` with `ServerBuilder`, outside Quarkus CDI. It currently invokes `new GrpcSdkService()`, while `GrpcSdkService` has only an injected constructor requiring `ModelCatalogReader`. This is a direct constructor mismatch, not a missing model-catalog implementation.
+
+The runtime's `ModelCatalogManager` cannot simply be fetched from CDI in the manual launcher because that launcher does not start a Quarkus CDI container. Nor should the fix add a fake catalog, a static singleton, or an implicit empty reader that hides missing source configuration. The standalone launcher needs an explicit composition contract: either it is retired in favor of the Quarkus-managed host, or it receives a real `ModelCatalogReader` from a documented standalone bootstrap that owns source registration, initial refresh, shutdown and failure reporting. Preserve the gRPC RPC surface until that hosting decision is made.
+
+The manual launcher also imports Jackson 2 packages (`com.fasterxml.jackson.databind`). This path must be included in the Quarkus 4/Jackson 3 compatibility audit rather than assuming the Quarkus-managed REST mapper and this standalone mapper share the same runtime.
+
+#### Implementation gates now resolved / still open
+
+- **Resolved:** Framework owns the portable model metadata reader/snapshot contract; Runtime Core owns its CDI lifecycle manager; gRPC is a read-only projection.
+- **Resolved:** the `GrpcSdkService` no-argument construction in `AndalusServe` is invalid against the current constructor.
+- **Open:** identify every `ModelDescriptorSource` provider in the actual deployment and confirm who triggers initial and subsequent refresh.
+- **Open:** decide whether `AndalusServe` remains a supported independent host. If yes, implement a real standalone composition root; if no, deprecate/remove it only through an explicit compatibility decision and tests.
+- **Open:** migrate the legacy platform/command REST, gRPC and CLI consumers together; this catalog fix does not solve those facade imports.
+- **Open:** validate Jackson 3 behavior for the manual launcher and all remaining Jackson 2 imports under Quarkus 4.
+
+**Validation:** current source-tree and source-file inspection only. No production code, protobuf descriptor, REST route, or gRPC method was changed; no build or tests are claimed.
