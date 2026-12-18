@@ -161,14 +161,23 @@ public class GamelanBackendAdapter implements WorkflowBackend {
 
     @Override
     public Uni<java.util.List<WorkflowRun>> listRuns(String tenantId, int limit) {
+        return listRuns(tenantId, 0, limit);
+    }
+
+    @Override
+    public Uni<java.util.List<WorkflowRun>> listRuns(String tenantId, int page, int size) {
         ensureInitialized();
         if (tenantId == null || tenantId.isBlank()) {
             return Uni.createFrom().failure(
                     new IllegalArgumentException("tenantId must not be blank"));
         }
-        if (limit <= 0) {
+        if (page < 0) {
             return Uni.createFrom().failure(
-                    new IllegalArgumentException("limit must be greater than zero"));
+                    new IllegalArgumentException("page must not be negative"));
+        }
+        if (size <= 0) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("size must be greater than zero"));
         }
 
         GamelanClientConfig clientConfig = gamelanClient.config();
@@ -182,8 +191,8 @@ public class GamelanBackendAdapter implements WorkflowBackend {
         // Do not fetch an unscoped page and filter it locally.
         return gamelanClient.runs()
                 .query()
-                .page(0)
-                .size(limit)
+                .page(page)
+                .size(size)
                 .execute()
                 .map(responses -> responses.stream()
                         .map(response -> toWorkflowRun(
