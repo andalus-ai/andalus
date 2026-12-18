@@ -305,10 +305,10 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                         .map(event -> new ExecutionEvent(
                                 event.getTimestamp(),
                                 event.getEventType() == null ? "unknown" : event.getEventType().name(),
-                                event.getSource(),
-                                event.getSource(),
-                                event.getPayload() == null ? Map.of() : event.getPayload(),
-                                event.getError() == null ? null : event.getError().toString()))
+                                firstString(event.getMetadata(), event.getPayload(), "nodeId", "node_id"),
+                                firstString(event.getMetadata(), event.getPayload(), "nodeName", "node_name"),
+                                eventData(event.getMetadata(), event.getPayload()),
+                                event.getError() == null ? null : event.getError().getMessage()))
                         .toList();
 
         var currentState = history.getCurrentState();
@@ -317,7 +317,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
         RunStatus finalStatus = new RunStatus(
                 runId,
                 currentState == null ? "unknown" : currentState.map(Enum::name).orElse("unknown"),
-                0,
+                history.getStatistics() == null ? 0 : history.getStatistics().getCompletedNodes(),
                 history.getStatistics() == null ? 0 : history.getStatistics().getTotalNodeExecutions(),
                 durationMs,
                 history.getCreated(),
@@ -332,6 +332,37 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 latestSnapshot(history.getInputSnapshots()),
                 latestSnapshot(history.getOutputSnapshots()),
                 finalStatus);
+    }
+
+    private Map<String, Object> eventData(Map<String, Object> metadata, Map<String, Object> payload) {
+        if ((metadata == null || metadata.isEmpty()) && (payload == null || payload.isEmpty())) {
+            return Map.of();
+        }
+        java.util.LinkedHashMap<String, Object> data = new java.util.LinkedHashMap<>();
+        if (metadata != null) {
+            data.putAll(metadata);
+        }
+        if (payload != null) {
+            data.putAll(payload);
+        }
+        return java.util.Collections.unmodifiableMap(data);
+    }
+
+    private String firstString(
+            Map<String, Object> primary,
+            Map<String, Object> secondary,
+            String... keys) {
+        for (String key : keys) {
+            Object value = primary == null ? null : primary.get(key);
+            if (value instanceof String text && !text.isBlank()) {
+                return text;
+            }
+            value = secondary == null ? null : secondary.get(key);
+            if (value instanceof String text && !text.isBlank()) {
+                return text;
+            }
+        }
+        return null;
     }
 
     private Map<String, Object> latestSnapshot(Map<Instant, Map<String, Object>> snapshots) {
