@@ -3,6 +3,9 @@ package tech.kayys.andalus.agent.backend.gamelan;
 import io.smallrye.mutiny.Uni;
 import org.junit.jupiter.api.Test;
 import tech.kayys.gamelan.engine.run.RunResponse;
+import tech.kayys.gamelan.engine.execution.ExecutionHistory;
+import tech.kayys.gamelan.engine.execution.ExecutionError;
+import tech.kayys.gamelan.engine.workflow.WorkflowId;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.gamelan.sdk.client.GamelanClientConfig;
 import tech.kayys.gamelan.sdk.client.QueryRunsBuilder;
@@ -287,6 +290,71 @@ class GamelanBackendAdapterTest {
         assertThat(result.updatedAt()).isNull();
         assertThat(result.status().startedAt()).isNull();
         assertThat(result.status().completedAt()).isNull();
+        adapter.shutdown();
+    }
+
+    @Test
+    void preservesHistoryEventMetadataAndUsesRecordedNodeStatistics() {
+        GamelanClient client = mock(GamelanClient.class);
+        WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+
+        ExecutionHistory history = mock(ExecutionHistory.class);
+        ExecutionHistory.ExecutionEventHistory event =
+                mock(ExecutionHistory.ExecutionEventHistory.class);
+        ExecutionHistory.ExecutionStatistics statistics =
+                mock(ExecutionHistory.ExecutionStatistics.class);
+        ExecutionError error = mock(ExecutionError.class);
+        Instant eventTime = Instant.parse("2026-06-01T10:15:30Z");
+
+        when(client.config()).thenReturn(config);
+        when(client.runs()).thenReturn(runs);
+        when(runs.getHistory("run-history")).thenReturn(Uni.createFrom().item(history));
+        when(history.getRunId()).thenReturn(
+                new tech.kayys.gamelan.engine.workflow.WorkflowRunId("run-history"));
+        when(history.getWorkflowId()).thenReturn(WorkflowId.of("workflow.history"));
+        when(history.getEvents()).thenReturn(List.of(event));
+        when(history.getStatistics()).thenReturn(statistics);
+        when(history.getCreated()).thenReturn(eventTime);
+        when(history.getLastUpdated()).thenReturn(eventTime.plusSeconds(10));
+        when(history.getTotalDuration()).thenReturn(java.time.Duration.ofSeconds(10));
+        when(history.getInputSnapshots()).thenReturn(Map.of(eventTime, Map.of("input", "value")));
+        when(history.getOutputSnapshots()).thenReturn(Map.of(eventTime, Map.of("output", "result")));
+        when(event.getTimestamp()).thenReturn(eventTime);
+        when(event.getEventType()).thenReturn(
+                ExecutionHistory.ExecutionEventHistory.ExecutionEventType.NODE_COMPLETED);
+        when(event.getSource()).thenReturn("worker-1");
+        when(event.getMetadata()).thenReturn(Map.of("nodeId", "node-1", "nodeName", "Validate"));
+        when(event.getPayload()).thenReturn(Map.of("attempt", 2, "result", "ok"));
+        when(event.getError()).thenReturn(error);
+        when(error.getMessage()).thenReturn("diagnostic message");
+        when(statistics.getCompletedNodes()).thenReturn(3);
+        when(statistics.getTotalNodeExecutions()).thenReturn(5);
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        var result = adapter.getRunHistory(new WorkflowRunId("run-history"))
+                .await().indefinitely();
+
+        assertThat(result.workflowId()).isEqualTo("workflow.history");
+        assertThat(result.events()).hasSize(1);
+        assertThat(result.events().get(0).timestamp()).isEqualTo(eventTime);
+        assertThat(result.events().get(0).eventType()).isEqualTo("NODE_COMPLETED");
+        assertThat(result.events().get(0).nodeId()).isEqualTo("node-1");
+        assertThat(result.events().get(0).nodeName()).isEqualTo("Validate");
+        assertThat(result.events().get(0).data())
+                .containsEntry("attempt", 2)
+                .containsEntry("nodeId", "node-1")
+                .containsEntry("result", "ok");
+        assertThat(result.events().get(0).error()).isEqualTo("diagnostic message");
+        assertThat(result.finalStatus().currentStep()).isEqualTo(3);
+        assertThat(result.finalStatus().totalSteps()).isEqualTo(5);
+        assertThat(result.inputs()).containsEntry("input", "value");
+        assertThat(result.outputs()).containsEntry("output", "result");
+
         adapter.shutdown();
     }
 
