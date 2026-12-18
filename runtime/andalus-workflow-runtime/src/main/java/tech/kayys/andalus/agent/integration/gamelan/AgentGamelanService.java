@@ -350,8 +350,16 @@ public class AgentGamelanService {
      * @return workflow metrics (success rate, avg duration, etc.)
      */
     public Uni<WorkflowMetrics> getMetrics(String agentId) {
+        if (agentId == null || agentId.isBlank()) {
+            return Uni.createFrom().failure(
+                new IllegalArgumentException("agentId must not be blank"));
+        }
+
         logger.infof("Getting workflow metrics for agent %s", agentId);
 
+        // Run labels are persisted by Gamelan and included in its transport-neutral
+        // RunResponse. Workflow outputs are user data and are not an attribution source.
+        // This query intentionally samples at most 100 tenant-scoped runs.
         return gamelanClient.runs()
             .query()
             .size(100)
@@ -377,18 +385,12 @@ public class AgentGamelanService {
                     : 0.0);
                 return metrics;
             })
-            .onFailure().recoverWithItem(() -> {
-                logger.warnf("Could not calculate metrics for agent %s", agentId);
-                return new WorkflowMetrics();
-            });
+            .onFailure().invoke(failure ->
+                logger.errorf(failure, "Could not calculate metrics for agent %s", agentId));
     }
 
-    private Object agentMarker(RunResponse run) {
-        Map<String, Object> outputs = run.getOutputs();
-        if (outputs == null) {
-            return null;
-        }
-        Object explicitAgentId = outputs.get("agentId");
-        return explicitAgentId != null ? explicitAgentId : outputs.get("_agentId");
+    private String agentMarker(RunResponse run) {
+        Map<String, String> labels = run.getLabels();
+        return labels == null ? null : labels.get("agentId");
     }
 }
