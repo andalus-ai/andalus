@@ -240,4 +240,25 @@ class GamelanBackendAdapterTest {
         adapter.shutdown();
     }
 
+    @Test
+    void rejectsStartInputOverridesInsteadOfSilentlyIgnoringThem() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        when(client.config()).thenReturn(config);
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+
+        assertThatThrownBy(() -> adapter.startRun(
+                new WorkflowRunId("run-start-inputs"),
+                Map.of("approval", true)).await().indefinitely())
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("cannot apply input overrides");
+
+        adapter.shutdown();
+    }
+
 }
