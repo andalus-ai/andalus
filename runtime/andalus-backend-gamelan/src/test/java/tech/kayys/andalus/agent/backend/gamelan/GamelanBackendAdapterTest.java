@@ -26,6 +26,23 @@ import static org.mockito.Mockito.when;
 class GamelanBackendAdapterTest {
 
     @Test
+    void healthReportsAdapterLifecycleReadinessWithoutClaimingRemoteReachability() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+
+        assertThat(adapter.isHealthy()).isFalse();
+
+        adapter.initialize(Map.of());
+        assertThat(adapter.isHealthy()).isTrue();
+
+        adapter.shutdown();
+        assertThat(adapter.isHealthy()).isFalse();
+
+        // The SDK has no health-probe API; readiness must not trigger a run query.
+        verify(client, org.mockito.Mockito.never()).runs();
+    }
+
+    @Test
     void mapsStartedRunResponseAndSdkCapabilities() {
         GamelanClient client = mock(GamelanClient.class);
         WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
