@@ -266,7 +266,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 runId,
                 firstNonBlank(response.getWorkflowId(), request.workflowId()),
                 request.tenantId(),
-                instantOrNow(response.getCreatedAt()),
+                response.getCreatedAt(),
                 toRunStatus(response),
                 request.metadata());
     }
@@ -279,7 +279,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 response.getOutputs() == null ? Map.of() : response.getOutputs(),
                 response.getErrorMessage(),
                 response.getDurationMs() == null ? 0 : response.getDurationMs(),
-                instantOrNow(response.getCompletedAt()));
+                null); // Gamelan RunResponse exposes no updatedAt timestamp.
     }
 
     private RunStatus toRunStatus(RunResponse response) {
@@ -290,7 +290,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 response.getNodesExecuted() == null ? 0 : response.getNodesExecuted(),
                 response.getNodesTotal() == null ? 0 : response.getNodesTotal(),
                 response.getDurationMs() == null ? 0 : response.getDurationMs(),
-                instantOrNow(response.getStartedAt()),
+                response.getStartedAt(),
                 response.getCompletedAt());
     }
 
@@ -303,7 +303,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 ? List.of()
                 : history.getEvents().stream()
                         .map(event -> new ExecutionEvent(
-                                instantOrNow(event.getTimestamp()),
+                                event.getTimestamp(),
                                 event.getEventType() == null ? "unknown" : event.getEventType().name(),
                                 event.getSource(),
                                 event.getSource(),
@@ -320,7 +320,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 0,
                 history.getStatistics() == null ? 0 : history.getStatistics().getTotalNodeExecutions(),
                 durationMs,
-                instantOrNow(history.getCreated()),
+                history.getCreated(),
                 currentState != null && currentState.filter(state -> state.isTerminal()).isPresent()
                         ? history.getLastUpdated()
                         : null);
@@ -361,10 +361,6 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     private RuntimeException wrap(String operation, WorkflowRunId runId, Throwable error) {
         LOG.errorf(error, "Failed to %s Gamelan workflow run %s", operation, runId);
         return new RuntimeException("Failed to " + operation + " workflow run: " + error.getMessage(), error);
-    }
-
-    private Instant instantOrNow(Instant instant) {
-        return instant == null ? Instant.now() : instant;
     }
 
     private String firstNonBlank(String... values) {
