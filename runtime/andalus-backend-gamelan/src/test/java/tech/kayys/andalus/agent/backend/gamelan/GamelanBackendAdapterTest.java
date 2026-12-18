@@ -187,6 +187,58 @@ class GamelanBackendAdapterTest {
     }
 
     @Test
+    void listsRequestedPageUsingTenantScopedSdkQuery() {
+        GamelanClient client = mock(GamelanClient.class);
+        WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
+        QueryRunsBuilder query = mock(QueryRunsBuilder.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        RunResponse sdkResponse = RunResponse.builder()
+                .runId("run-page-2")
+                .workflowId("workflow.page")
+                .status("RUNNING")
+                .build();
+
+        when(client.config()).thenReturn(config);
+        when(client.runs()).thenReturn(runs);
+        when(runs.query()).thenReturn(query);
+        when(query.page(2)).thenReturn(query);
+        when(query.size(10)).thenReturn(query);
+        when(query.execute()).thenReturn(Uni.createFrom().item(List.of(sdkResponse)));
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        var result = adapter.listRuns("tenant-a", 2, 10).await().indefinitely();
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).runId()).isEqualTo(new WorkflowRunId("run-page-2"));
+        verify(query).page(2);
+        verify(query).size(10);
+        adapter.shutdown();
+    }
+
+    @Test
+    void rejectsNegativePageBeforeCallingTheSdk() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        when(client.config()).thenReturn(config);
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+
+        assertThatThrownBy(() -> adapter.listRuns("tenant-a", -1, 10).await().indefinitely())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("page must not be negative");
+
+        adapter.shutdown();
+    }
+
+    @Test
     void countsActiveRunsUsingTheConfiguredTenantScopedSdkOperation() {
         GamelanClient client = mock(GamelanClient.class);
         WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
