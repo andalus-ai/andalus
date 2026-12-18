@@ -70,6 +70,14 @@ public class GamelanBackendAdapter implements WorkflowBackend {
             Map<String, Object> inputs) {
         ensureInitialized();
 
+        // The current Gamelan SDK start operation does not accept input overrides.
+        // Do not silently discard values supplied through the backend-neutral SPI.
+        if (inputs != null && !inputs.isEmpty()) {
+            return Uni.createFrom().failure(new UnsupportedOperationException(
+                    "The configured Gamelan SDK cannot apply input overrides when starting an existing run; "
+                            + "provide inputs when creating the run"));
+        }
+
         return gamelanClient.runs()
                 .start(runId.id())
                 .map(this::toRunResponse)
