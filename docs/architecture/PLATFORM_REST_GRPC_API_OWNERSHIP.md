@@ -252,3 +252,74 @@ The current REST, gRPC and CLI source consumers establish the compatibility surf
 **Source references:** [PlatformResource](https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/PlatformResource.java), [CommandResource](https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-rest/src/main/java/tech/kayys/andalus/api/rest/CommandResource.java), [AndalusGrpcService](https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-grpc/src/main/java/tech/kayys/andalus/api/grpc/AndalusGrpcService.java), [AndalusPlatformCommands](https://github.com/andalus-ai/andalus/blob/main/cli/andalus-cli/src/main/java/tech/kayys/andalus/cli/AndalusPlatformCommands.java), [current Andalus SDK client](https://github.com/andalus-ai/andalus/blob/main/api/andalus-sdk/src/main/java/tech/kayys/andalus/sdk/client/AndalusClient.java), [gRPC contract](https://github.com/andalus-ai/andalus/blob/main/api/andalus-api-grpc/src/main/proto/andalus_api.proto).
 
 **Validation:** source and contract inventory only. No package binary was available through the connected GitHub package API; no code was changed and no build/test was run.
+
+
+### Follow-up: legacy readiness profile contract recovery (2026-12-18)
+
+The pre-reorganization Wayang client snapshot at commit `6e13700e67f23636aef7745d436da0c9b509ba83` contains the historical profile implementation and its CLI golden outputs. This recovers the former contract shape, but it does not establish that the implementation is present in current Andalus or that its old component model maps to current Runtime health checks.
+
+#### Recovered profile semantics
+
+| Concern | Historical behavior | Migration implication |
+|---|---|---|
+| Profile identity | Profile descriptor has `profileId`, description, default/production role flags and a non-empty, unique list of readiness component IDs. | Preserve stable profile identity and reject empty/duplicate component bindings. |
+| Built-in profiles | `default`, `production`, `minimal`, `contracts`, `catalogs`. Default and production select the same six checks; minimal selects storage and contract-integrity; contracts selects contract-integrity, command-coverage and standard-alignment; catalogs selects skill-catalog, provider-capability and standard-alignment. | These are historical product semantics, not current Runtime profile definitions. Do not publish them as current until each component is mapped to an authoritative current capability. |
+| Profile sources | A source returns availability, source ID/type, redacted location/message and descriptors. Historical source implementations include built-in, file, database and object-storage sources, plus external-reader provider discovery. | Source abstraction can inform a future host-owned registry, but do not restore file/database/object-storage adapters without confirming deployment requirements, security and ownership. |
+| Source selection | Registry selects a primary source only when it is available and validates; otherwise it selects the configured fallback. Resolution reports each source's selected/fallback/available/valid state and validation counts. | Preserve deterministic fallback and operator diagnostics if multi-source configuration is retained. An unavailable or invalid primary must not be silently represented as a healthy primary. |
+| Validation policy | Strict policy requires exactly one default profile, exactly one production profile and full coverage of known readiness IDs. Relaxed policy disables those role/coverage requirements but still rejects unknown component IDs and duplicate profile IDs. Variants selectively disable role or coverage requirements. | Make policy explicit and test it; do not hide policy choices in transport code or infer production role from a profile name alone. |
+| Validation findings | Report includes profile IDs, role assignments, known/covered/uncovered readiness IDs, policy summary and structured issues such as empty catalog, duplicate profile, unknown component, missing/multiple role and uncovered component. | Preserve structured validation results rather than flattening them into a boolean. |
+| Aggregate report | `WayangReadinessReport` contains readiness ID, ready, exit code, issue count, probes, issues and attributes. Aggregation records component readiness IDs, failed IDs, component counts and component summaries. | The existing CLI golden JSON files are useful compatibility fixtures; they are not proof the old Java report classes or Runtime implementation still exist. |
+
+The historical five policy identifiers are `strict`, `relaxed`, `strict-without-profile-roles`, `strict-without-full-coverage` and `relaxed-with-full-coverage`. Strict validation uses the canonical known readiness component list supplied to the policy. A profile descriptor validates that its component list is non-empty and contains no duplicate/blank IDs. Unknown profile IDs are rejected rather than mapped to a default profile.
+
+#### Critical mismatch with current Runtime
+
+The historical default component IDs are:
+
+- `wayang.storage.readiness`
+- `wayang.contract.integrity.readiness`
+- `wayang.contract.coverage.readiness`
+- `wayang.skill-catalog.readiness`
+- `wayang.provider-capability.readiness`
+- `wayang.standard-alignment.readiness`
+
+The current Runtime inventory instead contains operational checks for agent registration, PostgreSQL execution checkpoint schema, feedback-evidence persistence and shadow-evaluation trust/isolation. Their identities, semantics and enablement rules do not match the historical six IDs. Current Andalus source retains CLI profile/readiness text formatters and golden contract fixtures, but the inspected current Runtime tree does not contain the historical profile descriptor/source/registry/validation/report implementation.
+
+Therefore:
+
+1. Do not map the six historical IDs onto the four current health checks by name, order or convenience.
+2. Do not treat all MicroProfile Health checks as interchangeable with the former SDK assessors. The former checks included contract/catalog/standard alignment and storage capability semantics, not only process/dependency liveness.
+3. Define a current, versioned readiness component identity catalogue from real Runtime and host capabilities before enabling profile validation.
+4. Decide whether profiles are host deployment configuration or Runtime-owned configuration. Product-specific profiles should remain host-provided; Runtime should expose only neutral operational capability identities.
+5. If no profile source is configured, report the registry as unavailable or use an explicitly documented built-in fallback. Never synthesize a default/production profile to make readiness pass.
+6. Treat a profile lookup miss as not-found and an unavailable/invalid configured source as unavailable/invalid; do not silently substitute a different profile.
+7. Keep profile validation health separate from execution readiness. An invalid registry can block profile-specific readiness while a raw health endpoint still truthfully reports individual operational checks.
+8. Review the historical report's failure diagnostics before reuse: the old assessor wrapper included exception type/message in attributes. Current Runtime adapters must preserve redaction and avoid returning raw exception messages or infrastructure details.
+
+#### Compatibility fixtures retained in current Andalus
+
+The current CLI repository tree contains these golden files:
+
+- `cli/andalus-cli/src/test/resources/contracts/status-readiness-json.golden`
+- `cli/andalus-cli/src/test/resources/contracts/status-readiness-profile-json.golden`
+- `cli/andalus-cli/src/test/resources/contracts/readiness-profiles-json.golden`
+- `cli/andalus-cli/src/test/resources/contracts/readiness-profiles-check-json.golden`
+- `cli/andalus-cli/src/test/resources/contracts/readiness-profiles-config-json.golden`
+- `cli/andalus-cli/src/test/resources/contracts/readiness-profiles-inspect-json.golden`
+- `cli/andalus-cli/src/test/resources/contracts/readiness-profiles-policies-json.golden`
+- `cli/andalus-cli/src/test/resources/contracts/readiness-profiles-sources-json.golden`
+
+These files should be treated as historical output fixtures until their test consumers and public compatibility status are confirmed. Do not update or delete them merely to match a new implementation. Add versioned fixtures if the contract intentionally evolves.
+
+#### Recommended implementation sequence
+
+1. Recover and fixture the historical REST/gRPC/CLI report shape and profile operations from the surviving CLI goldens and historical source snapshot.
+2. Define the current Runtime readiness component IDs and capability enablement metadata, without importing legacy Wayang classes or making Framework depend on Runtime.
+3. Define a host-owned profile source/configuration port and immutable descriptor/validation result only if a current consumer still requires configurable profiles.
+4. Specify primary/fallback selection, validation policy, tenant visibility, authorization, secret redaction and not-found/unavailable behavior.
+5. Implement one application service over MicroProfile Health plus the explicit component/profile policy; keep raw health, aggregate readiness and profile validation distinct.
+6. Adapt REST, gRPC and CLI together and add parity tests against retained compatibility fixtures or explicitly versioned replacements.
+
+**Historical source references:** [historical profile registry](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/readiness/WayangPlatformReadinessProfileRegistry.java), [profile validation](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/readiness/WayangPlatformReadinessProfileValidation.java), [profile source contract](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/readiness/WayangPlatformReadinessProfileSource.java), [aggregate report](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/readiness/WayangReadinessReports.java), [historical profile output fixture](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/cli/wayang-cli/src/test/resources/contracts/status-readiness-profile-json.golden).
+
+**Validation:** historical source and current repository tree/fixture inventory only. No production source or wire contract changed; no build or tests run.
