@@ -224,6 +224,11 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 });
     }
 
+    /**
+     * Reports local adapter lifecycle readiness only. The Gamelan SDK currently
+     * exposes no health-probe operation, so this must not be interpreted as
+     * confirmation that a remote Gamelan service is reachable.
+     */
     @Override
     public boolean isHealthy() {
         return initialized;
