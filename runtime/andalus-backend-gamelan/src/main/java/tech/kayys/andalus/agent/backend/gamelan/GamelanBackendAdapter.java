@@ -345,7 +345,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
         if (payload != null) {
             data.putAll(payload);
         }
-        return Map.copyOf(data);
+        return java.util.Collections.unmodifiableMap(data);
     }
 
     private String firstString(
