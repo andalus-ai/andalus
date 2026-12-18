@@ -309,37 +309,56 @@ public class AgentGamelanService {
     }
 
     /**
-     * Binds an agent to a workflow, indicating a recurring relationship.
-     * Useful for agents that repeatedly use the same workflow.
+     * Legacy placeholder for an agent-to-workflow association.
      *
+     * <p>No association repository is currently part of this integration. This method
+     * remains only for source/binary compatibility and does not create a binding.
+     *
+     * @deprecated Use an application-owned association repository until a dedicated
+     *             backend-neutral association capability is introduced.
      * @param agentId agent ID
      * @param workflowId workflow ID
+     * @throws UnsupportedOperationException always; this operation is not implemented
      */
+    @Deprecated(forRemoval = false)
     public void bindAgentToWorkflow(String agentId, String workflowId) {
-        logger.infof("Binding agent %s to workflow %s", agentId, workflowId);
-        // Could store in memory or configuration as needed
+        throw new UnsupportedOperationException(
+            "Agent-to-workflow bindings are not supported: no association repository is configured");
     }
 
     /**
-     * Unbinds an agent from a workflow.
+     * Legacy placeholder for removing an agent-to-workflow association.
      *
+     * <p>No association repository is currently part of this integration. This method
+     * remains only for source/binary compatibility and does not remove a binding.
+     *
+     * @deprecated Use an application-owned association repository until a dedicated
+     *             backend-neutral association capability is introduced.
      * @param agentId agent ID
      * @param workflowId workflow ID
+     * @throws UnsupportedOperationException always; this operation is not implemented
      */
+    @Deprecated(forRemoval = false)
     public void unbindAgentFromWorkflow(String agentId, String workflowId) {
-        logger.infof("Unbinding agent %s from workflow %s", agentId, workflowId);
+        throw new UnsupportedOperationException(
+            "Agent-to-workflow bindings are not supported: no association repository is configured");
     }
 
     /**
-     * Gets all workflows bound to an agent.
+     * Legacy placeholder for listing agent-to-workflow associations.
      *
+     * <p>Returning an empty list falsely implied that the association lookup had
+     * succeeded. The operation now fails explicitly until a repository is provided.
+     *
+     * @deprecated Use an application-owned association repository until a dedicated
+     *             backend-neutral association capability is introduced.
      * @param agentId agent ID
-     * @return list of bound workflow IDs
+     * @return failed Uni because association lookup is not implemented
      */
+    @Deprecated(forRemoval = false)
     public Uni<List<String>> getBoundWorkflows(String agentId) {
-        logger.infof("Getting bound workflows for agent %s", agentId);
-        // Retrieve from memory or configuration
-        return Uni.createFrom().item(List.of());
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+            "Agent-to-workflow bindings are not supported: no association repository is configured"));
     }
 
     /**
