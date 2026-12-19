@@ -164,10 +164,18 @@ public record AgentContinuationSnapshot(
                 || value instanceof Byte || value instanceof Short || value instanceof Integer
                 || value instanceof Long || value instanceof BigInteger || value instanceof java.math.BigDecimal
                 || value instanceof Instant) return value;
+        if (value instanceof Double number) {
+            if (!Double.isFinite(number)) throw new IllegalArgumentException("Non-finite invocation number at " + path);
+            return java.math.BigDecimal.valueOf(number);
+        }
+        if (value instanceof Float number) {
+            if (!Float.isFinite(number)) throw new IllegalArgumentException("Non-finite invocation number at " + path);
+            return java.math.BigDecimal.valueOf(number.doubleValue());
+        }
         if (value instanceof List<?> list) {
             List<Object> copy = new ArrayList<>(list.size());
             for (int i = 0; i < list.size(); i++) copy.add(immutableValue(list.get(i), path + "[" + i + "]"));
-            return List.copyOf(copy);
+            return Collections.unmodifiableList(copy);
         }
         if (value instanceof Map<?, ?> map) {
             Map<String, Object> copy = new LinkedHashMap<>();
