@@ -114,3 +114,17 @@ The Runtime implementation must provide an observer that:
 4. waits for all affected adapters to drain within a configured timeout;
 5. throws on timeout so plugin shutdown is vetoed and resources remain owned;
 6. preserves handles for retry after a failed drain or plugin stop.
+
+
+## N1.11 — explicit provider ownership
+
+Framework now provides `PluginInferenceProviderResolver`. Ownership is determined
+only by membership of the exact `InferenceProvider` instance in
+`Plugin.extensions()`. The resolver validates model inventory and a consistent
+logical provider ID from `ModelInfo.provider()`, rejects duplicate logical IDs
+within one plugin, and returns immutable records pairing plugin ID, provider ID,
+provider instance, and adapter.
+
+This is not yet Runtime lifecycle registration. The next integration must maintain
+a per-plugin ownership map, preflight cross-plugin ID collisions atomically, and
+avoid double-registering providers already included in the global CDI composition.
