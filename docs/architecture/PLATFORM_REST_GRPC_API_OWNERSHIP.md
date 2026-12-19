@@ -536,3 +536,39 @@ Historical files inspected include `WayangPlatformApi`,
 6. Only then decide artifact compatibility. If an external consumer requires the old facade, publish a deliberately scoped compatibility module backed by new application services. Do not restore the old Wayang SDK or its transitive Gollek runtime closure.
 
 **Validation:** historical source inspection at the pinned pre-reorganization commit and current Andalus source/documentation review. This is a documentation/contract-recovery change; it does not claim current production implementation or CI success.
+
+
+## CI-confirmed migration blocker (2026-12-19)
+
+The Andalus CI run for merged PR #355 completed its retry after all external dependency bootstrap steps succeeded. The repository-wide Maven build then failed during compilation of `andalus-api-grpc`. This confirms that the earlier failure was not limited to a transient Maven Wrapper download.
+
+### Confirmed compiler failures
+
+- `AndalusGrpcService` imports `tech.kayys.andalus.client.Andalus`, `AndalusClient`, `AndalusAqliSdk`, `AndalusPlatformApi`, plus `tech.kayys.andalus.command.AndalusCommandApi` and `tech.kayys.andalus.workbench.WorkbenchCommandQuery`. The compiler reports those packages/types as unavailable in the current reactor.
+- The gRPC module POM does not declare `andalus-aqli-sdk`. REST still declares that historical coordinate, but this is not evidence that the artifact contains the legacy platform/command/workbench API or that it is the correct long-term owner.
+- `AndalusServe` constructs `new GrpcSdkService()` in both normal-port and ephemeral-port server branches. The current `GrpcSdkService` constructor requires `ModelCatalogReader`; both call sites fail compilation. The Runtime Core `ModelCatalogManager` implements `ModelCatalogReader`, but the standalone server currently constructs services outside CDI and has no explicit composition argument for that reader.
+- The failing module is compiled before any claim can be made about the full reactor test suite. The Memory health tests are not identified as the cause by this compiler output.
+
+### Dependency/bootstrap versus source failure
+
+On retry attempt 2, the following workflow stages completed successfully before the all-modules build:
+
+- Framework schema-contract Maven bootstrap.
+- AQLI SPI/SDK publication to Maven Local.
+- Gamelan SPI/executor SDK publication to Maven Local.
+- Framework provider dependency publication.
+- Runtime Core Framework dependency closure installation.
+- Shadow worker protocol, codec, engine and process-transport verification.
+
+The failure is therefore a source/API integration issue at the gRPC adapter boundary, not a failure to fetch those declared bootstrap dependencies. The workflow run is [CI run 50450770092](https://github.com/andalus-ai/andalus/actions/runs/50450770092), attempt 2.
+
+### Required repair sequence
+
+1. Keep the existing protobuf service, RPC, message and field identities unchanged.
+2. Resolve the legacy platform/command contract owners and define the minimum transport-neutral application ports in their owning layer. Do not add the historical AQLI SDK dependency merely to make the old imports resolve.
+3. Make REST, gRPC and CLI consume those same application services where their semantics match; keep product catalog, readiness profiles, SDK-boundary metadata and command registry as distinct data owners.
+4. Fix standalone server composition explicitly: provide a real `ModelCatalogReader` to `GrpcSdkService` through a documented composition root, or move service construction to a CDI-managed host. Do not add a no-argument constructor that fabricates an empty catalog.
+5. Add compile and contract tests for both Quarkus-managed and standalone gRPC composition, plus REST/gRPC parity tests for the retained platform operations.
+6. Re-run the complete Maven reactor and record module/test outcomes. A targeted gRPC compile alone is not acceptance.
+
+**Validation:** CI log inspection for run 50450770092, attempt 2, and source inspection of the gRPC/REST POMs, `AndalusGrpcService`, `AndalusServe`, `GrpcSdkService` and `ModelCatalogManager`. This section records the blocker and migration gate; it does not claim a code fix or a green build.
