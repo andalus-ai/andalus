@@ -2,11 +2,28 @@ package tech.kayys.andalus.runtime.identity;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
+
+import tech.kayys.andalus.health.api.HealthActivation;
+import tech.kayys.andalus.health.api.HealthAggregationPolicy;
+import tech.kayys.andalus.health.api.HealthObservationStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AnpKeyRotationRecoveryHealthCheckTest {
+
+    @Test
+    void exposesStableRequiredPortableComponentDescriptor() {
+        AnpKeyRotationRecoveryHealthCheck check = descriptorOnlyCheck();
+
+        assertEquals("andalus.runtime:anp-key-rotation-recovery", check.descriptor().id().value());
+        assertEquals(HealthActivation.ENABLED, check.descriptor().activation());
+        assertEquals(HealthAggregationPolicy.REQUIRED, check.descriptor().aggregationPolicy());
+    }
 
     @Test
     void reportsNoAgeWhenThereAreNoIncompleteRotations() {
@@ -26,5 +43,68 @@ class AnpKeyRotationRecoveryHealthCheckTest {
         assertEquals(0, AnpKeyRotationRecoveryHealthCheck.oldestPendingAgeSeconds(
                 Instant.parse("2026-12-14T00:01:00Z"),
                 Instant.parse("2026-12-14T00:00:00Z")));
+    }
+
+    @Test
+    void publishesReadableQueueAsUpAndKeepsBacklogAndDeadLetterConditionsDiagnostic() {
+        Instant observedAt = Instant.parse("2026-12-19T10:00:00Z");
+        var observation = AnpKeyRotationRecoveryHealthCheck.toObservation(
+                new PostgresAnpKeyRotationRecoveryQueue.RecoveryStatus(
+                        12, 3, 2, 1, observedAt.minus(Duration.ofMinutes(20))),
+                observedAt,
+                Duration.ofMinutes(15));
+
+        assertEquals(HealthObservationStatus.UP, observation.status());
+        assertEquals("andalus.runtime:anp-key-rotation-recovery", observation.componentId().value());
+        assertEquals(observedAt.plusSeconds(30), observation.expiresAt());
+        assertEquals(Map.of(
+                "pending", "12",
+                "due", "3",
+                "leased", "2",
+                "deadLettered", "1",
+                "oldestPendingAgeSeconds", "1200",
+                "alertDeadLettered", "true",
+                "alertOldestPending", "true",
+                "oldestPendingThresholdSeconds", "900"), observation.details());
+        assertTrue(observation.message().contains("alerts are present"));
+    }
+
+    @Test
+    void keepsHealthyEmptyQueueUpWithoutRaisingAlerts() {
+        Instant observedAt = Instant.parse("2026-12-19T10:00:00Z");
+        var observation = AnpKeyRotationRecoveryHealthCheck.toObservation(
+                new PostgresAnpKeyRotationRecoveryQueue.RecoveryStatus(0, 0, 0, 0, null),
+                observedAt,
+                Duration.ofMinutes(15));
+
+        assertEquals(HealthObservationStatus.UP, observation.status());
+        assertEquals("false", observation.details().get("alertDeadLettered"));
+        assertEquals("false", observation.details().get("alertOldestPending"));
+        assertEquals("-1", observation.details().get("oldestPendingAgeSeconds"));
+        assertFalse(observation.message().contains("alerts"));
+    }
+
+    private static AnpKeyRotationRecoveryHealthCheck descriptorOnlyCheck() {
+        return new AnpKeyRotationRecoveryHealthCheck(
+                new PostgresAnpKeyRotationRecoveryQueue(new UnusedDataSource()),
+                Duration.ofMinutes(15));
+    }
+
+    private static final class UnusedDataSource implements javax.sql.DataSource {
+        @Override public java.sql.Connection getConnection() { throw new UnsupportedOperationException(); }
+        @Override public java.sql.Connection getConnection(String username, String password) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public java.io.PrintWriter getLogWriter() { return null; }
+        @Override public void setLogWriter(java.io.PrintWriter out) { }
+        @Override public void setLoginTimeout(int seconds) { }
+        @Override public int getLoginTimeout() { return 0; }
+        @Override public java.util.logging.Logger getParentLogger() {
+            return java.util.logging.Logger.getGlobal();
+        }
+        @Override public <T> T unwrap(Class<T> iface) throws java.sql.SQLException {
+            throw new java.sql.SQLException("Not a wrapper");
+        }
+        @Override public boolean isWrapperFor(Class<?> iface) { return false; }
     }
 }
