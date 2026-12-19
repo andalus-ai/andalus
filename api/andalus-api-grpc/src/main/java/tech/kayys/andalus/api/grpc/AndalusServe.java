@@ -21,6 +21,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.time.Clock;
+import java.time.Duration;
+import tech.kayys.andalus.model.catalog.ModelCatalogManager;
 import java.util.stream.Collectors;
 import io.vertx.core.Vertx;
 import tech.kayys.andalus.agent.orchestration.graph.resume.VertxAutoResumeListener;
@@ -67,12 +70,16 @@ public class AndalusServe {
         autoResumeListener.onStart(null);
 
         if (startGrpc) {
+            // Standalone mode has no CDI-discovered model sources. Publish an explicit empty
+            // deployment catalog until the host supplies real ModelDescriptorSource instances.
+            ModelCatalogManager modelCatalog = new ModelCatalogManager(
+                    List.of(), Duration.ofSeconds(10), Clock.systemUTC());
             Server server = null;
             try {
                 server = ServerBuilder.forPort(grpcPort)
                         .addService(new AndalusProjectService())
                         .addService(new GrpcSessionService())
-                        .addService(new GrpcSdkService())
+                        .addService(new GrpcSdkService(modelCatalog))
                         .addService(new AndalusCodeService())
                         .build()
                         .start();
