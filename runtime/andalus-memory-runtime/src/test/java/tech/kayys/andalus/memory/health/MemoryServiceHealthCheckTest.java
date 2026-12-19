@@ -20,6 +20,35 @@ import static org.mockito.Mockito.when;
 class MemoryServiceHealthCheckTest {
 
     @Test
+    void livenessRemainsUpWithStableCheckName() {
+        HealthCheckResponse response = healthCheck(mock(RedisAPI.class))
+                .livenessCheck()
+                .call();
+
+        assertThat(response.getName()).isEqualTo("memory-service-liveness");
+        assertThat(response.getStatus()).isEqualTo(Status.UP);
+    }
+
+    @Test
+    void combinedReadinessUsesStableNameAndRedactedFailureReason() {
+        MemoryServiceHealthCheck healthCheck = healthCheck(mock(RedisAPI.class));
+
+        try (MockedStatic<Panache> panache = mockStatic(Panache.class)) {
+            panache.when(() -> Panache.withTransaction(anySupplier()))
+                    .thenReturn(Uni.createFrom().failure(
+                            new IllegalStateException("jdbc://private-host/db credentials=secret")));
+
+            HealthCheckResponse response = healthCheck.readinessCheck().call();
+
+            assertThat(response.getName()).isEqualTo("memory-service-readiness");
+            assertThat(response.getStatus()).isEqualTo(Status.DOWN);
+            assertThat(response.getData().orElseThrow())
+                    .containsEntry("reason", "dependency_probe_failed")
+                    .doesNotContainKey("error");
+        }
+    }
+
+    @Test
     void databaseFailureReturnsStableReasonWithoutExposingExceptionMessage() {
         MemoryServiceHealthCheck healthCheck = healthCheck(mock(RedisAPI.class));
 
