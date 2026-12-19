@@ -1,0 +1,274 @@
+package tech.kayys.andalus.execution;
+
+import java.math.BigInteger;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+/**
+ * Versioned, Runtime-owned description of the state needed to continue an
+ * agent execution. This value is stored in ExecutionCheckpoint metadata and
+ * encoded by the existing allow-listed CheckpointValueCodec.
+ *
+ * <p>It is deliberately a value object: it contains stable identifiers and
+ * immutable revisions, never live provider/tool instances or credentials.
+ * It does not claim that a continuation cursor is executable until the ReAct
+ * loop emits and consumes the same safe-point contract.</p>
+ */
+public record AgentContinuationSnapshot(
+        int schemaVersion,
+        String executionId,
+        String tenantId,
+        String ownerSubject,
+        String principalType,
+        String agentId,
+        String agentRevision,
+        String agentDefinitionSha256,
+        String invocationId,
+        Map<String, Object> normalizedInvocation,
+        ExecutionBudgetSnapshot budget,
+        ReactCursor cursor,
+        ProviderModelReference providerModel,
+        List<ToolReference> tools) {
+
+    public static final int SCHEMA_VERSION = 1;
+    public static final String METADATA_KEY = "andalus.runtime.agent-continuation";
+    private static final Pattern SHA_256 = Pattern.compile("[a-f0-9]{64}");
+    private static final Pattern SECRET_KEY =
+            Pattern.compile("(?i).*(password|passwd|secret|credential|api[-_]?key|access[-_]?token|refresh[-_]?token|private[-_]?key).*");
+
+    public AgentContinuationSnapshot {
+        if (schemaVersion != SCHEMA_VERSION) {
+            throw new IllegalArgumentException("Unsupported agent continuation schema: " + schemaVersion);
+        }
+        requireText(executionId, "executionId");
+        requireText(tenantId, "tenantId");
+        requireText(ownerSubject, "ownerSubject");
+        requireText(principalType, "principalType");
+        requireText(agentId, "agentId");
+        requireText(agentRevision, "agentRevision");
+        requireDigest(agentDefinitionSha256, "agentDefinitionSha256");
+        requireText(invocationId, "invocationId");
+        normalizedInvocation = immutableInvocation(normalizedInvocation);
+        Objects.requireNonNull(budget, "budget");
+        Objects.requireNonNull(cursor, "cursor");
+        Objects.requireNonNull(providerModel, "providerModel");
+        tools = tools == null ? List.of() : List.copyOf(tools);
+    }
+
+    public Map<String, Object> toMetadataValue() {
+        Map<String, Object> value = new LinkedHashMap<>();
+        value.put("schemaVersion", schemaVersion);
+        value.put("executionId", executionId);
+        value.put("tenantId", tenantId);
+        value.put("ownerSubject", ownerSubject);
+        value.put("principalType", principalType);
+        value.put("agentId", agentId);
+        value.put("agentRevision", agentRevision);
+        value.put("agentDefinitionSha256", agentDefinitionSha256);
+        value.put("invocationId", invocationId);
+        value.put("normalizedInvocation", normalizedInvocation);
+        value.put("budget", Map.of(
+                "maxIterations", budget.maxIterations(),
+                "maxInputTokens", budget.maxInputTokens(),
+                "maxOutputTokens", budget.maxOutputTokens(),
+                "deadlineAt", budget.deadlineAt() == null ? "" : budget.deadlineAt().toString()));
+        value.put("cursor", Map.of(
+                "turnIndex", cursor.turnIndex(),
+                "stepIndex", cursor.stepIndex(),
+                "safePoint", cursor.safePoint().name(),
+                "pendingOperationId", cursor.pendingOperationId() == null ? "" : cursor.pendingOperationId()));
+        value.put("providerModel", Map.of(
+                "providerId", providerModel.providerId(),
+                "modelId", providerModel.modelId(),
+                "configurationRevision", providerModel.configurationRevision(),
+                "configurationSha256", providerModel.configurationSha256()));
+        value.put("tools", tools.stream().map(tool -> Map.<String, Object>of(
+                "toolId", tool.toolId(),
+                "revision", tool.revision(),
+                "schemaSha256", tool.schemaSha256())).toList());
+        return Collections.unmodifiableMap(value);
+    }
+
+    public static Optional<AgentContinuationSnapshot> fromMetadata(Map<String, Object> metadata) {
+        if (metadata == null || !metadata.containsKey(METADATA_KEY)) return Optional.empty();
+        Map<?, ?> value = requireMap(metadata.get(METADATA_KEY), "agent continuation");
+        Map<?, ?> budgetValue = requireMap(value.get("budget"), "budget");
+        Map<?, ?> cursorValue = requireMap(value.get("cursor"), "cursor");
+        Map<?, ?> providerValue = requireMap(value.get("providerModel"), "providerModel");
+        List<ToolReference> tools = new ArrayList<>();
+        Object rawTools = value.get("tools");
+        if (!(rawTools instanceof List<?> list)) throw invalid("tools", "a list");
+        for (Object rawTool : list) {
+            Map<?, ?> tool = requireMap(rawTool, "tool");
+            tools.add(new ToolReference(
+                    string(tool, "toolId"), string(tool, "revision"), string(tool, "schemaSha256")));
+        }
+        Object invocation = value.get("normalizedInvocation");
+        Map<?, ?> rawInvocation = requireMap(invocation, "normalizedInvocation");
+        Map<String, Object> invocationMap = new LinkedHashMap<>();
+        rawInvocation.forEach((key, item) -> {
+            if (!(key instanceof String text)) throw invalid("normalizedInvocation key", "a string");
+            invocationMap.put(text, item);
+        });
+        return Optional.of(new AgentContinuationSnapshot(
+                Math.toIntExact(number(value, "schemaVersion")),
+                string(value, "executionId"),
+                string(value, "tenantId"),
+                string(value, "ownerSubject"),
+                string(value, "principalType"),
+                string(value, "agentId"),
+                string(value, "agentRevision"),
+                string(value, "agentDefinitionSha256"),
+                string(value, "invocationId"),
+                invocationMap,
+                new ExecutionBudgetSnapshot(
+                        number(budgetValue, "maxIterations"),
+                        number(budgetValue, "maxInputTokens"),
+                        number(budgetValue, "maxOutputTokens"),
+                        optionalInstant(budgetValue, "deadlineAt")),
+                new ReactCursor(
+                        number(cursorValue, "turnIndex"),
+                        number(cursorValue, "stepIndex"),
+                        SafePoint.valueOf(string(cursorValue, "safePoint")),
+                        emptyToNull(string(cursorValue, "pendingOperationId"))),
+                new ProviderModelReference(
+                        string(providerValue, "providerId"),
+                        string(providerValue, "modelId"),
+                        string(providerValue, "configurationRevision"),
+                        string(providerValue, "configurationSha256")),
+                tools));
+    }
+
+    private static Map<String, Object> immutableInvocation(Map<String, Object> source) {
+        Objects.requireNonNull(source, "normalizedInvocation");
+        Map<String, Object> copy = new LinkedHashMap<>();
+        source.forEach((key, value) -> {
+            requireText(key, "normalizedInvocation key");
+            if (SECRET_KEY.matcher(key).matches()) {
+                throw new IllegalArgumentException("Credential-like invocation field is not checkpointable: " + key);
+            }
+            copy.put(key, immutableValue(value, key));
+        });
+        return Collections.unmodifiableMap(copy);
+    }
+
+    private static Object immutableValue(Object value, String path) {
+        if (value == null || value instanceof String || value instanceof Boolean
+                || value instanceof Byte || value instanceof Short || value instanceof Integer
+                || value instanceof Long || value instanceof BigInteger || value instanceof java.math.BigDecimal
+                || value instanceof Instant) return value;
+        if (value instanceof Double number) {
+            if (!Double.isFinite(number)) throw new IllegalArgumentException("Non-finite invocation number at " + path);
+            return java.math.BigDecimal.valueOf(number);
+        }
+        if (value instanceof Float number) {
+            if (!Float.isFinite(number)) throw new IllegalArgumentException("Non-finite invocation number at " + path);
+            return java.math.BigDecimal.valueOf(number.doubleValue());
+        }
+        if (value instanceof List<?> list) {
+            List<Object> copy = new ArrayList<>(list.size());
+            for (int i = 0; i < list.size(); i++) copy.add(immutableValue(list.get(i), path + "[" + i + "]"));
+            return Collections.unmodifiableList(copy);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            map.forEach((key, item) -> {
+                if (!(key instanceof String text)) throw new IllegalArgumentException(path + " map keys must be strings");
+                if (SECRET_KEY.matcher(text).matches()) {
+                    throw new IllegalArgumentException("Credential-like invocation field is not checkpointable: " + text);
+                }
+                copy.put(text, immutableValue(item, path + "." + text));
+            });
+            return Collections.unmodifiableMap(copy);
+        }
+        throw new IllegalArgumentException("Unsupported invocation value at " + path + ": " + value.getClass().getName());
+    }
+
+    private static void requireDigest(String value, String field) {
+        requireText(value, field);
+        if (!SHA_256.matcher(value).matches()) throw new IllegalArgumentException(field + " must be a lowercase SHA-256 hex digest");
+    }
+
+    private static String requireText(String value, String field) {
+        Objects.requireNonNull(value, field);
+        if (value.isBlank()) throw new IllegalArgumentException(field + " must not be blank");
+        return value;
+    }
+
+    private static Map<?, ?> requireMap(Object value, String field) {
+        if (!(value instanceof Map<?, ?> map)) throw invalid(field, "an object");
+        return map;
+    }
+
+    private static String string(Map<?, ?> map, String field) {
+        Object value = map.get(field);
+        if (!(value instanceof String text)) throw invalid(field, "a string");
+        return text;
+    }
+
+    private static long number(Map<?, ?> map, String field) {
+        Object value = map.get(field);
+        if (value instanceof BigInteger integer) return integer.longValueExact();
+        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+            return ((Number) value).longValue();
+        }
+        throw invalid(field, "an integer");
+    }
+
+    private static Instant optionalInstant(Map<?, ?> map, String field) {
+        String value = string(map, field);
+        return value.isEmpty() ? null : Instant.parse(value);
+    }
+
+    private static String emptyToNull(String value) {
+        return value.isEmpty() ? null : value;
+    }
+
+    private static IllegalArgumentException invalid(String field, String expected) {
+        return new IllegalArgumentException("Agent continuation field '" + field + "' must be " + expected);
+    }
+
+    public record ExecutionBudgetSnapshot(long maxIterations, long maxInputTokens,
+            long maxOutputTokens, Instant deadlineAt) {
+        public ExecutionBudgetSnapshot {
+            if (maxIterations < 0 || maxInputTokens < 0 || maxOutputTokens < 0) {
+                throw new IllegalArgumentException("Execution budget limits must not be negative");
+            }
+        }
+    }
+
+    public record ReactCursor(long turnIndex, long stepIndex, SafePoint safePoint,
+            String pendingOperationId) {
+        public ReactCursor {
+            if (turnIndex < 0 || stepIndex < 0) throw new IllegalArgumentException("ReAct cursor indexes must not be negative");
+            Objects.requireNonNull(safePoint, "safePoint");
+        }
+    }
+
+    public enum SafePoint { BETWEEN_MODEL_AND_TOOL, BETWEEN_TOOL_AND_MODEL, AFTER_TOOL_RESULT }
+
+    public record ProviderModelReference(String providerId, String modelId,
+            String configurationRevision, String configurationSha256) {
+        public ProviderModelReference {
+            requireText(providerId, "providerId");
+            requireText(modelId, "modelId");
+            requireText(configurationRevision, "configurationRevision");
+            requireDigest(configurationSha256, "configurationSha256");
+        }
+    }
+
+    public record ToolReference(String toolId, String revision, String schemaSha256) {
+        public ToolReference {
+            requireText(toolId, "toolId");
+            requireText(revision, "revision");
+            requireDigest(schemaSha256, "schemaSha256");
+        }
+    }
+}
