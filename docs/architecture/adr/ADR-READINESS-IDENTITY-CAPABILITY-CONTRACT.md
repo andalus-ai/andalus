@@ -75,3 +75,46 @@ The module POM directly declares Quarkus Arc and other runtime-oriented dependen
 **Implementation correction:** evolve the existing `andalus-observability` health package additively after auditing its consumers and compatibility obligations. Do not add a second registry or a duplicate health package. Determine whether the module can be made dependency-neutral by moving Quarkus-specific implementation dependencies out, or whether the existing public contract belongs in an already suitable neutral API module. Do not create a new module without dependency-graph evidence. Preserve existing HealthCheck.name() and isEnabled() semantics; do not overload them as the new stable ID or policy. Keep MicroProfile Health and Quarkus types out of Framework public signatures. Runtime separately implements the adapter because no HealthRegistry implementation is currently present.
 
 **Evidence:** [Framework HealthRegistry](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthRegistry.java), [HealthCheck](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthCheck.java), [HealthResult](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthResult.java), [andalus-observability POM](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/pom.xml).
+
+
+## Runtime source audit: MicroProfile Health adapter constraints (2026-12-19)
+
+A direct source/POM inspection of the current main tree confirms the following implementation constraints. This is an audit update only; it does not change health behavior.
+
+### Current source behavior verified
+
+- `AgentRuntimeRegistrationReadiness` is an `@ApplicationScoped` CDI bean whose `@Readiness` method returns a `HealthCheck`. Its state machine is `NOT_CONFIGURED`, `STARTING`, `READY`, `DEGRADED`, `STOPPED`; only `NOT_CONFIGURED` and `READY` report UP. The check is registered even when distributed registration is not configured, and its current response name is `agent-runtime-registration`.
+- `PostgresExecutionCheckpointReadinessCheck` is a class-level `@Readiness` `HealthCheck`, gated by `@IfBuildProperty(name = "andalus.execution.checkpoint-store", stringValue = "postgres")`. It verifies schema through the store and emits bounded reason codes rather than exception text.
+- `FeedbackEvidenceReadinessCheck` is an unconditional class-level `@Readiness` check. It resolves a `DataSource` through CDI and verifies the admitted-feedback ledger schema. Its UP response name is `feedback-admitted-ledger`, while its DOWN response name is `feedback-evidence-store`; the source identity is therefore state-dependent. It emits bounded reason codes.
+- `ShadowEvaluationTrustReadinessCheck` is an unconditional class-level `@Readiness` check. It requires exactly one datasource, verifier, public-key resolver, byte-only artifact resolver and execution boundary; it rejects isolation levels other than CONTAINER or MICRO_VM and verifies the trust-registry schema. Its response name is stable and its failure reasons are bounded.
+- `MemoryServiceHealthCheck` contributes one `@Liveness` check and three `@Readiness` checks: a combined database+Redis check, plus separate database and Redis checks. The combined and individual checks execute overlapping dependency probes. The checks synchronously block with `await().indefinitely()`; failure paths expose `e.getMessage()` in health response data. This violates the target bounded-diagnostic policy and risks leaking infrastructure details. The memory POM must also be checked for an explicit SmallRye/MicroProfile Health dependency rather than relying on an incidental transitive API.
+- `andalus-runtime-core` declares `quarkus-smallrye-health` directly and contains Quarkus/MicroProfile health integration. The separate `andalus-runtime` module also declares `quarkus-smallrye-health`. The source tree therefore has more than one Quarkus-facing runtime composition area; the adapter must be placed at the actual application composition boundary, not copied into each module.
+
+### Integration rules
+
+1. Consume the existing SmallRye/MicroProfile Health registry/result source once. Do not create another CDI scanner, `HealthRegistry`, scheduled probe loop or duplicate database/network checks.
+2. Keep the native `/q/health/ready`, `/q/health/live` and existing SmallRye response shape/status semantics unchanged in the first integration increment. The portable aggregate is a separate projection until explicit parity and migration tests prove otherwise.
+3. Use a source-name alias table only as adapter metadata. Map both feedback response names to one stable component ID; reject unknown/ambiguous aliases rather than silently dropping or double-counting them.
+4. Supply activation and REQUIRED/OPTIONAL/DIAGNOSTIC_ONLY policy from host-owned capability configuration. Do not infer optionality from CDI Instance absence, `@IfBuildProperty` absence, or a check's UP response. The PostgreSQL build-property gate is evidence of one explicit gate; feedback and shadow evaluation currently lack equivalent gates.
+5. Do not translate MicroProfile Health DOWN into DEGRADED merely because a legacy source uses a degraded state. Preserve the source's observable state; the portable evaluator's policy remains responsible for whether a non-UP required observation blocks readiness.
+6. Sanitize at the Runtime adapter boundary and separately fix the Memory Runtime raw exception-message exposure. A portable adapter must not assume every producer already redacts its response data.
+7. Avoid synchronously rerunning probes while adapting results. Preserve source collection timing and add explicit collection freshness only where the source API provides a trustworthy timestamp; otherwise the Runtime collector must own one bounded collection instant and timeout policy.
+
+### Required implementation sequence
+
+- First, make Memory Runtime diagnostics bounded and remove overlapping readiness contributions only through a compatibility-tested decision; do not silently alter native readiness.
+- Add an explicit host capability/activation configuration model for feedback evidence and shadow evaluation.
+- Implement one Runtime-side collector/mapper over SmallRye Health observations with stable aliases, safe metadata allowlists, and a bounded collection lifecycle.
+- Add Quarkus integration tests for CDI discovery, build-property gating, status-dependent aliases, native endpoint parity, timeout behavior, redaction and required/optional/diagnostic aggregate semantics.
+- Verify the Memory Runtime dependency closure explicitly and declare its health API/extension dependency directly where required.
+
+### Evidence inspected
+
+- `runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/coordination/discovery/AgentRuntimeRegistrationReadiness.java`
+- `runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/PostgresExecutionCheckpointReadinessCheck.java`
+- `runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/runtime/learning/FeedbackEvidenceReadinessCheck.java`
+- `runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/runtime/learning/ShadowEvaluationTrustReadinessCheck.java`
+- `runtime/andalus-memory-runtime/src/main/java/tech/kayys/andalus/memory/health/MemoryServiceHealthCheck.java`
+- `runtime/andalus-runtime-core/pom.xml` and `runtime/andalus-runtime/pom.xml`
+
+No code, endpoint, configuration or dependency changed in this audit update. No Maven build or tests were run.
