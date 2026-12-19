@@ -464,3 +464,11 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Reject duplicate logical provider IDs across different provider instances before mutating dispatch. Deduplicate repeated references to the same extension instance.
 - Keep global CDI provider composition separate from plugin lifecycle composition; prevent double registration when a Runtime host eventually combines them.
 - Runtime lifecycle integration must retain exact provider/adaptor handles, stop admission, unregister exact wrappers, drain, and only then release plugin/provider resources. A drain timeout or interruption must veto shutdown and retain handles for retry.
+
+## Provider lifecycle cleanup and retry guardrails
+
+- Use Framework PluginLifecycleObserver.afterStopped only to release handles after the delegate has successfully stopped the corresponding plugin. Never clear ownership on beforeStopping or merely because the plugin was requested to stop.
+- Keep provider handles when drain, delegate shutdown, or post-stop cleanup fails. Repeated lifecycle calls must be idempotent and retry only outstanding work.
+- Unregister with DefaultInferenceRuntime.unregisterProvider(providerId, expectedAdapter) so a stale callback cannot remove a replacement registration. Do not add lifecycle mutation methods to portable InferenceRuntime.
+- Before wiring plugin-owned providers into the Runtime composition root, resolve the CDI-global provider overlap explicitly. Do not let the same extension instance be independently registered by both global CDI composition and plugin lifecycle.
+- A drain timeout/interruption must veto plugin shutdown. Close admission and withdraw the exact wrapper before waiting; do not release delegate resources until drain completes.
