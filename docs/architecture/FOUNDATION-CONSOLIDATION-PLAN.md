@@ -114,3 +114,8 @@ A source audit, targeted test or successful compile does not prove the complete 
 - **Implementation gate:** inspect Framework for an existing neutral health/readiness contract; add the missing contract there first if none exists. Then implement a Runtime adapter over MicroProfile Health, map every current check exactly once, and add unit/Quarkus integration tests for activation, duplicate/overlap, unknown/unavailable, freshness, redaction and optional integrations before exposing an aggregate endpoint.
 
 This is an architecture decision and implementation contract, not a claim that the Framework API, Runtime adapter or aggregate endpoint already exists. See docs/architecture/adr/ADR-READINESS-IDENTITY-CAPABILITY-CONTRACT.md.
+
+
+### Framework health abstraction audit (2026-12-19)
+
+Framework already contains initial HealthCheck, HealthRegistry, HealthResult, HealthStatus, ReadinessCheck and LivenessCheck contracts in andalus-observability. The repository-wide search found no HealthRegistry implementation and no in-repository consumer of that registry. Its current name/isEnabled model and four result states do not express stable component IDs, capability activation/policy, unavailable/not-applicable states or freshness. The module POM also declares Quarkus Arc directly. Therefore the readiness contract must evolve from this existing surface (or be separated only after a dependency-boundary review); do not create a parallel registry or assume the existing registry is already wired. Public contract signatures must remain free of MicroProfile Health and Quarkus types. Preserve existing raw MicroProfile Health endpoints while the adapter is introduced.
