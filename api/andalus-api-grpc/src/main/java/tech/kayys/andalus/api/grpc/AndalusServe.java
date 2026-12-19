@@ -90,7 +90,7 @@ public class AndalusServe {
                 server = ServerBuilder.forPort(0)
                         .addService(new AndalusProjectService())
                         .addService(new GrpcSessionService())
-                        .addService(new GrpcSdkService())
+                        .addService(new GrpcSdkService(modelCatalog))
                         .addService(new AndalusCodeService())
                         .build()
                         .start();
