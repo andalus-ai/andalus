@@ -1,0 +1,250 @@
+# Durable Agent Execution Recovery — M1 Design
+
+- **Status:** Proposed implementation contract; documentation only.
+- **Date:** 2026-12-19
+- **Owners:** Andalus Framework and Runtime maintainers
+- **Related:** Framework ADR-0002, ADR-0003, ADR-0004; Framework `EXECUTION-RECOVERY-CONSUMER-MAP.md`; Runtime `FOUNDATION_CONSOLIDATION_AUDIT.md`.
+- **Scope:** ReAct-style agent execution recovery in Andalus Runtime, using existing Framework checkpoint contracts.
+- **Non-goal:** Replacing Gamelan, creating a second workflow engine, or introducing a second generic checkpoint/recovery SPI.
+
+## 1. Outcome
+
+A resumed execution must continue useful agent work from a validated safe point. Changing a status from PAUSED to RUNNING is not resume.
+
+The M1 implementation is complete only when a process can:
+1. Start an agent execution with a stable, recoverable execution plan.
+2. Reach a documented cooperative safe point.
+3. Commit a complete checkpoint before reporting PAUSED.
+4. Terminate the process.
+5. Start a new Runtime process and resolve the exact compatible execution dependencies.
+6. Restore the checkpoint and continue from the recorded cursor.
+7. Avoid silently repeating non-idempotent external side effects.
+8. Reject stale, corrupt, unsupported, unauthorized or incomplete recovery attempts with typed failures.
+
+Durability claims must name the supported failure model. An in-memory store is process-local and must never be represented as crash-resumable.
+
+## 2. Current source facts and blockers
+
+The source audit at the current Runtime main snapshot confirms:
+
+- `AgentExecutionService.resume(...)` loads the Runtime lifecycle checkpoint (falling back to the legacy Framework Runtime-SPI AgentContext store only when no lifecycle checkpoint exists), verifies owner metadata, constructs `DefaultAgentExecution` with a null `AgentDefinition` and an empty provider list, then calls `resume()`.
+- `DefaultAgentExecution.resume()` only transitions PAUSED to RUNNING.
+- `DefaultAgentExecution.execute()` expects PENDING to RUNNING. It is not a continuation entry point after resume has already transitioned the execution to RUNNING.
+- The inspected resume path does not restart the ReAct loop.
+- `pause()` transitions the live status before persisting the checkpoint and legacy context copy. It does not first quiesce in-flight model/tool work at a safe point.
+- The Runtime currently has a versioned, allow-listed `AgentContextCheckpointCodec` and `ExecutionCheckpointEnvelopeCodec`. Reuse them; do not create another generic object-graph serializer.
+- The Runtime-local lifecycle checkpoint record/store and the Framework execution checkpoint API are distinct. No lossless adapter from the Runtime envelope to Framework's opaque-byte `andalus-execution-api` checkpoint contract has been confirmed.
+- Runtime checkpoint writes and legacy AgentContext writes are sequential, not one transaction. They can diverge.
+- The Runtime's generic `AgentRegistry` and Framework `AgentDefinition` value do not establish immutable historical definition revisions.
+- Current model registries and tool resolvers resolve live/current resources; they do not prove that historical provider/model/tool configuration can be reconstructed.
+- A physical `ResourceLease` is not an execution-worker lease or fencing token.
+
+These are source-level findings. The full Runtime CI baseline is currently failing for separate build/classpath issues; no production recovery behavior is certified by this design.
+
+## 3. Contract ownership — reuse before extending
+
+### Framework
+
+Reuse the existing portable contract in `andalus-execution-api`:
+
+- `tech.kayys.andalus.execution.checkpoint.ExecutionCheckpoint`
+- `tech.kayys.andalus.execution.checkpoint.CheckpointStore`
+- `CheckpointManifest` and `CheckpointIntegrity`
+- `AttemptId` and the existing sequenced append semantics
+
+The Framework envelope already provides immutable payload bytes, attempt identity, monotonic sequence, integrity metadata and an atomic append port. It is the canonical checkpoint envelope/persistence port.
+
+Do not add:
+- another generic `CheckpointStore`;
+- another generic `RecoveryCoordinator` or `CheckpointRestorer` API;
+- a fabricated `ExecutionCursor`/workflow cursor for a ReAct loop;
+- a new Framework lifecycle enum before mapping existing lifecycle contracts and consumers.
+
+The generic Framework `CheckpointRestorer` is not a complete ReAct continuation API. The Framework's `ExecutionDurableState`/`ExecutionCursor` are not interchangeable with a ReAct conversation/tool continuation cursor.
+
+### Runtime
+
+Runtime owns:
+- ReAct execution orchestration and safe-point policy;
+- the versioned agent-continuation payload DTO and codec;
+- adaptation to the Framework checkpoint envelope/store;
+- persistence schema and concrete database adapters;
+- definition/provider/tool revision resolution;
+- worker lease and fencing;
+- tool invocation ledger and side-effect reconciliation;
+- authorization revalidation and operational recovery workers.
+
+A Runtime extension port for host-owned immutable agent-definition revisions may be needed. Before adding it, confirm the actual definition source/registry consumers. If required, keep it narrow, Runtime-local and optional for embedded deployments; record it in the API-surface inventory as a candidate adapter SPI. Do not promote `AgentDefinition` itself into a persistence repository.
+
+## 4. Recovery record model
+
+The Runtime payload is an explicit, versioned DTO encoded into Framework `ExecutionCheckpoint.payload()`. It is not a serialized live Java object graph.
+
+The payload must describe these groups:
+
+| Group | Required information | Rules |
+|---|---|---|
+| Identity | execution ID, tenant ID, owner subject, principal type, session/correlation IDs | Ownership metadata is audit context, never an authorization grant. |
+| Definition | stable agent identity, immutable content revision/digest, compatibility identifier | A metadata version string is insufficient unless the host proves immutability. |
+| Invocation | normalized request snapshot, execution budget/deadline policy, caller-visible options | Apply explicit size limits and sensitive-data policy. |
+| Agent context | existing AgentContext codec payload, schema version and referenced artifacts | Reuse allow-listed codecs; fail on unsupported values. |
+| Continuation | execution phase, ReAct turn/iteration, safe-point kind, loop cursor, pending operation reference | Must be a real continuation point emitted by the execution loop, not inferred from status. |
+| Inference | requested and resolved provider/model IDs, immutable configuration revision/digest, routing mode | Never persist provider instances, credentials, API keys or secret values. Re-resolve secrets at recovery. |
+| Tools | tool identity/version/schema digest, invocation ID, idempotency key and outcome reference | Do not replay an uncertain side effect without idempotency or reconciliation. |
+| Resources | artifact/cache/memory/document references needed for correctness | Separate required resources from optional performance caches. |
+| Lifecycle | status, phase, attempt ID, checkpoint sequence, timestamps, deadline and cancellation reason | Framework envelope owns AttemptId, sequence, timestamp and payload integrity. |
+| Compatibility | payload schema ID/version, producer Runtime version, Framework contract compatibility range | Unknown future/unsupported versions fail closed or use an explicit migration. |
+
+The DTO must distinguish:
+- required state from rebuildable hints;
+- absent from empty values;
+- pending operation from completed operation;
+- a known failed tool call from an unknown/indeterminate outcome;
+- a complete context from a truncated context.
+
+No secrets or authorization grants are restored from checkpoint contents.
+
+## 5. Safe-point and pause protocol
+
+Pause is cooperative suspension, not a status mutation.
+
+1. Validate caller ownership and current execution state.
+2. Atomically request PAUSING (or an equivalent internal pause-request state).
+3. Stop scheduling new model calls and tool invocations.
+4. Let the active operation reach a supported safe point within a bounded deadline.
+5. Capture the continuation cursor and all state required to continue.
+6. Persist the authoritative checkpoint and its required resource references.
+7. Confirm the worker is quiescent and its lease/fencing generation is relinquished or transferred.
+8. Commit PAUSED and publish the pause result only after the authoritative checkpoint is committed.
+
+If a provider/tool cannot reach a safe point, the operation must return a typed unsupported/timeout/failure result. It must not claim PAUSED while background work can still mutate the execution.
+
+Initial M1 scope should support safe points between model/tool operations. Suspending an in-flight HTTP request, provider stream or arbitrary tool process is a separate capability and must be explicitly advertised by that adapter.
+
+## 6. Resume and worker recovery protocol
+
+1. Authenticate the new caller and re-authorize access to the execution under current tenant policy.
+2. Acquire an execution-scoped lease with a monotonically increasing fencing generation. Do not reuse physical ResourceLease without proving identical semantics.
+3. Load the latest authoritative Framework checkpoint and validate ID, sequence, checksum, manifest, payload schema and referenced resources.
+4. Resolve the exact immutable agent-definition revision. If it is unavailable, incompatible or revoked, fail with a typed recovery error; never silently use the latest definition.
+5. Resolve provider/model and tool descriptors against persisted stable IDs/revisions and current policy. Re-resolve secret references from the configured secret facility.
+6. Revalidate current authorization, tool permissions, tenant boundaries, budgets and deadline. A checkpoint does not grant permissions.
+7. Reconcile every tool invocation whose outcome is pending or unknown.
+8. Restore AgentContext using the existing allow-listed codec and restore the actual ReAct continuation cursor.
+9. Restore attempt identity and advance fencing generation. Reject stale workers and stale writes.
+10. Transition RECOVERING to RUNNING through the single lifecycle arbiter, then schedule continuation from the cursor.
+11. Persist subsequent checkpoints with strictly increasing sequence and idempotent append semantics.
+
+If any required state is absent, corrupt, truncated, incompatible or no longer authorized, fail explicitly. Do not manufacture a new agent execution from a partial AgentContext.
+
+## 7. Tool side-effect semantics
+
+Exactly-once execution of arbitrary external side effects cannot be promised by checkpointing alone.
+
+Before dispatching a tool:
+- persist an invocation identity and idempotency key;
+- record the tool revision/schema digest and a safe reference to the validated input;
+- record dispatch intent before the external side effect.
+
+After dispatch:
+- persist the result reference and terminal invocation state;
+- use the tool's idempotency/reconciliation capability after uncertain failure;
+- if outcome is indeterminate and the tool cannot reconcile, stop automatic replay and surface an operator/application decision.
+
+The initial implementation may provide at-least-once delivery only for explicitly idempotent/reconcilable tools. Non-idempotent tools without reconciliation must block automatic recovery across an uncertain dispatch boundary.
+
+Do not store full sensitive tool inputs/outputs in the checkpoint by default. Use protected payload storage and references with retention controls.
+
+## 8. One authoritative checkpoint path
+
+The Framework execution checkpoint store is the target authority.
+
+Migration sequence:
+1. Keep the current Runtime and legacy stores readable.
+2. Add a lossless Runtime payload-to-Framework-envelope adapter with deterministic encoding and manifest generation.
+3. Add compatibility tests that prove old Runtime checkpoints can be read/migrated without loss.
+4. Switch new writes to the canonical Framework store only after adapter conformance and durable integration tests pass.
+5. Use an outbox/reconciliation record if event ledger or audit projections cannot share the checkpoint transaction.
+6. Retain the legacy AgentContext store as a read fallback for a documented compatibility window.
+7. Remove legacy writes only after all supported readers and rollback procedures no longer depend on them.
+
+Do not dual-write two equal authorities indefinitely. Do not mark PAUSED before the authoritative checkpoint commit.
+
+## 9. Lifecycle arbitration and fencing
+
+All live lifecycle transitions (start, pause request, pause completion, resume, cancel, complete, fail) must pass through one per-execution arbiter with compare-and-set/transaction semantics.
+
+The arbiter must:
+- reject illegal transitions;
+- guarantee one terminal outcome wins;
+- make duplicate/late callbacks idempotent;
+- separate checkpoint hydration from live transitions;
+- reject writes from a stale fencing generation;
+- preserve a stable outcome for the caller even when callbacks race.
+
+A persisted checkpoint restore is not a live transition and must use a restricted hydration path.
+
+## 10. Implementation slices
+
+| Slice | Scope | Exit evidence |
+|---|---|---|
+| M1.0 | Characterize current execution, checkpoint writers/readers, ReAct loop callback and safe points | Source call graph, characterization tests, explicit unsupported cases |
+| M1.1 | Runtime recovery DTO and deterministic codec, reusing existing codec stack | Round-trip, compatibility, corruption, bounds and schema tests |
+| M1.2 | Adapter to Framework checkpoint envelope/store | Framework conformance tests, sequence/integrity tests, legacy migration tests |
+| M1.3 | Immutable definition/provider/tool revision resolution | Restart test resolves same revisions or fails closed |
+| M1.4 | Safe pause and continuation cursor | Pause test proves no further work occurs after PAUSED |
+| M1.5 | Tool invocation ledger and reconciliation | Crash-before-dispatch, crash-after-dispatch, duplicate delivery and unknown-outcome tests |
+| M1.6 | Worker lease/fencing and restart recovery | Two-worker race test; stale worker cannot write or invoke tools |
+| M1.7 | Process-restart and deployment verification | Kill/restart test using configured durable store and documented failure model |
+
+Do not implement all slices in one class or one PR. Keep codecs, resolvers, lifecycle arbitration, persistence adapters, tool ledger and recovery worker separate and composable.
+
+## 11. Required tests
+
+### Characterization and state
+- Public service resume must continue the same logical run, not merely return RUNNING.
+- Calling normal `execute()` after resume must not be used as a workaround.
+- Pause request racing with model completion.
+- Pause request racing with tool dispatch/return.
+- Cancel racing with completion/failure.
+- Duplicate and late callbacks preserve the winning terminal state.
+- Failed checkpoint persistence never reports PAUSED.
+
+### Serialization and compatibility
+- Full AgentContext round-trip through the existing codecs.
+- Stable definition revision, attempt ID, sequence, model/tool references and continuation cursor round-trip.
+- Unknown schema, unknown tagged value, checksum mismatch, missing artifact and truncated history fail deterministically.
+- Bounded payload size, history depth and artifact references.
+
+### Side effects and concurrency
+- Crash before tool dispatch.
+- Crash after dispatch but before outcome persistence.
+- Replay with same idempotency key.
+- Unknown side-effect outcome blocks unsafe automatic replay.
+- Two workers race to recover; only current fencing generation can mutate state or dispatch work.
+- Stale checkpoint sequence and duplicate checkpoint ID are rejected.
+
+### Integration
+- Database restart test using the configured durable adapter.
+- Re-authorize a resumed execution under changed permissions.
+- Missing/revoked agent revision fails closed.
+- Missing provider/model revision fails closed or uses an explicitly approved migration policy.
+- Tenant A cannot load/resume Tenant B execution.
+- Clean Framework and Runtime reactor builds against pinned commits.
+
+## 12. M1 completion criteria
+
+M1 is not complete until all of the following are evidenced:
+
+- A single documented authoritative checkpoint envelope/store path.
+- Real ReAct continuation cursor and tested safe-point semantics.
+- Stable immutable definition and dependency resolution.
+- Durable checkpoint integrity, sequence and schema compatibility.
+- No status-only pause/resume behavior advertised as durable recovery.
+- No unsafe replay of uncertain non-idempotent side effects.
+- Execution lease/fencing prevents concurrent active recovery.
+- Current authorization is re-evaluated on resume.
+- Process termination/restart test passes against the declared durable storage configuration.
+- Runtime and Framework CI/builds pass on pinned revisions.
+
+Until then, advertise the capability accurately: lifecycle status restoration and context checkpointing are not equivalent to durable agent continuation.
