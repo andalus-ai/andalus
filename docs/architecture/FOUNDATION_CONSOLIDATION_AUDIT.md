@@ -370,3 +370,22 @@ The proposed Runtime implementation contract is documented in [DURABLE_AGENT_EXE
 6. Prove process restart recovery against the declared durable store before advertising durable resume.
 
 No Runtime production behavior was changed by the M1 design document.
+
+
+
+### 12.1 Post-merge clarification — gRPC facade is a cross-transport ownership gate (2026-12-19)
+
+The follow-up inspection of the Framework repository and the decoded CI job log narrows the gRPC failure diagnosis. Runtime CI run [#50437624954](https://github.com/andalus-ai/andalus/actions/runs/50437624954), associated with the M1 design PR head, completed the Framework/schema/AQLI/Gamelan bootstrap and the focused shadow-worker verification successfully, then failed in the all-module Maven build. The compiler reports that `tech.kayys.andalus.client`, `tech.kayys.andalus.command` and `tech.kayys.andalus.workbench` do not exist on the `andalus-api-grpc` compile classpath.
+
+This is not safely repaired by adding the orphan `andalus-command` artifact or restoring `tech.kayys.andalus:andalus-aqli-sdk`:
+
+- `AndalusGrpcService` imports the legacy client/platform/command/workbench facade. The current Runtime `andalus-sdk` is a different API surface and is not a drop-in replacement.
+- REST `PlatformResource` and `CommandResource`, plus the Runtime CLI, consume the same legacy facade family. A gRPC-only dependency fix would leave the other transports unresolved or semantically divergent.
+- Framework `framework/andalus-command` is not included in the default Framework reactor. Its POM declares a parent version that does not match the parent reached by its relative path, has no dependencies for its imported client/workbench types, and its sources refer to legacy types whose declarations were not found in the current Framework source tree.
+- The current Framework command helper is not an authoritative command registry or host application service. Its discovery utility filters a supplied workbench model; it does not own command registration, tenant scope, persistence or authorization.
+
+**Corrected implementation order:** treat this as a cross-transport application-boundary migration. First freeze REST/protobuf/CLI compatibility evidence and identify historical artifact ownership and supported consumers. Then identify transport-neutral semantic owners for Runtime status/readiness, host-owned product catalog/profile metadata, SDK-boundary metadata and host command/workbench discovery. Define only the minimal application ports in their owning layer, then migrate REST, gRPC and CLI together with parity, authorization, tenant-isolation and unavailable/empty-state tests. Do not add the old SDK, activate the orphan command module, invent compatibility classes or remove existing wire contracts as a CI workaround.
+
+This correction supersedes item 1 in the earlier **M1 sequencing** list above: the current CI blocker is not a simple missing Framework dependency/bootstrap entry. It is gated on resolving the shared legacy facade's source and semantic ownership. M1.0 characterization work may proceed independently, but full-reactor green status remains a separate prerequisite before recovery implementation is merged.
+
+**Validation:** decoded workflow job logs for run #50437624954; inspected Runtime gRPC POM/service and root POM; inspected Framework command POM/source/README and default reactor; reviewed the existing REST/gRPC/CLI ownership audit. Documentation only; no Maven build or tests are claimed.
