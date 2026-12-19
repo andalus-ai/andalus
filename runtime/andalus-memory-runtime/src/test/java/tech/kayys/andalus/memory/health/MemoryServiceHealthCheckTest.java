@@ -11,6 +11,10 @@ import org.mockito.MockedStatic;
 import java.util.List;
 import java.util.function.Supplier;
 
+import tech.kayys.andalus.health.api.HealthActivation;
+import tech.kayys.andalus.health.api.HealthAggregationPolicy;
+import tech.kayys.andalus.health.api.HealthObservationStatus;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -18,6 +22,40 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 class MemoryServiceHealthCheckTest {
+
+    @Test
+    void portableProbeIsOneRequiredAggregateForBothDependencies() {
+        MemoryServiceHealthCheck healthCheck = healthCheck(mock(RedisAPI.class));
+
+        assertThat(healthCheck.descriptor().id().value())
+                .isEqualTo("andalus.memory:required-dependencies");
+        assertThat(healthCheck.descriptor().activation()).isEqualTo(HealthActivation.ENABLED);
+        assertThat(healthCheck.descriptor().aggregationPolicy())
+                .isEqualTo(HealthAggregationPolicy.REQUIRED);
+    }
+
+    @Test
+    void portableProbeReportsBothDependenciesOnlyAfterBothChecksSucceed() {
+        RedisAPI redis = mock(RedisAPI.class);
+        when(redis.ping(List.of("PONG")))
+                .thenReturn(Uni.createFrom().item(mock(io.vertx.redis.client.Response.class)));
+        MemoryServiceHealthCheck healthCheck = healthCheck(redis);
+
+        try (MockedStatic<Panache> panache = mockStatic(Panache.class)) {
+            panache.when(() -> Panache.withTransaction(anySupplier()))
+                    .thenReturn(Uni.createFrom().item(Boolean.TRUE));
+
+            var observation = healthCheck.observe();
+
+            assertThat(observation.componentId().value())
+                    .isEqualTo("andalus.memory:required-dependencies");
+            assertThat(observation.status()).isEqualTo(HealthObservationStatus.UP);
+            assertThat(observation.expiresAt()).isAfter(observation.observedAt());
+            assertThat(observation.details())
+                    .containsEntry("database", "UP")
+                    .containsEntry("redis", "UP");
+        }
+    }
 
     @Test
     void livenessRemainsUpWithStableCheckName() {
