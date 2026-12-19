@@ -1,26 +1,80 @@
 package tech.kayys.andalus.execution;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.Connection;
 import java.sql.Statement;
+import java.time.Duration;
+import java.util.Map;
+
 import org.h2.jdbcx.JdbcDataSource;
 import org.eclipse.microprofile.health.HealthCheckResponse;
 import org.junit.jupiter.api.Test;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import tech.kayys.andalus.execution.snapshot.ExecutionCheckpointValueJsonCodec;
+import tech.kayys.andalus.health.api.HealthActivation;
+import tech.kayys.andalus.health.api.HealthAggregationPolicy;
+import tech.kayys.andalus.health.api.HealthObservationStatus;
 
 class PostgresExecutionCheckpointReadinessCheckTest {
 
     @Test
     void reportsDownWhenCheckpointMigrationHasNotBeenApplied() {
         PostgresExecutionCheckpointReadinessCheck check = new PostgresExecutionCheckpointReadinessCheck();
-        assertEquals(HealthCheckResponse.Status.DOWN, check.check(store(dataSource("missing"))).getStatus());
+        check.store = store(dataSource("missing"));
+        assertEquals(HealthCheckResponse.Status.DOWN, check.call().getStatus());
     }
 
     @Test
     void reportsUpWhenRequiredCheckpointSchemaIsAvailable() throws Exception {
         JdbcDataSource dataSource = dataSource("available");
+        createCheckpointSchema(dataSource);
+
+        PostgresExecutionCheckpointReadinessCheck check = new PostgresExecutionCheckpointReadinessCheck();
+        check.store = store(dataSource);
+        assertEquals(HealthCheckResponse.Status.UP, check.call().getStatus());
+    }
+
+    @Test
+    void exposesStableRequiredPortableProbeDescriptor() {
+        PostgresExecutionCheckpointReadinessCheck check = new PostgresExecutionCheckpointReadinessCheck();
+
+        assertEquals("andalus.runtime:execution-checkpoint-store", check.descriptor().id().value());
+        assertEquals(HealthActivation.ENABLED, check.descriptor().activation());
+        assertEquals(HealthAggregationPolicy.REQUIRED, check.descriptor().aggregationPolicy());
+    }
+
+    @Test
+    void publishesFreshSafeObservationWhenSchemaIsAvailable() throws Exception {
+        JdbcDataSource dataSource = dataSource("portable-available");
+        createCheckpointSchema(dataSource);
+
+        PostgresExecutionCheckpointReadinessCheck check = new PostgresExecutionCheckpointReadinessCheck();
+        check.store = store(dataSource);
+        var observation = check.observe();
+
+        assertEquals(HealthObservationStatus.UP, observation.status());
+        assertEquals(Map.of("backend", "postgres", "schema", "available"), observation.details());
+        assertTrue(Duration.between(observation.observedAt(), observation.expiresAt())
+                .compareTo(Duration.ofSeconds(15)) == 0);
+    }
+
+    @Test
+    void publishesDownObservationWithoutLeakingDatabaseFailureDetails() {
+        PostgresExecutionCheckpointReadinessCheck check = new PostgresExecutionCheckpointReadinessCheck();
+        check.store = store(dataSource("portable-missing"));
+
+        var observation = check.observe();
+
+        assertEquals(HealthObservationStatus.DOWN, observation.status());
+        assertEquals(Map.of("backend", "postgres", "schema", "unavailable"), observation.details());
+        assertEquals("PostgreSQL execution checkpoint schema is unavailable", observation.message());
+    }
+
+    private static void createCheckpointSchema(JdbcDataSource dataSource) throws Exception {
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
             statement.execute("""
@@ -34,9 +88,6 @@ class PostgresExecutionCheckpointReadinessCheckTest {
                     )
                     """);
         }
-
-        PostgresExecutionCheckpointReadinessCheck check = new PostgresExecutionCheckpointReadinessCheck();
-        assertEquals(HealthCheckResponse.Status.UP, check.check(store(dataSource)).getStatus());
     }
 
     private static PostgresExecutionCheckpointValueStore store(JdbcDataSource dataSource) {
