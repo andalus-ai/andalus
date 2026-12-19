@@ -190,7 +190,7 @@ A persisted checkpoint restore is not a live transition and must use a restricte
 |---|---|---|
 | M1.0 | Characterize current execution, checkpoint writers/readers, ReAct loop callback and safe points | Source call graph, characterization tests, explicit unsupported cases |
 | M1.1 | Runtime recovery DTO and deterministic codec, reusing existing codec stack | Round-trip, compatibility, corruption, bounds and schema tests |
-| M1.2 | Adapter to Framework checkpoint envelope/store | Framework conformance tests, sequence/integrity tests, legacy migration tests |
+| M1.2 | Runtime encoded checkpoint-store integration using the current Runtime envelope/codecs (completed as a test slice; not a Framework-store adapter) | Runtime envelope/store round-trip and execution-identity consistency test; Framework adapter remains open |
 | M1.3 | Immutable definition/provider/tool revision resolution | Restart test resolves same revisions or fails closed |
 | M1.4 | Safe pause and continuation cursor | Pause test proves no further work occurs after PAUSED |
 | M1.5 | Tool invocation ledger and reconciliation | Crash-before-dispatch, crash-after-dispatch, duplicate delivery and unknown-outcome tests |
@@ -293,4 +293,120 @@ The snapshot now also exposes `validateAgainst(ExecutionCheckpoint)`, which reje
 
 The integration test covers nested invocation values and decimal normalization in addition to execution identity, paused lifecycle status, provider/model revision, tool revision, budget and cursor. A separate negative test verifies that a snapshot cannot be associated with a different execution ID.
 
-**M1.2 validation status:** tests are committed but have not been run in this environment. CI remains the required compile/test authority. The full reactor has a known unrelated gRPC API compilation blocker; do not infer a passing Runtime Core test result from a successful commit or PR merge. The next safe step is to get a focused Runtime Core test job running, then proceed to lifecycle-store consistency and ReAct safe-point integration.
+**M1.2 validation status:** merged as PR #359. The added tests were not run locally. CI run `50459495177` failed in the all-module build at `andalus-api-grpc` because legacy `AndalusPlatformApi`, `AndalusClient`, `AndalusCommandApi` and `WorkbenchCommandQuery` symbols cannot be resolved. The workflow's bootstrap and focused shadow-worker verification steps passed, but this is not evidence that the Runtime Core continuation tests ran or passed. A focused Runtime Core test job is still required.
+
+**Scope correction:** M1.2 proves persistence through Runtime `EncodedExecutionCheckpointStore` → `ExecutionCheckpointEnvelopeCodec` → `CheckpointValueCodec` → `ExecutionCheckpointValueStore`. It does **not** implement or validate the Runtime-to-Framework `andalus-execution-api` checkpoint adapter described in section 8. That adapter remains a separate open migration item and must not be marked complete by PR #359.
+
+
+## 16. M1.3 revision-resolution audit and readiness gate
+
+M1.3 is defined as immutable definition/provider/tool revision resolution. The source audit of the current main snapshots found that the DTO vocabulary exists, but the runtime resolution contracts needed to honor it do not yet exist end to end.
+
+### Agent definition
+
+Framework AgentDefinition is a logical composition value. Its base Definition constructor assigns a generated ResourceId.AgentId; the definition does not expose a historical revision lookup API. Its descriptor derives a display version from Metadata.version() (defaulting to 1.0.0), but a semantic metadata version is not proof that an immutable content revision can be retrieved. Runtime's generic AgentRegistry is a specialization of GenericRegistry<AgentDefinition>, not a demonstrated revision-history store.
+
+### Provider/model
+
+Framework ModelRegistry exposes listModels(), findModel(modelId) and registerModel(spec). The default implementation is an in-memory map keyed by model ID and replaces the current entry on registration. It does not resolve a historical provider configuration revision or configuration digest. The Runtime resume path also currently constructs the resumed execution with an empty provider list.
+
+### Tools
+
+The current ToolRegistry contract and InMemoryToolRegistry resolve tools by current name and expose a current list. Registering a tool replaces the entry under its name. No revision-addressable tool/schema history or resolver was found in the audited path.
+
+### Resume-path consequence
+
+AgentExecutionService.resume(...) currently reads the lifecycle checkpoint, verifies the caller identity, resolves an AgentContext, constructs DefaultAgentExecution with a null AgentDefinition and empty provider list, and invokes the status-only resume() method. It does not parse AgentContinuationSnapshot or resolve any persisted revision references. Consequently, the snapshot's revision fields are currently descriptive metadata, not operationally enforced pins.
+
+### M1.3 implementation gate
+
+Do not synthesize immutable revisions from generated resource IDs, mutable registry keys, metadata display versions, current provider instances or current tool names. Do not silently fall back to the latest dependency when a requested historical revision is missing.
+
+Before wiring recovery, the implementation must establish:
+
+1. **Definition source of truth:** identify the authoritative host-owned definition store and its tenant-scoped immutable revision/read-by-revision contract. Preserve Framework's definition value semantics; do not turn AgentDefinition into a persistence repository.
+2. **Provider/model pinning:** persist the resolved provider ID, model ID, provider configuration revision and digest. Define how provider configuration revisions are retained and how secret references are re-resolved without checkpointing credentials.
+3. **Tool pinning:** persist stable tool identity, immutable implementation revision and schema digest. Define retention/revocation and a typed unavailable-revision result.
+4. **Resolution boundary:** use the existing host/registry integration points where they can prove historical resolution. Add a narrow Runtime-local adapter contract only after the source-of-truth ownership is decided; do not add parallel generic registries or duplicate Framework SPIs.
+5. **Tenant and policy checks:** resolve only within the checkpoint tenant and re-evaluate current permission, tool allow-list and revocation policy before any resumed operation.
+6. **Failure semantics:** missing, revoked, incompatible or digest-mismatched revisions must fail closed with a typed recovery error. No automatic migration to latest is allowed unless an explicit, audited migration policy is selected.
+
+### Exit tests
+
+- Definition revision A is checkpointed; revision B becomes current; recovery resolves A, not B.
+- Missing or revoked definition revision fails closed.
+- Provider configuration revision A is checkpointed; a current configuration B cannot be substituted.
+- Tool implementation/schema revision A is checkpointed; current revision B cannot be substituted.
+- Digest mismatch, tenant mismatch and revoked permission fail before model/tool execution.
+- The resolved immutable dependency set is recorded in the continuation context and remains stable for the lifetime of the recovered attempt.
+
+**M1.3 status:** audit complete; implementation is blocked on identifying the authoritative immutable revision sources. No resolver SPI or production resume wiring is added in this slice. This is an intentional safety boundary, not a completed revision-resolution capability.
+
+**Next:** decide the host-owned revision source for agent definitions and the provider/tool retention model; then implement the smallest adapter-backed resolution slice with restart tests. The Framework checkpoint-store adapter and lifecycle-store consistency work remain separately tracked and must not be conflated with M1.3.
+
+
+## 17. M1.3 ownership decision — host-owned immutable definition history
+
+### Decision
+
+Agent definition history is owned by the host product/application that authors and governs the definition. Andalus Runtime consumes an immutable, tenant-scoped revision through a host adapter; Runtime must not become a second agent-definition repository or assume every host uses Wayang's storage model.
+
+This keeps the boundaries explicit:
+
+- **Host product:** owns authoring, draft/publish lifecycle, tenant/project authorization, immutable revision retention and revocation policy.
+- **Andalus Runtime:** records the exact host revision identity and content digest in the continuation snapshot; asks the host adapter to resolve that exact revision during recovery; validates identity/digest and current execution policy before use.
+- **Andalus Framework:** continues to provide the logical AgentDefinition value and portable contracts; it does not become a persistence repository.
+
+### Concrete Wayang evidence
+
+Wayang already has a concrete host-owned versioned definition store:
+
+- `DefinitionStore` exposes tenant-scoped `getVersion(tenant, kind, id, version)` and `getLatest(...)`; draft edits use optimistic revision checks and `publish(...)` freezes the current draft as the next published version.
+- `StoredDefinition` distinguishes editable draft (`version == 0`) from published versions (`version >= 1`) and takes a deep immutable snapshot of its JSON document.
+- `JdbcDefinitionStore` persists published versions separately from drafts and resolves a requested tenant/kind/id/version coordinate.
+- `DefinitionKind.AGENT` identifies the agent definition document type.
+- `AgentSpecMapper` translates a Wayang `AgentSpec` into an Andalus `AgentDefinition`, but currently does not carry the `StoredDefinition` tenant/version coordinate or a canonical content digest into the mapped value.
+
+Therefore, for Wayang-authored agents, the natural immutable coordinate is `(tenantId, DefinitionKind.AGENT, definitionId, publishedVersion)`. A recovery adapter may load the exact `StoredDefinition` version and then map its document to `AgentSpec`/`AgentDefinition`. It must not call `getLatest` when the checkpoint names a particular version.
+
+Relevant implementation locations in the Wayang repository:
+
+- `wayang-api-core/.../definition/DefinitionStore.java`
+- `wayang-api-core/.../definition/StoredDefinition.java`
+- `wayang-store-jdbc/.../JdbcDefinitionStore.java`
+- `wayang-adapter-andalus/.../AgentSpecMapper.java`
+
+### Digest and identity requirements before adapter implementation
+
+The Wayang version coordinate is immutable within the store, but the continuation payload also requires a content digest. The adapter must define one canonical representation of the published document and compute SHA-256 over those canonical bytes. Do not hash `Map.toString()`, depend on map iteration order, or use the mutable draft revision as the published version.
+
+The resolved identity must bind at least:
+
+- host/provider namespace (so two hosts cannot collide on tenant/id/version);
+- tenant ID;
+- definition type (`AGENT` for Wayang);
+- stable definition ID;
+- immutable published version;
+- canonical document digest;
+- mapping/adapter compatibility version where translation semantics can affect execution.
+
+At recovery, the adapter must load only that exact coordinate, recompute and compare the digest, map the same published document, and reject missing, revoked, incompatible or digest-mismatched revisions. Tenant and current authorization checks remain mandatory; a stored tenant ID is not an authorization grant.
+
+### Limits of this decision
+
+Wayang's `DefinitionStore` is a valid source for Wayang-authored definitions, not a universal Andalus definition store. The Runtime's existing `AgentDefinitionResolver` is an initial-invocation API REST boundary and does not yet expose historical revision resolution. The current `AgentSpecMapper` is pure mapping and does not provide persistence, authorization or revision pinning. No production recovery adapter is implemented by this decision.
+
+Provider configuration and tool implementation history remain separate ownership decisions. Wayang's agent document references model and tool names; those names alone do not identify immutable provider configuration or tool implementation revisions. M1.3 must not be marked complete until those dependencies also have exact revision resolution and fail-closed tests.
+
+### Next implementation slice
+
+Implement the first adapter-backed vertical slice for Wayang-authored agent definitions only:
+
+1. Define a host-neutral Runtime-local revision reference/adapter contract without adding persistence to Framework `AgentDefinition`.
+2. Have the Wayang adapter resolve `DefinitionStore.getVersion` for the exact tenant/AGENT/id/version coordinate; never resolve latest during recovery.
+3. Define canonical JSON bytes and SHA-256 digest for the published document; persist the host namespace, coordinate, digest and mapping compatibility version in the continuation snapshot through a versioned schema change.
+4. Map the exact published document through the existing `AgentSpecMapper` and validate that the mapped logical agent identity matches the requested definition ID.
+5. Add tests for A-to-B publish progression (recovery still resolves A), tenant isolation, missing version, digest mismatch, unsupported mapping version and revoked definition.
+6. Keep provider/model and tool revision resolution explicitly incomplete; do not start ReAct continuation until the full dependency set is pinned.
+
+**Decision status:** host-owned immutable history is the selected architecture. Wayang's `DefinitionStore` is the first concrete implementation candidate. The adapter, canonical digest contract, snapshot schema extension and restart tests remain implementation work.
