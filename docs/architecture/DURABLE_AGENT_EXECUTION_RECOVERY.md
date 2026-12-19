@@ -248,3 +248,16 @@ M1 is not complete until all of the following are evidenced:
 - Runtime and Framework CI/builds pass on pinned revisions.
 
 Until then, advertise the capability accurately: lifecycle status restoration and context checkpointing are not equivalent to durable agent continuation.
+
+
+## 13. M1.0 lifecycle characterization baseline
+
+The Runtime test suite now characterizes three failure boundaries in `DurableAgentLifecycleTest` without changing production behavior:
+
+1. **Resume is not continuation:** a reconstructed PAUSED execution can transition to RUNNING, but invoking the normal `execute()` entry point then fails its PENDING → RUNNING precondition. This makes the current status-only behavior explicit and prevents tests or documentation from implying the ReAct loop has resumed.
+2. **Sequential checkpoint stores can diverge:** pause first commits the lifecycle checkpoint, then writes the legacy AgentContext store. If the legacy write fails, pause reports the failure while the lifecycle store already contains PAUSED and the legacy store has no corresponding snapshot. This is a characterized partial commit, not an atomic dual-store protocol.
+3. **Pause CAS race leaves a stale local projection:** when a competing terminal transition wins before pause's RUNNING → PAUSED compare-and-set, pause throws and the authoritative state is CANCELLED while the execution object's local status remains RUNNING. The test records this defect so a later fix can intentionally change the expected outcome.
+
+These are characterization tests, not acceptance tests for desired recovery semantics. The follow-up implementation should replace the assertions that describe known defects with assertions for safe continuation, a single authoritative checkpoint commit, and reconciled lifecycle state. Do not remove the tests without preserving equivalent regression coverage.
+
+**Validation status:** source and test changes have been prepared for CI; no local Maven execution was available in this step. The PR's CI result is the authority for compile/test status. The known gRPC full-reactor facade blocker remains separate; a focused `andalus-runtime-core` test job is required to validate M1.0 independently.
