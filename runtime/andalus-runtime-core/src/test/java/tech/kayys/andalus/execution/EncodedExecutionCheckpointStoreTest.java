@@ -97,7 +97,7 @@ class EncodedExecutionCheckpointStoreTest {
                 AgentContinuationSnapshot.fromMetadata(restored.metadata()).orElseThrow();
 
         assertThat(repository.raw).hasSize(1);
-        assertThat(repository.raw.getFirst()).isInstanceOf(ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue.class);
+        assertThat(repository.raw.get(0)).isInstanceOf(ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue.class);
         assertThat(restoredContinuation).isEqualTo(continuation);
         assertThat(restoredContinuation.executionId()).isEqualTo(restored.executionId());
         assertThat(restored.status()).isEqualTo(ExecutionStatus.PAUSED);
