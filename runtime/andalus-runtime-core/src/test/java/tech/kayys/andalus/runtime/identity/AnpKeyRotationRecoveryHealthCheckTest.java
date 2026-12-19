@@ -1,5 +1,6 @@
 package tech.kayys.andalus.runtime.identity;
 
+import org.eclipse.microprofile.health.HealthCheckResponse;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -17,8 +18,32 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AnpKeyRotationRecoveryHealthCheckTest {
 
     @Test
+    void preservesExistingMicroProfileReadinessNameStatusAndDataKeys() throws Exception {
+        Instant oldestPendingAt = Instant.parse("2026-12-19T09:40:00Z");
+        var check = new AnpKeyRotationRecoveryHealthCheck(
+                new StubRecoveryQueue(new PostgresAnpKeyRotationRecoveryQueue.RecoveryStatus(
+                        12, 3, 2, 1, oldestPendingAt)),
+                Duration.ofMinutes(15));
+
+        HealthCheckResponse response = check.readinessCheck().call();
+
+        assertEquals("anp-key-rotation-recovery", response.getName());
+        assertEquals(HealthCheckResponse.Status.UP, response.getStatus());
+        assertEquals(Map.of(
+                "pending", 12L,
+                "due", 3L,
+                "leased", 2L,
+                "dead-lettered", 1L,
+                "oldest-pending-age-seconds", 1200L,
+                "alert.dead-lettered", true,
+                "alert.oldest-pending", true,
+                "oldest-pending-threshold-seconds", 900L), response.getData().orElseThrow());
+    }
+
+    @Test
     void exposesStableRequiredPortableComponentDescriptor() {
-        AnpKeyRotationRecoveryHealthCheck check = descriptorOnlyCheck();
+        AnpKeyRotationRecoveryHealthCheck check = checkWithStatus(
+                new PostgresAnpKeyRotationRecoveryQueue.RecoveryStatus(0, 0, 0, 0, null));
 
         assertEquals("andalus.runtime:anp-key-rotation-recovery", check.descriptor().id().value());
         assertEquals(HealthActivation.ENABLED, check.descriptor().activation());
@@ -84,10 +109,23 @@ class AnpKeyRotationRecoveryHealthCheckTest {
         assertFalse(observation.message().contains("alerts"));
     }
 
-    private static AnpKeyRotationRecoveryHealthCheck descriptorOnlyCheck() {
-        return new AnpKeyRotationRecoveryHealthCheck(
-                new PostgresAnpKeyRotationRecoveryQueue(new UnusedDataSource()),
-                Duration.ofMinutes(15));
+    private static AnpKeyRotationRecoveryHealthCheck checkWithStatus(
+            PostgresAnpKeyRotationRecoveryQueue.RecoveryStatus status) {
+        return new AnpKeyRotationRecoveryHealthCheck(new StubRecoveryQueue(status), Duration.ofMinutes(15));
+    }
+
+    private static final class StubRecoveryQueue extends PostgresAnpKeyRotationRecoveryQueue {
+        private final RecoveryStatus status;
+
+        private StubRecoveryQueue(RecoveryStatus status) {
+            super(new UnusedDataSource());
+            this.status = status;
+        }
+
+        @Override
+        public RecoveryStatus recoveryStatus() {
+            return status;
+        }
     }
 
     private static final class UnusedDataSource implements javax.sql.DataSource {
