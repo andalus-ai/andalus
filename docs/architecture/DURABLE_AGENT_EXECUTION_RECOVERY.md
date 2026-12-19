@@ -343,3 +343,70 @@ Before wiring recovery, the implementation must establish:
 **M1.3 status:** audit complete; implementation is blocked on identifying the authoritative immutable revision sources. No resolver SPI or production resume wiring is added in this slice. This is an intentional safety boundary, not a completed revision-resolution capability.
 
 **Next:** decide the host-owned revision source for agent definitions and the provider/tool retention model; then implement the smallest adapter-backed resolution slice with restart tests. The Framework checkpoint-store adapter and lifecycle-store consistency work remain separately tracked and must not be conflated with M1.3.
+
+
+## 17. M1.3 ownership decision — host-owned immutable definition history
+
+### Decision
+
+Agent definition history is owned by the host product/application that authors and governs the definition. Andalus Runtime consumes an immutable, tenant-scoped revision through a host adapter; Runtime must not become a second agent-definition repository or assume every host uses Wayang's storage model.
+
+This keeps the boundaries explicit:
+
+- **Host product:** owns authoring, draft/publish lifecycle, tenant/project authorization, immutable revision retention and revocation policy.
+- **Andalus Runtime:** records the exact host revision identity and content digest in the continuation snapshot; asks the host adapter to resolve that exact revision during recovery; validates identity/digest and current execution policy before use.
+- **Andalus Framework:** continues to provide the logical AgentDefinition value and portable contracts; it does not become a persistence repository.
+
+### Concrete Wayang evidence
+
+Wayang already has a concrete host-owned versioned definition store:
+
+- `DefinitionStore` exposes tenant-scoped `getVersion(tenant, kind, id, version)` and `getLatest(...)`; draft edits use optimistic revision checks and `publish(...)` freezes the current draft as the next published version.
+- `StoredDefinition` distinguishes editable draft (`version == 0`) from published versions (`version >= 1`) and takes a deep immutable snapshot of its JSON document.
+- `JdbcDefinitionStore` persists published versions separately from drafts and resolves a requested tenant/kind/id/version coordinate.
+- `DefinitionKind.AGENT` identifies the agent definition document type.
+- `AgentSpecMapper` translates a Wayang `AgentSpec` into an Andalus `AgentDefinition`, but currently does not carry the `StoredDefinition` tenant/version coordinate or a canonical content digest into the mapped value.
+
+Therefore, for Wayang-authored agents, the natural immutable coordinate is `(tenantId, DefinitionKind.AGENT, definitionId, publishedVersion)`. A recovery adapter may load the exact `StoredDefinition` version and then map its document to `AgentSpec`/`AgentDefinition`. It must not call `getLatest` when the checkpoint names a particular version.
+
+Relevant implementation locations in the Wayang repository:
+
+- `wayang-api-core/.../definition/DefinitionStore.java`
+- `wayang-api-core/.../definition/StoredDefinition.java`
+- `wayang-store-jdbc/.../JdbcDefinitionStore.java`
+- `wayang-adapter-andalus/.../AgentSpecMapper.java`
+
+### Digest and identity requirements before adapter implementation
+
+The Wayang version coordinate is immutable within the store, but the continuation payload also requires a content digest. The adapter must define one canonical representation of the published document and compute SHA-256 over those canonical bytes. Do not hash `Map.toString()`, depend on map iteration order, or use the mutable draft revision as the published version.
+
+The resolved identity must bind at least:
+
+- host/provider namespace (so two hosts cannot collide on tenant/id/version);
+- tenant ID;
+- definition type (`AGENT` for Wayang);
+- stable definition ID;
+- immutable published version;
+- canonical document digest;
+- mapping/adapter compatibility version where translation semantics can affect execution.
+
+At recovery, the adapter must load only that exact coordinate, recompute and compare the digest, map the same published document, and reject missing, revoked, incompatible or digest-mismatched revisions. Tenant and current authorization checks remain mandatory; a stored tenant ID is not an authorization grant.
+
+### Limits of this decision
+
+Wayang's `DefinitionStore` is a valid source for Wayang-authored definitions, not a universal Andalus definition store. The Runtime's existing `AgentDefinitionResolver` is an initial-invocation API REST boundary and does not yet expose historical revision resolution. The current `AgentSpecMapper` is pure mapping and does not provide persistence, authorization or revision pinning. No production recovery adapter is implemented by this decision.
+
+Provider configuration and tool implementation history remain separate ownership decisions. Wayang's agent document references model and tool names; those names alone do not identify immutable provider configuration or tool implementation revisions. M1.3 must not be marked complete until those dependencies also have exact revision resolution and fail-closed tests.
+
+### Next implementation slice
+
+Implement the first adapter-backed vertical slice for Wayang-authored agent definitions only:
+
+1. Define a host-neutral Runtime-local revision reference/adapter contract without adding persistence to Framework `AgentDefinition`.
+2. Have the Wayang adapter resolve `DefinitionStore.getVersion` for the exact tenant/AGENT/id/version coordinate; never resolve latest during recovery.
+3. Define canonical JSON bytes and SHA-256 digest for the published document; persist the host namespace, coordinate, digest and mapping compatibility version in the continuation snapshot through a versioned schema change.
+4. Map the exact published document through the existing `AgentSpecMapper` and validate that the mapped logical agent identity matches the requested definition ID.
+5. Add tests for A-to-B publish progression (recovery still resolves A), tenant isolation, missing version, digest mismatch, unsupported mapping version and revoked definition.
+6. Keep provider/model and tool revision resolution explicitly incomplete; do not start ReAct continuation until the full dependency set is pinned.
+
+**Decision status:** host-owned immutable history is the selected architecture. Wayang's `DefinitionStore` is the first concrete implementation candidate. The adapter, canonical digest contract, snapshot schema extension and restart tests remain implementation work.
