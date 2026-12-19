@@ -92,6 +92,12 @@
       <artifactId>andalus-observability</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- Direct dependency: Runtime readiness composition consumes the portable probe contract. -->
+    <dependency>
+      <groupId>tech.kayys.andalus</groupId>
+      <artifactId>andalus-health-api</artifactId>
+      <version>${project.version}</version>
+    </dependency>
     <dependency>
       <groupId>tech.kayys.andalus</groupId>
       <artifactId>andalus-resilience</artifactId>
