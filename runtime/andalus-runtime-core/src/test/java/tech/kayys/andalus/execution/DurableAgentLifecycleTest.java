@@ -381,9 +381,7 @@ class DurableAgentLifecycleTest {
     @Test
     void resumedExecutionCannotReenterTheNormalExecuteEntryPoint() {
         String executionId = "exec-resume-is-not-continuation";
-        AgentContext context = AgentContext.builder()
-                .request(AgentRequest.builder().content("continue the task").build())
-                .build();
+        AgentContext context = AgentContext.builder().build();
         ExecutionCheckpointStore lifecycleStore = new InMemoryExecutionCheckpointStore();
         lifecycleStore.save(ExecutionCheckpoint.of(
                 executionId, ExecutionStatus.PAUSED, ExecutionPhase.TOOL, 1, 2, context));
