@@ -254,7 +254,7 @@ Until then, advertise the capability accurately: lifecycle status restoration an
 
 The Runtime test suite now characterizes three failure boundaries in `DurableAgentLifecycleTest` without changing production behavior:
 
-1. **Resume is not continuation:** a reconstructed PAUSED execution can transition to RUNNING, but invoking the normal `execute()` entry point then fails its PENDING → RUNNING precondition. This makes the current status-only behavior explicit and prevents tests or documentation from implying the ReAct loop has resumed.
+1. **Resume is not continuation:** a reconstructed PAUSED execution can transition its in-memory state projection to RUNNING, but it does not persist a new lifecycle checkpoint. The durable store therefore remains PAUSED. Invoking the normal `execute()` entry point then fails its PENDING → RUNNING precondition. This makes both the unpersisted status transition and the missing ReAct continuation explicit.
 2. **Sequential checkpoint stores can diverge:** pause first commits the lifecycle checkpoint, then writes the legacy AgentContext store. If the legacy write fails, pause reports the failure while the lifecycle store already contains PAUSED and the legacy store has no corresponding snapshot. This is a characterized partial commit, not an atomic dual-store protocol.
 3. **Pause CAS race leaves a stale local projection:** when a competing terminal transition wins before pause's RUNNING → PAUSED compare-and-set, pause throws and the authoritative state is CANCELLED while the execution object's local status remains RUNNING. The test records this defect so a later fix can intentionally change the expected outcome.
 
