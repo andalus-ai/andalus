@@ -69,7 +69,7 @@ Do not remove the existing `CodeService` in this extraction. First inventory its
 
 ## Current blockers and caution
 
-The earlier transport-boundary PR's CI failed before the Andalus Maven build: the `Publish AQLI SPI & SDK to Maven Local` step failed, and the all-module build was skipped. This is an upstream bootstrap failure, not evidence that the gRPC module itself fails. The extraction must not be declared validated until CI reaches and passes the relevant Maven generation/compile/test steps.
+The initial transport-boundary CI run did fail before the Andalus Maven build because the AQLI SPI/SDK publication step pulled in an optional LiteRT runtime dependency. That bootstrap issue was corrected by [PR #340](https://github.com/andalus-ai/andalus/pull/340): the AQLI SPI/SDK publication job passed in the PR validation run. The full build then reached Maven compilation and failed in `andalus-api-grpc` on unresolved legacy platform/command/workbench facade imports in `AndalusGrpcService`. The PR run (`50429025967`) and post-merge main run (`50429597992`) show the same compiler failure. This is a source/dependency ownership mismatch, not evidence of a Quarkus 4 gRPC API incompatibility. The extraction must not be declared validated until the unresolved application facade boundary is migrated and the relevant Maven generation/compile/test steps pass.
 
 The present Quarkus plugin setup is sufficient evidence that code generation is currently tied to the server module's build. It is not sufficient evidence that a standalone contract artifact can be generated or published correctly. That is why generation isolation is a prerequisite, not an optional cleanup.
 
@@ -118,3 +118,12 @@ and API parity require their own migration and compatibility review; Quarkus
 
 **Validation:** source-tree and source-file inspection only. This section does
 not change runtime behavior or declare either hosting path buildable.
+
+
+### CI and Framework module recheck (2026-12-19)
+
+The unresolved facade imports are not supplied by the current Framework command module as a build-ready dependency. Although `framework/andalus-command` appears in the Framework repository tree and contains command query/filter/facade source, the default `framework/pom.xml` module list does not include it. Its module POM also declares a parent version that does not match the referenced Framework parent POM and declares no dependencies for its imported legacy `tech.kayys.andalus.client` / `tech.kayys.andalus.workbench` types. The source implementation of `AndalusCommandApi` itself depends on `AndalusAqliSdk` and delegates to its workbench/discovery methods; it is not the host command registry or an independently portable application port.
+
+Accordingly, do not add this orphan module to the reactor or add it as a Runtime API dependency as a compile-only workaround. Resolve the legacy facade's source/artifact ownership and the host-owned command registry contract first. The REST resources and CLI are consumers of the same legacy facade and must be migrated in the same compatibility change as gRPC.
+
+**Validation:** repository tree, POM and source inspection; GitHub Actions run/job/log inspection. No protobuf or REST contract was changed; no production build is claimed to pass.
