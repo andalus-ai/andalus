@@ -396,8 +396,8 @@ class DurableAgentLifecycleTest {
         assertEquals(ExecutionStatus.RUNNING, execution.status());
         assertThrows(InvalidExecutionTransitionException.class, execution::execute,
                 "execute() still requires PENDING and is not a continuation entry point");
-        assertEquals(ExecutionStatus.RUNNING, lifecycleStore.load(executionId).orElseThrow().status(),
-                "the status-only resume transition is not itself a persisted ReAct continuation");
+        assertEquals(ExecutionStatus.PAUSED, lifecycleStore.load(executionId).orElseThrow().status(),
+                "resume changes only the in-memory state projection; it does not persist a continuation checkpoint");
     }
 
     @Test
