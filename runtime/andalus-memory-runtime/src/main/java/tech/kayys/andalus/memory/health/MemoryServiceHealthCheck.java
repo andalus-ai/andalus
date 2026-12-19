@@ -9,10 +9,16 @@ import org.eclipse.microprofile.health.HealthCheckResponse;
 import org.eclipse.microprofile.health.Liveness;
 import org.eclipse.microprofile.health.Readiness;
 
+import java.time.Duration;
 import java.util.List;
 
 @ApplicationScoped
 public class MemoryServiceHealthCheck {
+
+    private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(2);
+    private static final String DATABASE_PROBE_FAILURE = "database_probe_failed";
+    private static final String REDIS_PROBE_FAILURE = "redis_probe_failed";
+    private static final String DEPENDENCY_PROBE_FAILURE = "dependency_probe_failed";
 
     @Inject
     RedisAPI redisAPI;
@@ -28,23 +34,16 @@ public class MemoryServiceHealthCheck {
     public HealthCheck readinessCheck() {
         return () -> {
             try {
-                // Check database connectivity
-                Panache.withTransaction(() -> 
-                    Panache.getSession()
-                        .onItem().transform(session -> true))
-                    .await().indefinitely();
-                
-                // Check Redis connectivity
-                redisAPI.ping(List.of("PONG"))
-                    .await().indefinitely();
-                
+                checkDatabase();
+                checkRedis();
+
                 return HealthCheckResponse.named("memory-service-readiness")
                     .up()
                     .build();
             } catch (Exception e) {
                 return HealthCheckResponse.named("memory-service-readiness")
                     .down()
-                    .withData("error", e.getMessage())
+                    .withData("reason", DEPENDENCY_PROBE_FAILURE)
                     .build();
             }
         };
@@ -54,18 +53,15 @@ public class MemoryServiceHealthCheck {
     public HealthCheck databaseHealthCheck() {
         return () -> {
             try {
-                Panache.withTransaction(() -> 
-                    Panache.getSession()
-                        .onItem().transform(session -> true))
-                    .await().indefinitely();
-                
+                checkDatabase();
+
                 return HealthCheckResponse.named("database")
                     .up()
                     .build();
             } catch (Exception e) {
                 return HealthCheckResponse.named("database")
                     .down()
-                    .withData("error", e.getMessage())
+                    .withData("reason", DATABASE_PROBE_FAILURE)
                     .build();
             }
         };
@@ -75,18 +71,29 @@ public class MemoryServiceHealthCheck {
     public HealthCheck redisHealthCheck() {
         return () -> {
             try {
-                redisAPI.ping(List.of("PONG"))
-                    .await().indefinitely();
-                
+                checkRedis();
+
                 return HealthCheckResponse.named("redis")
                     .up()
                     .build();
             } catch (Exception e) {
                 return HealthCheckResponse.named("redis")
                     .down()
-                    .withData("error", e.getMessage())
+                    .withData("reason", REDIS_PROBE_FAILURE)
                     .build();
             }
         };
+    }
+
+    private void checkDatabase() {
+        Panache.withTransaction(() ->
+                Panache.getSession()
+                    .onItem().transform(session -> Boolean.TRUE))
+            .await().atMost(PROBE_TIMEOUT);
+    }
+
+    private void checkRedis() {
+        redisAPI.ping(List.of("PONG"))
+            .await().atMost(PROBE_TIMEOUT);
     }
 }
