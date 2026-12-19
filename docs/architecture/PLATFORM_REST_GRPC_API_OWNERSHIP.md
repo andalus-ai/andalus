@@ -440,3 +440,28 @@ Operational health is global deployment state by default, not tenant readiness. 
 - Only then implement the aggregate service and adapt REST, gRPC and CLI. Do not alter raw MicroProfile Health endpoint behavior as part of the first adapter increment.
 
 **Validation:** inspected current Runtime Core and Memory Runtime POMs plus all listed source checks. Documentation-only; no source, dependency or transport changes. No build or tests run.
+
+
+### Follow-up: Framework health abstraction audit (2026-12-19)
+
+A repository-wide Framework tree and code search found an existing, but incomplete, health abstraction in `andalus-observability`:
+
+- `tech.kayys.andalus.health.HealthCheck` exposes `name()`, `check()` and a boolean `isEnabled()` defaulting to true.
+- `HealthRegistry` exposes register/unregister, single/all checks, timeout aggregation and `isHealthy()`/`isReady()` operations.
+- `HealthResult` contains `HealthStatus`, a free-form message, details map and epoch-millisecond timestamp. `HealthStatus` is limited to HEALTHY, DEGRADED, UNHEALTHY and UNKNOWN.
+- `ReadinessCheck` and `LivenessCheck` are marker interfaces over HealthCheck.
+- Built-in connection, disk-space, memory and extension checks implement HealthCheck. Their check names are simple strings; ConnectionHealthCheck derives its name from a URL.
+- The inspected Framework tree contains no HealthRegistry implementation. GitHub code search found no implementation or consumer references beyond the interface itself. This means the registry contract is not evidenced as an active runtime service.
+- The `andalus-observability` POM directly declares `quarkus-arc` and other runtime-oriented dependencies. Although the health package itself has no Quarkus or MicroProfile types, the module cannot yet be assumed to be a clean, dependency-neutral API artifact.
+- Separate execution-health models (`execution.control.HealthSnapshot` / `HealthStatus`, `ExecutionHealth`) are scoped to execution supervision and are not a substitute for service/platform readiness.
+- A2UI HTTP readiness projections are client-side decoders/projections, not a shared readiness authority.
+
+#### Consequence
+
+The earlier ADR decision remains: stable identities and capability policy are Framework-owned, and Quarkus health discovery remains Runtime-owned. But the implementation must **reuse and evolve the existing `andalus-observability` health package**, not create another registry or a duplicate health abstraction. First audit all consumers and compatibility obligations of the existing types. Then determine whether `andalus-observability` can be made dependency-neutral by moving Quarkus-specific implementation dependencies out, or whether its public health contract should be extracted into an existing neutral API module. Do not choose a new module solely for naming cleanliness; use the smallest acyclic module boundary supported by actual consumers.
+
+The existing API needs additive concepts for stable component identity, capability activation, aggregation policy, explicit unavailable/not-applicable outcomes and observation freshness. Keep the existing HealthCheck/HealthResult surface source-compatible where practical; do not repurpose its name() or isEnabled() methods as the new identity/policy model. Do not put MicroProfile Health or Quarkus types in Framework public signatures. No active HealthRegistry implementation was found, so wiring it to CDI or MicroProfile Health is a separate Runtime adapter task, not an assumption.
+
+**Source references:** [HealthCheck](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthCheck.java), [HealthRegistry](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthRegistry.java), [HealthResult](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthResult.java), [HealthStatus](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthStatus.java), [andalus-observability POM](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/pom.xml).
+
+**Validation:** Framework recursive tree, full source inspection of the health package, POM inspection and repository-scoped code searches. No Framework or Runtime source changed; no build or tests run.
