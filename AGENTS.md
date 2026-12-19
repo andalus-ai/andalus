@@ -429,3 +429,23 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Keep runtime readiness contributors, host/product surface registries, SDK-boundary metadata and command registries as distinct semantic sources. Do not substitute the AQLI inference/model catalog for product-surface metadata.
 - Preserve existing REST paths, protobuf identities and CLI command/option contracts until compatibility fixtures and migration tests pass. Do not remove or recreate the historical `andalus-aqli-sdk` dependency until its binary/API inventory and all consumers are accounted for.
 - Do not fabricate product surfaces, readiness profiles, SDK boundaries or workbench commands to satisfy an endpoint. Optional host registries may legitimately be empty or unavailable and must report that state explicitly.
+
+
+## Readiness identity and capability policy
+
+- Read docs/architecture/adr/ADR-READINESS-IDENTITY-CAPABILITY-CONTRACT.md before changing readiness aggregation or health-check identities.
+- Keep stable component identity and capability policy in a framework-neutral contract; keep MicroProfile Health discovery, CDI wiring and Quarkus-specific mapping in Runtime adapters. Do not add a second hand-maintained health registry.
+- A MicroProfile HealthCheckResponse name is an observation label, not a stable component ID. Do not derive identity from Java class names, CDI bean names, response names or UP/DOWN-dependent labels.
+- Separate capability activation, observation status and aggregation policy. Distinguish required, optional, disabled and diagnostic-only components; represent missing observations for enabled required capabilities as unavailable/unknown, never as healthy.
+- Do not make every registered readiness check a mandatory platform gate. Optional integrations and diagnostics must not take down a deployment that does not require them.
+- Collapse overlapping probes into one component evaluation where appropriate; retain raw health observations for operator diagnostics without double-counting them.
+- Keep product-specific readiness profiles host-owned. Runtime publishes neutral component identities and observations only; it must not synthesize historical Wayang profiles or map the historical six IDs onto current Runtime checks.
+- Do not implement the public contract in Runtime Core until the canonical Framework boundary has been inspected and, if absent, added there first. Preserve acyclic dependencies and standalone non-Quarkus use.
+
+
+### Existing Framework health contract reuse
+
+- Framework already contains the initial health abstractions in andalus-observability: HealthCheck, HealthRegistry, HealthResult, HealthStatus, ReadinessCheck and LivenessCheck. Audit and evolve these before adding any new health/readiness package or parallel registry.
+- The current HealthRegistry is only an interface; no implementation or in-repository consumers were found in the inspected Framework default-branch search. Do not assume it is operationally wired.
+- The existing contract is insufficient for platform aggregation: identity is a check name, enablement is a boolean, and result states do not distinguish unavailable or not-applicable. Additive evolution must preserve source/binary compatibility where practical.
+- Review and resolve andalus-observability's direct Quarkus Arc dependency before declaring the module dependency-neutral. Keep MicroProfile Health and Quarkus types out of public contract signatures.
