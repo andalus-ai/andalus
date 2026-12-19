@@ -102,7 +102,6 @@ jobs:
             :sdk:aqli-sdk-protobuf:publishToMavenLocal
             :sdk:aqli-sdk-core:publishToMavenLocal
             :sdk:aqli-sdk:publishToMavenLocal
-            :sdk:aqli-sdk-local:publishToMavenLocal
             :core:aqli-core:publishToMavenLocal
             :tokenizer:aqli-tokenizer-core:publishToMavenLocal
             :repository:aqli-model-database:publishToMavenLocal
