@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 
 import org.eclipse.microprofile.health.HealthCheckResponse;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.health.api.HealthActivation;
 import tech.kayys.andalus.health.api.HealthAggregationPolicy;
 import tech.kayys.andalus.health.api.HealthObservationStatus;
+import tech.kayys.andalus.health.api.HealthReadinessEvaluator;
 
 class AgentRuntimeRegistrationReadinessTest {
 
@@ -66,6 +69,24 @@ class AgentRuntimeRegistrationReadinessTest {
         assertEquals("DEGRADED", degraded.details().get("state"));
         assertFalse(degraded.status() == HealthObservationStatus.UP);
         assertEquals(HealthCheckResponse.Status.DOWN, check.readinessCheck().call().getStatus());
+    }
+
+
+    @Test
+    void degradedOptionalRegistrationDoesNotBlockPortableReadiness() {
+        AgentRuntimeRegistrationReadiness check = new AgentRuntimeRegistrationReadiness();
+        check.starting();
+        check.degraded();
+
+        var descriptor = check.descriptor();
+        var observation = check.observe();
+        var report = HealthReadinessEvaluator.evaluate(
+                List.of(descriptor),
+                List.of(observation),
+                Instant.now());
+
+        assertTrue(report.isReady());
+        assertFalse(report.components().getFirst().blocksReadiness());
     }
 
     @Test
