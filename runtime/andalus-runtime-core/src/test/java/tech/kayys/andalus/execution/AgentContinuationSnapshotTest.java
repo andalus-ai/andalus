@@ -22,7 +22,7 @@ class AgentContinuationSnapshotTest {
 
         assertThat(restored).isEqualTo(original);
         assertThat(restored.normalizedInvocation()).containsEntry("request", "summarize")
-                .containsEntry("temperature", 0.2);
+                .containsEntry("temperature", new java.math.BigDecimal("0.2"));
         assertThat(restored.cursor().safePoint())
                 .isEqualTo(AgentContinuationSnapshot.SafePoint.BETWEEN_TOOL_AND_MODEL);
         assertThat(restored.tools()).containsExactly(new AgentContinuationSnapshot.ToolReference(
