@@ -377,4 +377,79 @@ class DurableAgentLifecycleTest {
         assertTrue(checkpointStore.load(pausedId).isPresent(), "Checkpoint must not be deleted on cancellation");
         assertTrue(legacyCheckpointStore.load(pausedId).isPresent(), "Legacy checkpoint must not be deleted on cancellation");
     }
+
+    @Test
+    void resumedExecutionCannotReenterTheNormalExecuteEntryPoint() {
+        String executionId = "exec-resume-is-not-continuation";
+        AgentContext context = AgentContext.builder().build();
+        ExecutionCheckpointStore lifecycleStore = new InMemoryExecutionCheckpointStore();
+        lifecycleStore.save(ExecutionCheckpoint.of(
+                executionId, ExecutionStatus.PAUSED, ExecutionPhase.TOOL, 1, 2, context));
+
+        DefaultAgentExecution execution = new DefaultAgentExecution(
+                executionId, null, context, ExecutionBudget.fast(),
+                new InMemoryCheckpointStore(), lifecycleStore, null, List.of(),
+                null, null, null, null, "tenant-1", "user-1", null);
+
+        execution.resume();
+
+        assertEquals(ExecutionStatus.RUNNING, execution.status());
+        assertThrows(InvalidExecutionTransitionException.class, execution::execute,
+                "execute() still requires PENDING and is not a continuation entry point");
+        assertEquals(ExecutionStatus.PAUSED, lifecycleStore.load(executionId).orElseThrow().status(),
+                "resume changes only the in-memory state projection; it does not persist a continuation checkpoint");
+    }
+
+    @Test
+    void pauseLeavesLifecycleCheckpointCommittedWhenLegacyCheckpointWriteFails() {
+        String executionId = "exec-pause-partial-checkpoint";
+        AgentContext context = AgentContext.builder().build();
+        ExecutionCheckpointStore lifecycleStore = new InMemoryExecutionCheckpointStore();
+        lifecycleStore.save(ExecutionCheckpoint.of(
+                executionId, ExecutionStatus.RUNNING, ExecutionPhase.TOOL, 1, 2, context));
+        FailingLegacyCheckpointStore legacyStore = new FailingLegacyCheckpointStore();
+
+        DefaultAgentExecution execution = new DefaultAgentExecution(
+                executionId, null, context, ExecutionBudget.fast(),
+                legacyStore, lifecycleStore, null, List.of(),
+                null, null, null, null, "tenant-1", "user-1", null);
+
+        assertThrows(IllegalStateException.class, execution::pause);
+
+        assertEquals(ExecutionStatus.PAUSED, execution.status());
+        assertEquals(ExecutionStatus.PAUSED, lifecycleStore.load(executionId).orElseThrow().status(),
+                "the authoritative lifecycle checkpoint is committed before the legacy write");
+        assertTrue(legacyStore.history(executionId).isEmpty(),
+                "the compatibility store did not commit its checkpoint");
+    }
+
+    @Test
+    void pauseDoesNotReconcileLocalStatusWhenACompetingTerminalTransitionWins() {
+        String executionId = "exec-pause-cancel-race";
+        AgentContext context = AgentContext.builder().build();
+        ExecutionCheckpointStore lifecycleStore = new InMemoryExecutionCheckpointStore();
+        lifecycleStore.save(ExecutionCheckpoint.of(
+                executionId, ExecutionStatus.RUNNING, ExecutionPhase.TOOL, 1, 2, context));
+
+        DefaultAgentExecution execution = new DefaultAgentExecution(
+                executionId, null, context, ExecutionBudget.fast(),
+                new InMemoryCheckpointStore(), lifecycleStore, null, List.of(),
+                null, null, null, null, "tenant-1", "user-1", null);
+
+        execution.stateStore().transitionStatus(
+                executionId, ExecutionStatus.RUNNING, ExecutionStatus.CANCELLED);
+
+        assertThrows(InvalidExecutionTransitionException.class, execution::pause);
+        assertEquals(ExecutionStatus.CANCELLED, execution.stateStore().get(executionId).status());
+        assertEquals(ExecutionStatus.RUNNING, execution.status(),
+                "current implementation leaves the local projection stale after a failed pause CAS");
+    }
+
+    private static final class FailingLegacyCheckpointStore extends InMemoryCheckpointStore {
+        @Override
+        public void save(String executionId, AgentContext context) {
+            throw new IllegalStateException("simulated legacy checkpoint store failure");
+        }
+    }
+
 }
