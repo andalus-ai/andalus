@@ -476,3 +476,63 @@ The existing API needs additive concepts for stable component identity, capabili
 **Source references:** [HealthCheck](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthCheck.java), [HealthRegistry](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthRegistry.java), [HealthResult](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthResult.java), [HealthStatus](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthStatus.java), [andalus-observability POM](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/pom.xml).
 
 **Validation:** Framework recursive tree, full source inspection of the health package, POM inspection and repository-scoped code searches. No Framework or Runtime source changed; no build or tests run.
+
+
+### Follow-up: historical platform and command facade recovery (2026-12-19)
+
+The pre-reorganization source snapshot in `n90d1n9/wayang` at commit
+`6e13700e67f23636aef7745d436da0c9b509ba83` contains the original
+`api/wayang-client` implementation. This recovers the facade's responsibilities
+and data shapes, but it does not make the historical module a suitable dependency
+for current Andalus. Its POM is tied to the old Wayang parent and old Gollek
+artifacts, and the implementation mixes transport-neutral contracts with local
+SDK composition and product-specific defaults.
+
+#### Recovered ownership and behavior
+
+| Historical type | What its implementation actually did | Migration decision |
+|---|---|---|
+| `WayangPlatformApi` | Delegated status, readiness, product surfaces/policies/profiles, SDK boundaries and readiness-profile operations to `WayangGollekSdk`; built shared ordered JSON envelopes using `WayangPlatformEnvelopes`. | Preserve envelope semantics where externally consumed, but move orchestration to current application services. Keep product surfaces/profiles host-owned. |
+| `WayangPlatformStatus` | Product-branded status record with component states for Gollek, Gamelan, Agent Core, RAG and MCP, active skill count and notes. | Do not reintroduce this component model as neutral Runtime status. It is a Wayang product projection, not a portable platform-health contract. |
+| `WayangPlatformEnvelopes` | Centralized stable JSON keys and ordered projections for status, readiness, product catalog, profiles and SDK boundaries. | Treat historical JSON fixtures as compatibility evidence. Verify current REST and CLI goldens before reuse; keep transport wire types separate. |
+| `WayangCommandApi` | Delegated `workbench(query)` and `discover(query)` to the configured `WayangGollekSdk`; built discovery/index/workbench envelopes. | It was a facade, not a command registry or provider SPI. Do not recreate it as a CDI service without a real registry owner. |
+| `WayangCommandDiscoveryService` | Filtered a supplied `WayangWorkbenchModel` / command list using `WorkbenchCommandIndex`. | The filter/index utility is reusable in principle, but does not own command registration, tenant scope, authorization or persistence. |
+| `WorkbenchCommandQuery` | Filtered by surface, profile, category, command ID and contract JSON Schema ID. Profile-to-surface resolution consulted the static product catalog and rejected mismatches. | Preserve validation only where current hosts support these fields. Resolve surface/profile metadata through a host-scoped catalog, not a global product assumption. |
+| `WorkbenchCommand` / `WorkbenchCommandDiscovery` | Immutable command metadata, local-only flag, contract metadata, matched commands, total count and category/contract facets. | Historical value shapes are not evidence of a live current command inventory. Define identity/version/tenant/authorization semantics before publishing a new SPI. |
+| `WayangWorkbenchModel` | Combined status, product surfaces, palette, commands and next actions. | Do not copy its fallback behavior: it synthesizes command records from palette strings and supplies an unknown status when no provider is configured. Current APIs must distinguish missing provider from a valid empty result. |
+| `WorkbenchCatalog` | Exposed static shared/local command lists and filtering helpers. | Do not treat a static global catalog as a multi-tenant host registry; it has no demonstrated authorization or tenant boundary. |
+| `WayangGollekSdk` | Composition facade supplying product defaults, readiness assessment/profile registry, SDK-boundary metadata, command discovery and workbench projection alongside agent/inference SDK operations. | This was the semantic composition point behind the old facade. Its mixed responsibilities are not a reason to recreate one large Andalus SDK facade. |
+
+Historical files inspected include `WayangPlatformApi`,
+`WayangPlatformContract`, `WayangPlatformEnvelopes`,
+`WayangPlatformStatus`, `WayangCommandApi`,
+`WayangCommandDiscoveryService`, `WorkbenchCommandQuery`,
+`WorkbenchCommand`, `WorkbenchCommandDiscovery`,
+`WorkbenchCommandIndex`, `WorkbenchCommandEnvelopes`,
+`WayangWorkbenchModel`, `WayangGollekSdk`,
+`WayangPlatformReadiness`, `WayangProductCatalog` and
+`WorkbenchCatalog`.
+
+#### What this proves—and what it does not
+
+1. Old REST/gRPC/CLI behavior was not intended to be independently reimplemented in each adapter. The SDK facade centralized semantic delegation and envelope construction.
+2. Command discovery was a projection over a supplied workbench model. The discovery service itself did not discover providers or register commands.
+3. Product surface/profile metadata was hard-coded in the old Wayang SDK catalog. It must not become Andalus core defaults merely because the historical facade exposed it.
+4. Readiness was computed from a specific Wayang component/profile model. Those component IDs and defaults are not interchangeable with current Andalus Runtime health checks.
+5. The historical SDK included local composition and fallback behavior. In particular, the workbench model could synthesize command records from palette strings and an unknown status when dependencies were missing. Those fallbacks are unsuitable as proof of registry readiness or authoritative command identity.
+6. This snapshot proves source lineage and historical semantics. It does not prove that the old artifact was published, that current consumers depend on its binary compatibility, or that its contracts remain public/stable.
+
+#### Revised implementation sequence
+
+1. Freeze compatibility evidence: capture current REST response fixtures, protobuf descriptor/RPC inventory and CLI golden outputs. Label Wayang-only fixtures as historical.
+2. Separate owners before adding ports:
+   - Runtime operational status/readiness: aggregate only actual current Runtime contributors and expose unavailable/not-initialized states explicitly.
+   - Product surfaces/profiles: consuming product or host integration owns the registry; no Wayang defaults in neutral Andalus core.
+   - SDK boundary metadata: one versioned metadata source, not independent handwritten REST/gRPC maps.
+   - Commands/workbench: host-owned registry/provider SPI with stable command identity/version, tenant scope and authorization. Framework may supply pure immutable query/index utilities after its module is made buildable and decoupled.
+3. Define application services in the owning Runtime/host layer. Do not make Framework depend on Runtime Core and do not put REST/gRPC types in those services.
+4. Adapt REST, gRPC and CLI together. Preserve route names, protobuf service/RPC/message/field identity, JSON envelope keys, CLI command names and established error semantics. Keep format conversion at adapter edges.
+5. Add parity and negative-state tests for empty versus missing registry, unknown surface/profile/category/command, cross-surface mismatch, tenant isolation, authorization denial, source failure, and equivalent REST/gRPC results.
+6. Only then decide artifact compatibility. If an external consumer requires the old facade, publish a deliberately scoped compatibility module backed by new application services. Do not restore the old Wayang SDK or its transitive Gollek runtime closure.
+
+**Validation:** historical source inspection at the pinned pre-reorganization commit and current Andalus source/documentation review. This is a documentation/contract-recovery change; it does not claim current production implementation or CI success.
