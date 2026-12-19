@@ -261,3 +261,25 @@ The Runtime test suite now characterizes three failure boundaries in `DurableAge
 These are characterization tests, not acceptance tests for desired recovery semantics. The follow-up implementation should replace the assertions that describe known defects with assertions for safe continuation, a single authoritative checkpoint commit, and reconciled lifecycle state. Do not remove the tests without preserving equivalent regression coverage.
 
 **Validation status:** source and test changes have been prepared for CI; no local Maven execution was available in this step. The PR's CI result is the authority for compile/test status. The known gRPC full-reactor facade blocker remains separate; a focused `andalus-runtime-core` test job is required to validate M1.0 independently.
+
+
+## 14. M1.1 Runtime continuation snapshot contract
+
+The first M1.1 implementation slice adds `AgentContinuationSnapshot` as a Runtime-owned immutable value object. It is intentionally stored under the reserved `andalus.runtime.agent-continuation` checkpoint metadata key and encoded by the existing allow-listed `CheckpointValueCodec`. It does not add a second checkpoint envelope, serializer, persistence SPI, or Framework API.
+
+The snapshot captures:
+- execution, tenant, owner-subject and principal-type identity;
+- stable agent ID, immutable revision identifier and SHA-256 definition digest;
+- invocation ID and a normalized, credential-screened invocation map;
+- effective iteration/token/deadline budget;
+- an explicitly typed ReAct safe-point cursor and optional pending-operation reference;
+- provider/model identity plus immutable configuration revision and digest;
+- tool IDs, immutable revisions and schema digests.
+
+Credential-like invocation keys are rejected recursively. Values are restricted to the existing checkpoint value algebra (null, strings, booleans, finite numbers, integers/decimals, instants, lists and string-keyed maps). Floating-point inputs are normalized to decimal values so encode/decode does not depend on Java floating-point representation. Definition, provider configuration and tool schema digests must be lowercase SHA-256 hex strings.
+
+**Important boundary:** this DTO is not yet wired into `AgentExecutionService.resume`, `DefaultAgentExecution`, or the ReAct loop. In particular, the safe-point enum is a persisted contract vocabulary, not evidence that the current execution loop can emit or restore those safe points. Do not advertise durable continuation or activate automatic resume based on this DTO alone. M1.1 remains incomplete until the real loop produces the cursor, a consumer validates it against the current execution state, and round-trip tests run through the actual checkpoint envelope/store.
+
+The current codec's schema-v2 envelope and nested metadata mechanism are reused unchanged. Unknown snapshot schema versions fail closed. Existing checkpoints without this metadata remain readable and are not silently upgraded to continuation-capable checkpoints.
+
+**M1.1 validation status:** focused snapshot tests were added for allow-listed value-algebra round trips, decimal normalization, credential-like field rejection, digest validation, cursor bounds and schema rejection. They have not yet been executed locally. The merged M1.0 PR's CI failure is currently attributable to the all-module build reaching `andalus-api-grpc`, where the compiler cannot resolve the legacy `AndalusClient`, `AndalusCommandApi` and `WorkbenchCommandQuery` symbols; the same build also reports `AndalusServe` calling `GrpcSdkService` without its required `ModelCatalogReader` constructor argument. The focused Runtime Core tests therefore still need an independently runnable CI job or a corrected full-reactor build.
