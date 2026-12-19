@@ -441,3 +441,11 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Collapse overlapping probes into one component evaluation where appropriate; retain raw health observations for operator diagnostics without double-counting them.
 - Keep product-specific readiness profiles host-owned. Runtime publishes neutral component identities and observations only; it must not synthesize historical Wayang profiles or map the historical six IDs onto current Runtime checks.
 - Do not implement the public contract in Runtime Core until the canonical Framework boundary has been inspected and, if absent, added there first. Preserve acyclic dependencies and standalone non-Quarkus use.
+
+
+### Existing Framework health contract reuse
+
+- Framework already contains the initial health abstractions in andalus-observability: HealthCheck, HealthRegistry, HealthResult, HealthStatus, ReadinessCheck and LivenessCheck. Audit and evolve these before adding any new health/readiness package or parallel registry.
+- The current HealthRegistry is only an interface; no implementation or in-repository consumers were found in the inspected Framework default-branch search. Do not assume it is operationally wired.
+- The existing contract is insufficient for platform aggregation: identity is a check name, enablement is a boolean, and result states do not distinguish unavailable or not-applicable. Additive evolution must preserve source/binary compatibility where practical.
+- Review and resolve andalus-observability's direct Quarkus Arc dependency before declaring the module dependency-neutral. Keep MicroProfile Health and Quarkus types out of public contract signatures.
