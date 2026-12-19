@@ -350,7 +350,7 @@ Provider configuration revisions and tool version/idempotency manifests remain s
 ### Merged persistence changes — validation remains incomplete
 
 - Runtime PR [#304](https://github.com/andalus-ai/andalus/pull/304) is merged. Its associated CI run [#49800434049](https://github.com/andalus-ai/andalus/actions/runs/49800434049) failed during the all-module build at `andalus-api-grpc` compilation. The compiler cannot resolve `tech.kayys.andalus.client`, `tech.kayys.andalus.command`, `tech.kayys.andalus.workbench`, and related facade types used by `AndalusGrpcService`. The focused shadow-worker tests in that run passed, but the full reactor did not.
-- Runtime PR [#306](https://github.com/andalus-ai/andalus/pull/306) is merged. Its associated CI run [#49800816461](https://github.com/andalus-ai/andalus/actions/runs/49800816461) failed in the shadow-worker verification step before reaching the Runtime build. Maven model validation still reports an unmanaged `io.smallrye.reactive:vertx-mutiny-clients` dependency in `andalus-vector-pgvector` (POM line 49). This is a separate remaining aggregate dependency declaration; PR #304 did not eliminate every occurrence.
+- Runtime PR [#306](https://github.com/andalus-ai/andalus/pull/306) is merged. Its associated CI run [#49800816461](https://github.com/andalus-ai/andalus/actions/runs/49800816461) failed in the shadow-worker verification step before reaching the Runtime build. At that historical PR-head revision, Maven model validation reported an unmanaged `io.smallrye.reactive:vertx-mutiny-clients` dependency in `andalus-vector-pgvector` (POM line 49). The current main POM has since been corrected to the concrete `smallrye-mutiny-vertx-pg-client` artifact, and the current main CI run no longer reports this POM model error. Treat the #306 CI failure as historical evidence, not a current blocker.
 - The current Runtime main CI run [#50429597992](https://github.com/andalus-ai/andalus/actions/runs/50429597992), inspected 2026-12-19, still fails compiling `andalus-api-grpc` because its Framework facade packages/types are absent from the compile classpath. The blocker is therefore current, not merely historical PR CI.
 - Merge status is not build evidence. Neither PR #304 nor #306 is considered fully verified by these workflow results.
 
@@ -362,7 +362,7 @@ The proposed Runtime implementation contract is documented in [DURABLE_AGENT_EXE
 
 ### M1 sequencing
 
-1. Repair the current Runtime build baseline: fix the gRPC Framework dependency/bootstrap closure and remove remaining unmanaged aggregate Mutiny client references in optional modules.
+1. Repair the current Runtime build baseline: fix the gRPC Framework dependency/bootstrap closure. The pgvector aggregate Mutiny dependency failure seen on the #306 PR head is no longer present in the current main POM.
 2. Add characterization tests for the actual public resume path, safe pause ordering, dual-store partial failure and callback races.
 3. Reuse the current AgentContext codecs and implement the Runtime-to-Framework checkpoint adapter with schema, sequence, integrity and migration tests.
 4. Resolve immutable agent-definition and provider/model/tool revisions through host-owned resolvers; do not persist live objects or secrets.
