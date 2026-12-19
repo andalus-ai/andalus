@@ -404,3 +404,75 @@ A direct reinspection of `andalus-ai/andalus-framework` confirms an additional r
 **Next implementation gate:** locate and verify the historical facade artifact/source and current consumers, then define the smallest authoritative transport-neutral application services for status/readiness, product catalog/profile metadata, SDK-boundary metadata, and host command/workbench discovery. Migrate REST, gRPC, and CLI together, preserving existing paths, RPC identities, output semantics, tenant/authorization behavior, and failure states. Do not restore a dependency, activate the orphan Framework module, or create compatibility classes until their ownership and complete dependency closure are verified.
 
 **Validation:** CI run/job status and compiler-log inspection plus Framework repository POM/source inspection. No production source changed in this documentation update; the full build remains failing at the unresolved gRPC facade imports.
+### Follow-up: readiness identity and capability contract decision (2026-12-19)
+
+The complete source inventory is now sufficient to define the contract boundary, but not to implement it safely inside Runtime Core. The current module graph confirms that Runtime Core and Memory Runtime are separate modules; Memory Runtime does not depend on Runtime Core. Runtime Core currently declares quarkus-smallrye-health, while Memory Runtime declares Quarkus Arc, Hibernate Reactive, Redis and other infrastructure dependencies but no direct quarkus-smallrye-health dependency in its own POM. Both modules use MicroProfile Health annotations/types in source. This is a reason to keep the policy contract outside either runtime module and to verify dependency closure during the later adapter implementation.
+
+#### Decision
+
+Stable readiness identity and capability policy belong in a framework-neutral Framework contract. Quarkus Runtime owns the adapter that discovers registered MicroProfile Health observations and maps them into that contract. The hosting application owns activation configuration and product-specific profiles. REST, gRPC and CLI consume a single application-level result; none of those adapters owns health policy.
+
+#### Contract dimensions
+
+| Dimension | Values | Meaning |
+|---|---|---|
+| Capability activation | ENABLED, DISABLED, UNKNOWN | Whether the deployment declares the capability active. This is not inferred from whether a CDI bean happens to exist. |
+| Aggregation policy | REQUIRED, OPTIONAL, DISABLED, DIAGNOSTIC_ONLY | Whether a component blocks aggregate readiness, is reported without blocking, is deliberately excluded, or is diagnostic-only. |
+| Observation | UP, DOWN, UNKNOWN, UNAVAILABLE, NOT_APPLICABLE | What the adapter can truthfully say about the active component. A missing observation for an enabled required component is unavailable, not UP. |
+| Freshness | collection time plus explicit validity policy | A stale observation cannot remain UP forever. Staleness resolves to UNKNOWN/UNAVAILABLE according to configured policy. |
+
+REQUIRED components block readiness when enabled and DOWN, UNKNOWN or UNAVAILABLE. OPTIONAL components remain visible but do not block. DISABLED components are excluded and represented as NOT_APPLICABLE, never as healthy. DIAGNOSTIC_ONLY observations never alter the readiness decision. An UNKNOWN activation state must not silently disable a component that policy says is required; the host must resolve it or receive an explicit unavailable result.
+
+#### Identity and source mapping
+
+- Use stable, namespaced IDs declared by neutral descriptors, such as andalus.execution.checkpoint-store. IDs are not derived from Java class names, CDI bean names or HealthCheckResponse names.
+- Keep source response names as adapter mapping metadata. The feedback-evidence check currently uses feedback-admitted-ledger when UP and feedback-evidence-store when DOWN; both map to one stable component identity.
+- A component may aggregate multiple observations. The Memory Runtime combined DB+Redis check overlaps its individual database and redis observations and must not count as a third independent component.
+- A raw observation must not be assigned to multiple independent components or counted twice. Duplicate mapping is a configuration/contract validation error.
+- Diagnostic fields such as lease renewal counters, observability queue saturation/drop counts and ANP backlog/dead-letter counts remain visible but do not become failure conditions unless a future explicit policy says so.
+
+#### Ownership and dependency direction
+
+1. Framework: immutable descriptors, stable IDs, activation/policy/observation values, freshness metadata and deterministic aggregate policy primitives. No CDI, Quarkus, MicroProfile Health, REST, gRPC or persistence dependencies.
+2. Runtime: MicroProfile Health discovery/execution, exact source-name mapping, CDI/Quarkus lifecycle, redaction and host configuration binding. No duplicate probe implementation and no manual registry synchronized with CDI beans.
+3. Host/application: capability activation, required-vs-optional decisions and product-specific profile definitions.
+4. REST/gRPC/CLI: transport and presentation only; preserve existing contracts until parity fixtures pass.
+
+#### Security and tenancy
+
+Operational health is global deployment state by default, not tenant readiness. Tenant-specific readiness requires an explicit authenticated tenant context and authorization policy; never expose global infrastructure details through tenant-scoped endpoints. Health data must use bounded reason codes and safe metadata, not exception messages, SQL, connection strings, endpoint addresses, credentials or stack traces.
+
+#### Implementation gates
+
+- Inspect andalus-framework for an existing neutral health/readiness contract. If absent, add and test it in Framework before Runtime implementation; do not introduce a Runtime-only public DTO.
+- Verify the intended MicroProfile Health API dependency closure for Memory Runtime and all supported standalone/Quarkus hosts. Do not rely on accidental transitive dependencies.
+- Map every current source check once and document which observations are aggregate/diagnostic. Explicitly model registration readiness, optional feedback/shadow capabilities, PostgreSQL checkpoint backend activation, and optional observability.
+- Add tests for required/optional/disabled/diagnostic behavior; missing and ambiguous observations; duplicate source mapping; status-dependent response names; overlapping memory probes; stale observations; redaction; and transport parity.
+- Only then implement the aggregate service and adapt REST, gRPC and CLI. Do not alter raw MicroProfile Health endpoint behavior as part of the first adapter increment.
+
+**Validation:** inspected current Runtime Core and Memory Runtime POMs plus all listed source checks. Documentation-only; no source, dependency or transport changes. No build or tests run.
+
+
+### Follow-up: Framework health abstraction audit (2026-12-19)
+
+A repository-wide Framework tree and code search found an existing, but incomplete, health abstraction in `andalus-observability`:
+
+- `tech.kayys.andalus.health.HealthCheck` exposes `name()`, `check()` and a boolean `isEnabled()` defaulting to true.
+- `HealthRegistry` exposes register/unregister, single/all checks, timeout aggregation and `isHealthy()`/`isReady()` operations.
+- `HealthResult` contains `HealthStatus`, a free-form message, details map and epoch-millisecond timestamp. `HealthStatus` is limited to HEALTHY, DEGRADED, UNHEALTHY and UNKNOWN.
+- `ReadinessCheck` and `LivenessCheck` are marker interfaces over HealthCheck.
+- Built-in connection, disk-space, memory and extension checks implement HealthCheck. Their check names are simple strings; ConnectionHealthCheck derives its name from a URL.
+- The inspected Framework tree contains no HealthRegistry implementation. GitHub code search found no implementation or consumer references beyond the interface itself. This means the registry contract is not evidenced as an active runtime service.
+- The `andalus-observability` POM directly declares `quarkus-arc` and other runtime-oriented dependencies. Although the health package itself has no Quarkus or MicroProfile types, the module cannot yet be assumed to be a clean, dependency-neutral API artifact.
+- Separate execution-health models (`execution.control.HealthSnapshot` / `HealthStatus`, `ExecutionHealth`) are scoped to execution supervision and are not a substitute for service/platform readiness.
+- A2UI HTTP readiness projections are client-side decoders/projections, not a shared readiness authority.
+
+#### Consequence
+
+The earlier ADR decision remains: stable identities and capability policy are Framework-owned, and Quarkus health discovery remains Runtime-owned. But the implementation must **reuse and evolve the existing `andalus-observability` health package**, not create another registry or a duplicate health abstraction. First audit all consumers and compatibility obligations of the existing types. Then determine whether `andalus-observability` can be made dependency-neutral by moving Quarkus-specific implementation dependencies out, or whether its public health contract should be extracted into an existing neutral API module. Do not choose a new module solely for naming cleanliness; use the smallest acyclic module boundary supported by actual consumers.
+
+The existing API needs additive concepts for stable component identity, capability activation, aggregation policy, explicit unavailable/not-applicable outcomes and observation freshness. Keep the existing HealthCheck/HealthResult surface source-compatible where practical; do not repurpose its name() or isEnabled() methods as the new identity/policy model. Do not put MicroProfile Health or Quarkus types in Framework public signatures. No active HealthRegistry implementation was found, so wiring it to CDI or MicroProfile Health is a separate Runtime adapter task, not an assumption.
+
+**Source references:** [HealthCheck](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthCheck.java), [HealthRegistry](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthRegistry.java), [HealthResult](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthResult.java), [HealthStatus](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/health/HealthStatus.java), [andalus-observability POM](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/pom.xml).
+
+**Validation:** Framework recursive tree, full source inspection of the health package, POM inspection and repository-scoped code searches. No Framework or Runtime source changed; no build or tests run.
