@@ -24,7 +24,8 @@ class PostgresExecutionCheckpointReadinessCheckTest {
     @Test
     void reportsDownWhenCheckpointMigrationHasNotBeenApplied() {
         PostgresExecutionCheckpointReadinessCheck check = new PostgresExecutionCheckpointReadinessCheck();
-        assertEquals(HealthCheckResponse.Status.DOWN, check.check(store(dataSource("missing"))).getStatus());
+        check.store = store(dataSource("missing"));
+        assertEquals(HealthCheckResponse.Status.DOWN, check.call().getStatus());
     }
 
     @Test
@@ -33,7 +34,8 @@ class PostgresExecutionCheckpointReadinessCheckTest {
         createCheckpointSchema(dataSource);
 
         PostgresExecutionCheckpointReadinessCheck check = new PostgresExecutionCheckpointReadinessCheck();
-        assertEquals(HealthCheckResponse.Status.UP, check.check(store(dataSource)).getStatus());
+        check.store = store(dataSource);
+        assertEquals(HealthCheckResponse.Status.UP, check.call().getStatus());
     }
 
     @Test
