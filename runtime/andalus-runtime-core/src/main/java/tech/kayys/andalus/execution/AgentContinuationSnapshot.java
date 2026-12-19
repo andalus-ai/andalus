@@ -62,6 +62,19 @@ public record AgentContinuationSnapshot(
         tools = tools == null ? List.of() : List.copyOf(tools);
     }
 
+    /**
+     * Verifies that this continuation payload belongs to the lifecycle
+     * checkpoint carrying it. Tenant and principal authorization must still
+     * be re-evaluated by the resume service.
+     */
+    public void validateAgainst(ExecutionCheckpoint checkpoint) {
+        Objects.requireNonNull(checkpoint, "checkpoint");
+        if (!executionId.equals(checkpoint.executionId())) {
+            throw new IllegalArgumentException(
+                    "Agent continuation executionId does not match lifecycle checkpoint");
+        }
+    }
+
     public Map<String, Object> toMetadataValue() {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("schemaVersion", schemaVersion);
