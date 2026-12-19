@@ -30,6 +30,18 @@ An empty probe set throws `IllegalStateException`. It is an uninitialized readin
 
 This is an intentional one-to-one migration. Other MicroProfile checks remain unchanged until their overlap, activation and aggregation semantics are audited. In particular, do not separately aggregate component checks already represented by a combined probe.
 
+## Optional distributed-registration migration
+
+`AgentRuntimeRegistrationReadiness` now implements Framework `HealthProbe` while retaining its existing MicroProfile readiness producer method.
+
+- Stable identity: `andalus.runtime:agent-registration`.
+- Activation: `DISABLED` while the state is `NOT_CONFIGURED`; `ENABLED` after registration enters `STARTING` and remains enabled through `READY`, `DEGRADED` and `STOPPED`.
+- Aggregation: `OPTIONAL`. Distributed agent registration is an opt-in capability and must not make a host unready when it is not used or when the optional registration subsystem is degraded.
+- Observation: `READY` maps to `UP`, `DEGRADED` to `DEGRADED`, and `STARTING`/`STOPPED` to `DOWN`. The observation contains only the lifecycle state and expires after 30 seconds.
+- Compatibility: the existing MicroProfile check continues to report `UP` for `NOT_CONFIGURED`, and reports `DOWN` for starting, degraded or stopped states.
+
+The component's optional policy is intentional. It remains visible to aggregate diagnostics when activated but cannot block readiness; it must not be promoted to REQUIRED without a host-level decision that distributed registration is mandatory for that deployment.
+
 ## Extension guidance
 
 Each runtime capability that should contribute to aggregate readiness must provide a CDI bean implementing `HealthProbe` with:
@@ -47,4 +59,4 @@ Do not automatically adapt every MicroProfile Health check. Some existing checks
 
 ## Validation
 
-Unit tests cover bridge aggregation and failure containment, plus the PostgreSQL checkpoint check's existing MicroProfile status behavior, stable portable identity, required policy, fresh UP observation and redacted DOWN observation.
+Unit tests cover bridge aggregation and failure containment, the PostgreSQL checkpoint check's existing MicroProfile status behavior and required portable observation, and optional agent-registration activation/state mapping while preserving its MicroProfile response behavior.
