@@ -391,3 +391,16 @@ The manual launcher also imports Jackson 2 packages (`com.fasterxml.jackson.data
 - **Open:** validate Jackson 3 behavior for the manual launcher and all remaining Jackson 2 imports under Quarkus 4.
 
 **Validation:** current source-tree and source-file inspection only. No production code, protobuf descriptor, REST route, or gRPC method was changed; no build or tests are claimed.
+
+
+### CI revalidation (2026-12-19)
+
+The post-merge CI evidence now confirms that the AQLI publication/bootstrap failure was removed by the workflow change in [PR #340](https://github.com/andalus-ai/andalus/pull/340): the `Publish AQLI SPI & SDK to Maven Local` job completed successfully in the PR run. This did not make the full build green. Both the PR validation run (`50429025967`) and the post-merge main CI run (`50429597992`) completed with failure in `Build and Test (all modules)` at Maven compilation of `andalus-api-grpc`.
+
+The compiler output identifies unresolved imports in `AndalusGrpcService`: `tech.kayys.andalus.client`, `tech.kayys.andalus.command`, and `tech.kayys.andalus.workbench`, followed by unresolved symbols from those packages. This is the same legacy facade boundary already identified by the source audit; it is not a new Quarkus 4 API incompatibility. The gRPC module's POM does not declare the old AQLI facade dependency, and the current Runtime SDK's `tech.kayys.andalus.sdk.client.AndalusClient` is not a semantic replacement.
+
+A direct reinspection of `andalus-ai/andalus-framework` confirms an additional reason not to add `andalus-command` as a quick dependency fix: the source module exists in the repository tree but is not listed in `framework/pom.xml`'s default module list; its POM declares parent version `1.0.0-SNAPSHOT` while the parent it references is `0.0.1`; and the module POM has no dependencies for the legacy client/workbench imports used by its sources. The Framework command API itself delegates to the legacy `AndalusAqliSdk`; it is not an independent host-owned command registry port. The source audit therefore still does not establish a currently buildable Framework artifact that can satisfy the Runtime imports.
+
+**Next implementation gate:** locate and verify the historical facade artifact/source and current consumers, then define the smallest authoritative transport-neutral application services for status/readiness, product catalog/profile metadata, SDK-boundary metadata, and host command/workbench discovery. Migrate REST, gRPC, and CLI together, preserving existing paths, RPC identities, output semantics, tenant/authorization behavior, and failure states. Do not restore a dependency, activate the orphan Framework module, or create compatibility classes until their ownership and complete dependency closure are verified.
+
+**Validation:** CI run/job status and compiler-log inspection plus Framework repository POM/source inspection. No production source changed in this documentation update; the full build remains failing at the unresolved gRPC facade imports.
