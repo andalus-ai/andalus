@@ -454,3 +454,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Health observations must have explicit freshness expiry and contain only allowlisted, redacted details. Never expose SQL, connection strings, credentials, exception messages or arbitrary diagnostic objects.
 - Keep product-specific readiness profiles host-owned. Runtime publishes neutral component identities and observations only; it must not synthesize historical Wayang profiles or map historical IDs onto current Runtime checks.
 - Add unit tests for both legacy MicroProfile behavior and portable probe behavior, including disabled/unavailable states and sanitization. Add CDI composition tests when wiring/discovery behavior changes.
+
+
+## Explicit inference provider ownership
+
+- A plugin owns an inference provider only when that exact `InferenceProvider` instance is present in its `Plugin.extensions()` collection.
+- Resolve plugin-owned providers with Framework `PluginInferenceProviderResolver`; do not infer ownership from ServiceLoader, CDI, classloaders, package names, or provider class names.
+- Keep plugin ID (lifecycle/resource owner) distinct from logical inference provider ID (routing identity from consistent `ModelInfo.provider()` metadata).
+- Reject duplicate logical provider IDs across different provider instances before mutating dispatch. Deduplicate repeated references to the same extension instance.
+- Keep global CDI provider composition separate from plugin lifecycle composition; prevent double registration when a Runtime host eventually combines them.
+- Runtime lifecycle integration must retain exact provider/adaptor handles, stop admission, unregister exact wrappers, drain, and only then release plugin/provider resources. A drain timeout or interruption must veto shutdown and retain handles for retry.
