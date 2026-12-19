@@ -211,6 +211,12 @@ This inventory narrows the aggregate-readiness migration gate to checks actually
 **Source references:** [AgentRuntimeRegistrationReadiness](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/coordination/discovery/AgentRuntimeRegistrationReadiness.java), [PostgresExecutionCheckpointReadinessCheck](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/execution/PostgresExecutionCheckpointReadinessCheck.java), [FeedbackEvidenceReadinessCheck](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/runtime/learning/FeedbackEvidenceReadinessCheck.java), [ShadowEvaluationTrustReadinessCheck](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-runtime-core/src/main/java/tech/kayys/andalus/runtime/learning/ShadowEvaluationTrustReadinessCheck.java).
 
 **Validation:** current-main source inspection only. No code, dependency or transport contract changed; no build or tests run.
+### Follow-up: component identity and aggregation policy (2026-12-19)
+
+The source inventory is now paired with [READINESS_COMPONENT_IDENTITY_AND_POLICY.md](READINESS_COMPONENT_IDENTITY_AND_POLICY.md). The proposed contract separates stable component identity, host-owned capability enablement, required/optional/diagnostic policy, raw health observation and aggregate outcome. Its current component IDs are provisional, not public API.
+
+Important compatibility boundary: changing the platform aggregate's policy does not change the native MicroProfile readiness endpoint. All existing `@Readiness` checks continue to participate in that endpoint, including the overlapping Memory Runtime DB+Redis checks. Any move to diagnostic groups or consolidation into one memory check requires a separate source change and native endpoint compatibility tests.
+
 ### Follow-up: complete MicroProfile Health surface inventory (2026-12-18)
 
 The earlier four-contributor inventory was incomplete. A repository-wide source-tree scan found seven readiness contributors in `andalus-runtime-core` and three readiness checks plus one liveness check in `andalus-memory-runtime`. This section records the full source-visible surface; it does not imply all checks should be mandatory platform prerequisites.
