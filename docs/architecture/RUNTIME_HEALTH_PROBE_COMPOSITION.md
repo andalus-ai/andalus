@@ -42,6 +42,19 @@ This is an intentional one-to-one migration. Other MicroProfile checks remain un
 
 The component's optional policy is intentional. It remains visible to aggregate diagnostics when activated but cannot block readiness; it must not be promoted to REQUIRED without a host-level decision that distributed registration is mandatory for that deployment.
 
+## ANP key-rotation recovery migration
+
+`AnpKeyRotationRecoveryHealthCheck` now implements Framework `HealthProbe` while retaining its existing MicroProfile readiness producer.
+
+- Stable identity: `andalus.runtime:anp-key-rotation-recovery`.
+- Activation and aggregation: `ENABLED` and `REQUIRED`. A successful read of the durable recovery queue is required so the runtime can observe recovery state safely.
+- Backlog semantics: pending, due, leased, dead-lettered and oldest-pending threshold conditions remain diagnostic alerts. A readable queue reports `UP` even when those alerts are present; this avoids removing healthy runtime instances without remediating operator-owned recovery work.
+- Failure semantics: queue read failures propagate to the Runtime bridge, which publishes a sanitized `UNAVAILABLE` observation. Because the component is REQUIRED, an unavailable observation blocks aggregate readiness.
+- Freshness: 30 seconds. Only numeric counters, age/threshold values and boolean alert indicators are exposed; key material, actor/DID identifiers, operation IDs, SQL and exception messages are never published.
+- Compatibility: the existing MicroProfile response name, status and data keys are unchanged.
+
+The `andalus.anp.rotation.health.oldest-pending-threshold` setting defaults to `PT15M` and must remain positive.
+
 ## Extension guidance
 
 Each runtime capability that should contribute to aggregate readiness must provide a CDI bean implementing `HealthProbe` with:
@@ -56,7 +69,8 @@ Do not automatically adapt every MicroProfile Health check. Some existing checks
 
 - `andalus.health.failure-observation-ttl` controls the freshness window for synthetic `UNAVAILABLE` observations created when a probe throws or returns an invalid result. It defaults to 30 seconds and must be positive.
 - `andalus.execution.checkpoint-store=postgres` enables the PostgreSQL checkpoint store and its required readiness component at build time.
+- `andalus.anp.rotation.health.oldest-pending-threshold` controls the diagnostic oldest-pending alert threshold; it defaults to `PT15M`.
 
 ## Validation
 
-Unit tests cover bridge aggregation and failure containment, the PostgreSQL checkpoint check's existing MicroProfile status behavior and required portable observation, and optional agent-registration activation/state mapping while preserving its MicroProfile response behavior.
+Unit tests cover bridge aggregation and failure containment, the PostgreSQL checkpoint check's existing MicroProfile status behavior and required portable observation, optional agent-registration activation/state mapping while preserving its MicroProfile response behavior, and ANP key-rotation recovery descriptor identity, freshness, alert reporting and diagnostic redaction.
