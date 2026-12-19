@@ -283,3 +283,14 @@ Credential-like invocation keys are rejected recursively. Values are restricted 
 The current codec's schema-v2 envelope and nested metadata mechanism are reused unchanged. Unknown snapshot schema versions fail closed. Existing checkpoints without this metadata remain readable and are not silently upgraded to continuation-capable checkpoints.
 
 **M1.1 validation status:** focused snapshot tests were added for allow-listed value-algebra round trips, decimal normalization, credential-like field rejection, digest validation, cursor bounds and schema rejection. They have not yet been executed locally. The merged M1.0 PR's CI failure is currently attributable to the all-module build reaching `andalus-api-grpc`, where the compiler cannot resolve the legacy `AndalusClient`, `AndalusCommandApi` and `WorkbenchCommandQuery` symbols; the same build also reports `AndalusServe` calling `GrpcSdkService` without its required `ModelCatalogReader` constructor argument. The focused Runtime Core tests therefore still need an independently runnable CI job or a corrected full-reactor build.
+
+
+## 15. M1.2 encoded checkpoint-store integration
+
+M1.2 adds an integration-level test through the existing `EncodedExecutionCheckpointStore` path. The test constructs an `ExecutionCheckpoint` with the continuation payload under `AgentContinuationSnapshot.METADATA_KEY`, saves it through the encoded store, reloads it from the value repository, and verifies the complete continuation snapshot is reconstructed. This exercises both the existing `ExecutionCheckpointEnvelopeCodec` metadata encoding and the store adapter; it does not introduce a new persistence mechanism.
+
+The snapshot now also exposes `validateAgainst(ExecutionCheckpoint)`, which rejects a payload whose embedded execution ID differs from the lifecycle checkpoint carrying it. This is a consistency guard only. It does not replace tenant/owner authorization, principal revalidation, immutable revision resolution, or worker fencing during resume.
+
+The integration test covers nested invocation values and decimal normalization in addition to execution identity, paused lifecycle status, provider/model revision, tool revision, budget and cursor. A separate negative test verifies that a snapshot cannot be associated with a different execution ID.
+
+**M1.2 validation status:** tests are committed but have not been run in this environment. CI remains the required compile/test authority. The full reactor has a known unrelated gRPC API compilation blocker; do not infer a passing Runtime Core test result from a successful commit or PR merge. The next safe step is to get a focused Runtime Core test job running, then proceed to lifecycle-store consistency and ReAct safe-point integration.
