@@ -443,9 +443,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not implement the public contract in Runtime Core until the canonical Framework boundary has been inspected and, if absent, added there first. Preserve acyclic dependencies and standalone non-Quarkus use.
 
 
-### Existing Framework health contract reuse
+### Framework health contract reuse and Runtime probe migration
 
-- Framework already contains the initial health abstractions in andalus-observability: HealthCheck, HealthRegistry, HealthResult, HealthStatus, ReadinessCheck and LivenessCheck. Audit and evolve these before adding any new health/readiness package or parallel registry.
-- The current HealthRegistry is only an interface; no implementation or in-repository consumers were found in the inspected Framework default-branch search. Do not assume it is operationally wired.
-- The existing contract is insufficient for platform aggregation: identity is a check name, enablement is a boolean, and result states do not distinguish unavailable or not-applicable. Additive evolution must preserve source/binary compatibility where practical.
-- Review and resolve andalus-observability's direct Quarkus Arc dependency before declaring the module dependency-neutral. Keep MicroProfile Health and Quarkus types out of public contract signatures.
+- Use Framework's `andalus-health-api` for stable component IDs, descriptors, activation, aggregation policy, observations, probe contracts and deterministic readiness evaluation. Do not recreate these contracts in Runtime or in `andalus-observability`.
+- Keep Runtime Core responsible for CDI discovery, bounded probe invocation, failure containment and composition through `RuntimeHealthReadinessService`. Keep MicroProfile Health and Quarkus-specific wiring in Runtime adapters; keep those types out of Framework public contracts.
+- `andalus-observability` still contains legacy `HealthCheck`, `HealthRegistry`, `HealthResult`, `HealthStatus` and the legacy observation adapter. Treat these as compatibility/observability APIs, not as a replacement for the newer portable health API.
+- Migrate existing MicroProfile checks explicitly and additively: preserve their current `HealthCheck.call()` behavior, implement `HealthProbe` on the same component where semantics are one-to-one, and publish a stable namespaced ID independent of response names or class names.
+- Derive activation only from authoritative host/build configuration. Assign REQUIRED only when the selected deployment profile truly depends on that capability; otherwise use OPTIONAL or DIAGNOSTIC_ONLY. Do not make optional integrations mandatory by default.
+- Do not automatically adapt every MicroProfile check. Audit overlapping aggregate/component checks first and ensure one underlying dependency contributes only once to readiness.
+- Health observations must have explicit freshness expiry and contain only allowlisted, redacted details. Never expose SQL, connection strings, credentials, exception messages or arbitrary diagnostic objects.
+- Keep product-specific readiness profiles host-owned. Runtime publishes neutral component identities and observations only; it must not synthesize historical Wayang profiles or map historical IDs onto current Runtime checks.
+- Add unit tests for both legacy MicroProfile behavior and portable probe behavior, including disabled/unavailable states and sanitization. Add CDI composition tests when wiring/discovery behavior changes.
