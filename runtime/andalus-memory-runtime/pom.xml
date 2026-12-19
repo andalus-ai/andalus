@@ -31,6 +31,12 @@
             <artifactId>andalus-core</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Portable health contracts used by the aggregate runtime probe. -->
+        <dependency>
+            <groupId>tech.kayys.andalus</groupId>
+            <artifactId>andalus-health-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- Jackson for serialization -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
