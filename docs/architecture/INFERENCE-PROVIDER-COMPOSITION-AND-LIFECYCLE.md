@@ -128,3 +128,14 @@ provider instance, and adapter.
 This is not yet Runtime lifecycle registration. The next integration must maintain
 a per-plugin ownership map, preflight cross-plugin ID collisions atomically, and
 avoid double-registering providers already included in the global CDI composition.
+
+## N1.12 — Lifecycle cleanup and exact provider ownership boundary
+
+Framework now provides two additive primitives required by a Runtime-owned provider lifecycle observer:
+
+- PluginLifecycleObserver.afterStopped(List<Plugin>) is called only after the lifecycle delegate successfully stops/unloads the affected plugins. Runtime observers should release provider ownership handles only for this confirmed stopped set. Failed stop operations do not trigger this callback, preserving retry state.
+- DefaultInferenceRuntime.unregisterProvider(providerId, expectedAdapter) removes a provider only if the exact expected adapter is still registered. This protects a replacement registration from stale plugin lifecycle callbacks. The portable InferenceRuntime interface remains execution-only.
+
+Tests were added for callback ordering, suppression of the post-stop callback after delegate failure, and identity-safe provider unregistration.
+
+**Integration status:** these are Framework primitives, not the completed Runtime-owned observer. Runtime wiring still needs to be implemented at the actual plugin-manager composition root. Before that can be safely committed, the host must establish how the CDI-global provider producer excludes or identifies plugin-owned instances; simply detecting a duplicate during afterStarted would make an otherwise valid plugin fail activation after the global producer already registered its provider. The next integration must also configure a bounded drain policy and preserve ownership handles across drain/stop failures.
