@@ -343,3 +343,30 @@ The next source change must define a Runtime integration resolver with two opera
 Provider configuration revisions and tool version/idempotency manifests remain separate requirements. Existing CDI provider beans and Framework `ToolResolver` are current-dispatch mechanisms, not historical recovery records.
 
 **No source implementation is approved yet:** the authoritative host repository and its revision/deletion/tenant semantics have not been identified. A default resolver backed by mutable in-memory state would create false durability. Executions without an immutable revision source must be marked non-resumable; legacy authenticated checkpoints must fail closed.
+
+
+## 12. M1 durable agent recovery and post-merge CI reconciliation (2026-12-19)
+
+### Merged persistence changes — validation remains incomplete
+
+- Runtime PR [#304](https://github.com/andalus-ai/andalus/pull/304) is merged. Its associated CI run [#49800434049](https://github.com/andalus-ai/andalus/actions/runs/49800434049) failed during the all-module build at `andalus-api-grpc` compilation. The compiler cannot resolve `tech.kayys.andalus.client`, `tech.kayys.andalus.command`, `tech.kayys.andalus.workbench`, and related facade types used by `AndalusGrpcService`. The focused shadow-worker tests in that run passed, but the full reactor did not.
+- Runtime PR [#306](https://github.com/andalus-ai/andalus/pull/306) is merged. Its associated CI run [#49800816461](https://github.com/andalus-ai/andalus/actions/runs/49800816461) failed in the shadow-worker verification step before reaching the Runtime build. Maven model validation still reports an unmanaged `io.smallrye.reactive:vertx-mutiny-clients` dependency in `andalus-vector-pgvector` (POM line 49). This is a separate remaining aggregate dependency declaration; PR #304 did not eliminate every occurrence.
+- The current Runtime main CI run [#50429597992](https://github.com/andalus-ai/andalus/actions/runs/50429597992), inspected 2026-12-19, still fails compiling `andalus-api-grpc` because its Framework facade packages/types are absent from the compile classpath. The blocker is therefore current, not merely historical PR CI.
+- Merge status is not build evidence. Neither PR #304 nor #306 is considered fully verified by these workflow results.
+
+### M1 recovery finding remains P0
+
+The current source still constructs resumed `DefaultAgentExecution` instances with a null `AgentDefinition` and an empty provider list, then calls a status-only `resume()`. The normal `execute()` entry point expects PENDING → RUNNING and is not a continuation path after PAUSED → RUNNING. The ReAct loop is not restarted. The existing codec stack is valuable and must be reused, but no lossless adapter to the Framework execution checkpoint envelope and no complete continuation cursor have been confirmed.
+
+The proposed Runtime implementation contract is documented in [DURABLE_AGENT_EXECUTION_RECOVERY.md](DURABLE_AGENT_EXECUTION_RECOVERY.md). It deliberately reuses the Framework `andalus-execution-api` checkpoint envelope and store, and keeps ReAct continuation, runtime resolvers, fencing, persistence and tool-side-effect reconciliation in Runtime. No new generic Framework recovery SPI is proposed.
+
+### M1 sequencing
+
+1. Repair the current Runtime build baseline: fix the gRPC Framework dependency/bootstrap closure and remove remaining unmanaged aggregate Mutiny client references in optional modules.
+2. Add characterization tests for the actual public resume path, safe pause ordering, dual-store partial failure and callback races.
+3. Reuse the current AgentContext codecs and implement the Runtime-to-Framework checkpoint adapter with schema, sequence, integrity and migration tests.
+4. Resolve immutable agent-definition and provider/model/tool revisions through host-owned resolvers; do not persist live objects or secrets.
+5. Implement cooperative safe points, tool invocation reconciliation and execution-worker fencing.
+6. Prove process restart recovery against the declared durable store before advertising durable resume.
+
+No Runtime production behavior was changed by the M1 design document.
