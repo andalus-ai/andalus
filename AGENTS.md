@@ -484,3 +484,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - If provider source classification cannot be established before global CDI composition, fail closed at host assembly; do not defer the conflict until after plugin activation.
 - Preserve zero-provider startup and unrelated providers/plugins when an optional provider fails.
 - Do not add a second plugin registry, lifecycle manager, or generic provider registry to solve this integration.
+
+
+## Durable agent continuation schema evolution
+
+- Treat `AgentContinuationSnapshot` as an explicitly versioned checkpoint contract. Schema 1 remains readable; never silently reinterpret or rewrite historical metadata.
+- Store host-owned immutable definition coordinates only in the optional `hostDefinitionRevision` field. Keep the generic agent identity and digest cross-checked against that coordinate.
+- Wayang-backed recovery must require and resolve the exact tenant/kind/definition/version coordinate through the Wayang host adapter. Never substitute the latest published version.
+- A checkpoint revision reference is not authorization. Revalidate current tenant access, execution permission and host revocation policy before resolving provider/tool dependencies or executing.
+- Do not enable resume merely because schema-v2 metadata exists. Provider/model, tool, skill and execution-loop cursor restoration must all be pinned and validated first.
