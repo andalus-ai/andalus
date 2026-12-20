@@ -126,3 +126,28 @@ The source-aware producer must have a deterministic startup ordering so that the
 ### Status
 
 The integration target is now identified, but no Runtime provider observer or CDI composition has been implemented in this follow-up. Provider-source filtering and single-instance CDI composition are the next code changes; drainable registration remains gated on those prerequisites.
+
+## N1.14 — Source-aware global CDI composition
+
+Framework's Quarkus inference producer now supports explicit plugin ownership classification:
+
+- It reads the authoritative `PluginRegistry` when one CDI bean is available.
+- It enumerates registered plugins and their exact `Plugin.extensions()` instances.
+- Exact `InferenceProvider` instances owned by plugins are excluded from global CDI adapter composition.
+- Non-plugin CDI providers remain eligible for global composition.
+- Registry ambiguity or enumeration failure fails startup rather than publishing providers with uncertain ownership.
+- If no `PluginRegistry` bean exists, the producer retains standalone non-plugin CDI behavior; a host that enables runtime plugin installation must supply the authoritative registry bean.
+- The producer exposes a concrete application-scoped `DefaultInferenceRuntime` bean and an `InferenceRuntime`-typed alias that returns that same object.
+
+Tests cover exact-instance exclusion, preservation of a global CDI provider, empty provider deployments, and fail-closed behavior when registry enumeration fails.
+
+### Remaining Runtime Core work
+
+This is the Framework source-policy implementation, not the complete Runtime composition. Runtime Core still needs to:
+1. supply exactly one application-scoped authoritative `PluginRegistry` bean;
+2. ensure the plugin manager and source-aware producer use that same registry;
+3. wire the Framework bridge Quarkus artifact into the actual host module;
+4. compose the observer-aware lifecycle manager and plugin manager without duplicate instances;
+5. add a CDI component test asserting that the injected `InferenceRuntime` and `DefaultInferenceRuntime` are the same object.
+
+Until those host beans exist, the provider lifecycle observer remains gated. No plugin-owned provider is dynamically registered by this milestone.
