@@ -40,7 +40,7 @@ This is an intentional one-to-one migration. Other MicroProfile checks remain un
 - Observation: `READY` maps to `UP`, `DEGRADED` to `DEGRADED`, and `STARTING`/`STOPPED` to `DOWN`. The observation contains only the lifecycle state and expires after 30 seconds.
 - Compatibility: the existing MicroProfile check continues to report `UP` for `NOT_CONFIGURED`, and reports `DOWN` for starting, degraded or stopped states.
 
-The component's optional policy is intentional. It remains visible to aggregate diagnostics when activated but cannot block readiness; it must not be promoted to REQUIRED without a host-level decision that distributed registration is mandatory for that deployment.
+The component's optional policy is intentional. It remains visible to aggregate diagnostics when activated but cannot block readiness; it must not be promoted to `REQUIRED` without a host-level decision that distributed registration is mandatory for that deployment.
 
 ## ANP key-rotation recovery migration
 
@@ -55,6 +55,38 @@ The component's optional policy is intentional. It remains visible to aggregate 
 
 The `andalus.anp.rotation.health.oldest-pending-threshold` setting defaults to `PT15M` and must remain positive.
 
+## Observability publisher migration
+
+`ObservabilityPublisherHealthCheck` now implements Framework `HealthProbe` while preserving its existing MicroProfile readiness response.
+
+- Stable identity: `andalus.runtime:observability-publisher`.
+- Activation: `DISABLED` when no unambiguous publisher bean is configured; otherwise `ENABLED`.
+- Aggregation: `DIAGNOSTIC_ONLY`. Publisher queue saturation, drops, delivery failures or a stopped worker must not make the runtime unready; removing runtime instances would increase backpressure and cannot repair the publisher.
+- Observation: for the bounded async implementation, exposes worker liveness, queue size/capacity/utilization and accepted/delivered/dropped/failure counters. Other configured publisher implementations are reported as configured without exposing implementation class names.
+- Freshness: 15 seconds.
+- Compatibility: the existing MicroProfile check name, status rules and data keys remain unchanged.
+
+## Memory service aggregate migration
+
+`MemoryServiceHealthCheck` now implements one portable `HealthProbe` for the Memory runtime's required PostgreSQL and Redis dependencies.
+
+- Stable identity: `andalus.memory:required-dependencies`.
+- Activation and aggregation: `ENABLED` and `REQUIRED`. The current Memory runtime check always requires both dependencies; no optional-backend/profile configuration exists in this health-check contract.
+- Composition: the single observation is `UP` only after both bounded dependency checks succeed. A failure propagates to Runtime Core, which emits a sanitized `UNAVAILABLE` observation. This avoids registering the combined readiness plus separate PostgreSQL and Redis legacy checks as three REQUIRED components.
+- Freshness: 15 seconds. Only dependency availability labels are exposed.
+- Compatibility: the existing MicroProfile liveness, combined readiness, database and Redis check names and response behavior are retained unchanged. The legacy checks remain available as separate endpoints, but hosts must register only this aggregate portable probe for Memory readiness.
+
+The legacy individual MicroProfile checks are intentionally not converted into additional portable probes. A future deployment profile that makes either backend optional must define its activation policy explicitly before changing this REQUIRED aggregate.
+
+## Remaining MicroProfile check audit
+
+The remaining checks are not all candidates for one-to-one REQUIRED migration.
+
+| Check | Current behavior | Aggregation decision |
+|---|---|---|
+| Execution lease heartbeats | Uses `ExecutionLeaseMetricsObserver` to report active leases, heartbeat age, renewal outcomes and ownership losses. No tracked heartbeat is considered fresh, so bounded work without lease renewals is not unhealthy. | Candidate for `DIAGNOSTIC_ONLY` initially. A REQUIRED policy needs an explicit host contract defining when heartbeat participation is mandatory and how a worker opts in. |
+| AQLI CLI socket helper | Startup TCP polling utility, not a MicroProfile check nor the actual gRPC health protocol. | Keep as startup utility; do not reuse as runtime readiness. |
+
 ## Extension guidance
 
 Each runtime capability that should contribute to aggregate readiness must provide a CDI bean implementing `HealthProbe` with:
@@ -63,7 +95,7 @@ Each runtime capability that should contribute to aggregate readiness must provi
 - a bounded observation with a freshness expiry;
 - only allowlisted, redacted string details.
 
-Do not automatically adapt every MicroProfile Health check. Some existing checks overlap (for example, a combined memory database/Redis probe and the individual database/Redis probes), and their activation policy is not derivable safely from response names. Migrate each check explicitly, once, with documented aggregate-versus-diagnostic semantics.
+Do not automatically adapt every MicroProfile Health check. Migrate each check explicitly, once, with documented aggregate-versus-diagnostic semantics.
 
 ## Configuration
 
@@ -73,4 +105,4 @@ Do not automatically adapt every MicroProfile Health check. Some existing checks
 
 ## Validation
 
-Unit tests cover bridge aggregation and failure containment, the PostgreSQL checkpoint check's existing MicroProfile status behavior and required portable observation, optional agent-registration activation/state mapping while preserving its MicroProfile response behavior, and ANP key-rotation recovery descriptor identity, freshness, alert reporting and diagnostic redaction.
+Unit tests cover bridge aggregation and failure containment, the PostgreSQL checkpoint check's existing MicroProfile status behavior and required portable observation, optional agent-registration activation/state mapping while preserving its MicroProfile response behavior, ANP key-rotation recovery descriptor identity, freshness, alert reporting and diagnostic redaction, observability publisher activation and diagnostics, and Memory's single required dependency aggregate while preserving all legacy MicroProfile response contracts.
