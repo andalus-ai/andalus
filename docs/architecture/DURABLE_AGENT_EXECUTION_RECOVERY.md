@@ -410,3 +410,12 @@ Implement the first adapter-backed vertical slice for Wayang-authored agent defi
 6. Keep provider/model and tool revision resolution explicitly incomplete; do not start ReAct continuation until the full dependency set is pinned.
 
 **Decision status:** host-owned immutable history is the selected architecture. Wayang's `DefinitionStore` is the first concrete implementation candidate. The adapter, canonical digest contract, snapshot schema extension and restart tests remain implementation work.
+
+
+## M1.3 — Host definition revision in continuation snapshot (schema v2)
+
+Runtime continuation metadata is now schema version 2. It can carry an optional `hostDefinitionRevision` object containing host namespace, tenant, definition kind, definition ID, published version, canonical document SHA-256, and mapper compatibility version. The value is part of the existing `andalus.runtime.agent-continuation` metadata entry and continues to use the existing allow-listed checkpoint value codec; no new envelope or persistence SPI is introduced.
+
+Schema version 1 remains readable and is not silently upgraded. A schema-v1 snapshot cannot claim a host revision. Schema-v2 snapshots without a host revision remain valid for non-Wayang hosts; Wayang-backed recovery must require the reference and resolve the exact published version through its host adapter before execution. Snapshot construction cross-checks tenant, agent ID, and definition digest between the generic continuation identity and the host revision coordinate.
+
+Tests cover schema-v2 checkpoint-value round-trip with the Wayang revision coordinate and schema-v1 compatibility. This remains a persistence-contract slice only: no Wayang runtime adapter is injected into Andalus, no resume path consumes the new field, and authorization/revocation, provider/model, tool, and skill pinning remain prerequisites. Do not enable automatic continuation from the presence of this metadata alone.
