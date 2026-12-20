@@ -493,3 +493,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Wayang-backed recovery must require and resolve the exact tenant/kind/definition/version coordinate through the Wayang host adapter. Never substitute the latest published version.
 - A checkpoint revision reference is not authorization. Revalidate current tenant access, execution permission and host revocation policy before resolving provider/tool dependencies or executing.
 - Do not enable resume merely because schema-v2 metadata exists. Provider/model, tool, skill and execution-loop cursor restoration must all be pinned and validated first.
+
+### Source-aware inference CDI composition
+
+- The Framework Quarkus producer classifies plugin-owned inference providers by exact instance membership in the authoritative `PluginRegistry` and `Plugin.extensions()`; preserve this rule.
+- A host enabling dynamic plugin installation must provide one authoritative CDI `PluginRegistry` bean and share it with plugin management. Do not let the producer silently use a different or secondary registry.
+- If registry enumeration is ambiguous or fails, fail startup rather than publish a possibly plugin-owned provider globally.
+- If no registry bean exists, treat the deployment as having no Runtime plugin installation path; standalone global CDI provider composition remains supported.
+- Keep `DefaultInferenceRuntime` as the single concrete application-scoped dispatch instance. The `InferenceRuntime` CDI view must resolve to that same instance, not construct another dispatch registry.
+- Global CDI composition excludes plugin-owned provider instances; plugin lifecycle integration alone may publish them after activation.
