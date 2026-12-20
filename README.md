@@ -34,6 +34,8 @@ See [gRPC Model Catalog Boundary](docs/architecture/GRPC-MODEL-CATALOG-BOUNDARY.
 
 See [Inference Provider Composition and Lifecycle](docs/architecture/INFERENCE-PROVIDER-COMPOSITION-AND-LIFECYCLE.md) for the CDI adapter composition path, deterministic identity validation, and the remaining plugin activation/drain integration gap.
 
+See [Runtime Plugin and Inference Composition Audit](docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md) for the N1.13 composition-root findings, CDI/plugin provider ownership decision, and integration acceptance tests.
+
 ## 🏗️ Architecture: Framework + Runtime
 
 The Andalus ecosystem is split into two repositories:
