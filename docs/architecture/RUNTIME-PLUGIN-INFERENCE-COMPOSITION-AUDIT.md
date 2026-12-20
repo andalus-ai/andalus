@@ -94,3 +94,35 @@ A source-aware CDI producer may be considered only if its classification is base
 ## N1.13 status
 
 The audit and ownership decision are documented. No Runtime observer, CDI producer, or dependency wiring is claimed in this milestone. The next implementation step is to select the actual Runtime application composition module and make the provider source policy executable and testable there.
+
+
+## N1.13 follow-up: concrete module selection
+
+A second pass inspected the root reactor, module POMs, Framework plugin implementation, and the Quarkus inference producer.
+
+### Confirmed module ownership
+
+- `runtime/andalus-runtime-core` is included in the root Maven reactor, inherits the root `0.0.1` parent, and already depends on Quarkus Arc, `andalus-plugin-spi`, `andalus-harness`, and `andalus-provider`. It is the only inspected Runtime module that is a plausible host for the integrated plugin/inference composition.
+- `runtime/andalus-runtime` is not listed in the root reactor. Its POM inherits `1.0.0-SNAPSHOT`, while the current root parent is `0.0.1`; it is a thin Quarkus adapter and is not the correct integration target for the current reactor.
+- Framework artifact `andalus-plugin-spi` contains the concrete `DefaultPluginRegistry`, `DefaultPluginLifecycleManager`, `RuntimePluginLoader`, `RuntimePluginManager`, and `PluginLifecycleCoordinator`. Runtime Core already declares this artifact.
+- Framework artifact `andalus-inference-provider-bridge-quarkus` currently produces only the portable `InferenceRuntime` type. Its producer constructs a concrete `DefaultInferenceRuntime` internally but does not expose that concrete type as a CDI bean.
+- The Framework producer accepts all CDI `InferenceProvider` beans and has no registry/ownership filter. The Framework plugin registry can enumerate exact extension instances, but no Runtime CDI composition currently supplies that ownership information to the producer.
+- The Framework plugin implementation supplies reusable loader/registry/lifecycle primitives. Runtime Core still lacks a single CDI composition that owns their instances and wraps the authoritative lifecycle manager with the observer-aware coordinator.
+
+### N1.13 implementation boundary
+
+Select `runtime/andalus-runtime-core` as the host composition module. Do not add integration to the non-reactor `runtime/andalus-runtime` module.
+
+Before adding the Runtime observer, the next implementation must make the inference producer source-aware without guessing ownership:
+1. Expose one application-scoped concrete `DefaultInferenceRuntime` bean and have the `InferenceRuntime` bean resolve to that same instance.
+2. Inject the authoritative `PluginRegistry` into provider composition and exclude exact provider instances that are members of registered plugins from the global CDI path.
+3. Keep non-plugin CDI providers in global composition.
+4. Provide one Runtime Core application-scoped composition that creates exactly one `DefaultPluginRegistry`, one `DefaultPluginLifecycleManager`, one `PluginLifecycleCoordinator`, and one `RuntimePluginManager`, and exposes the coordinator as the lifecycle manager used by plugin operations.
+5. Ensure the same registry instance is used by the source-aware provider producer and the plugin manager. Do not create parallel registries or lifecycle managers.
+6. Add CDI composition tests proving shared instances, exact-instance exclusion, preservation of global CDI providers, and empty-plugin startup.
+
+The source-aware producer must have a deterministic startup ordering so that the authoritative plugin registry is available before it composes global providers. If the host cannot guarantee that ordering, startup must fail closed rather than temporarily publish an overlapping provider.
+
+### Status
+
+The integration target is now identified, but no Runtime provider observer or CDI composition has been implemented in this follow-up. Provider-source filtering and single-instance CDI composition are the next code changes; drainable registration remains gated on those prerequisites.
