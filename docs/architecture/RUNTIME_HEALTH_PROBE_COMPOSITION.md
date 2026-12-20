@@ -87,6 +87,30 @@ The remaining checks are not all candidates for one-to-one REQUIRED migration.
 | Execution lease heartbeats | Uses `ExecutionLeaseMetricsObserver` to report active leases, heartbeat age, renewal outcomes and ownership losses. No tracked heartbeat is considered fresh, so bounded work without lease renewals is not unhealthy. | Candidate for `DIAGNOSTIC_ONLY` initially. A REQUIRED policy needs an explicit host contract defining when heartbeat participation is mandatory and how a worker opts in. |
 | AQLI CLI socket helper | Startup TCP polling utility, not a MicroProfile check nor the actual gRPC health protocol. | Keep as startup utility; do not reuse as runtime readiness. |
 
+## Observability publisher migration
+
+`ObservabilityPublisherHealthCheck` now implements Framework `HealthProbe` while preserving its existing MicroProfile readiness response.
+
+- Stable identity: `andalus.runtime:observability-publisher`.
+- Activation: `DISABLED` when no unambiguous publisher bean is configured; otherwise `ENABLED`.
+- Aggregation: `DIAGNOSTIC_ONLY`. Publisher queue saturation, drops, delivery failures or a stopped worker must not make the runtime unready; removing runtime instances would increase backpressure and cannot repair the publisher.
+- Observation: for the bounded async implementation, exposes worker liveness, queue size/capacity/utilization and accepted/delivered/dropped/failure counters. Other configured publisher implementations are reported as configured without exposing implementation class names.
+- Freshness: 15 seconds.
+- Compatibility: the existing MicroProfile check name, status rules and data keys remain unchanged.
+
+## Remaining MicroProfile check audit
+
+The remaining checks are not all candidates for one-to-one REQUIRED migration. Their overlap and activation semantics must be resolved first.
+
+| Check | Current behavior | Aggregation decision |
+|---|---|---|
+| Memory service | Combined readiness probes PostgreSQL and Redis; separate `database` and `redis` readiness checks probe the same dependencies again. Liveness is a local always-UP process signal. | Do not register the combined and individual checks as separate REQUIRED probes. Choose one host-owned aggregate or expose individual dependency probes and remove duplicate aggregate registration at the host integration boundary. Keep liveness separate from readiness. |
+| Execution lease heartbeats | Uses `ExecutionLeaseMetricsObserver` to report active leases, heartbeat age, renewal outcomes and ownership losses. No tracked heartbeat is considered fresh, so bounded work without lease renewals is not unhealthy. | Candidate for `DIAGNOSTIC_ONLY` initially. A REQUIRED policy needs an explicit host contract defining when heartbeat participation is mandatory and how a worker opts in. |
+| Observability publisher | Reports worker liveness and asynchronous queue/delivery metrics; publisher is optional and unconfigured is UP. | Migrated above as `DIAGNOSTIC_ONLY`; it is an operational signal, not an application dependency. |
+| AQLI CLI socket helper | A CLI bootstrap utility that polls TCP reachability; it is not a MicroProfile health check and does not prove the AQLI gRPC service is healthy. | Keep as a bounded startup utility only; do not register it as a runtime readiness probe or reuse its blocking wait loop in health endpoints. |
+
+The Memory service's three readiness methods can execute up to three dependency probes for one health endpoint scrape. That duplication is already present in the MicroProfile surface; this health-probe migration must not multiply it further. A separate change should choose a single ownership model and preserve the existing external check names until a deliberate compatibility migration is approved.
+
 ## Extension guidance
 
 Each runtime capability that should contribute to aggregate readiness must provide a CDI bean implementing `HealthProbe` with:
