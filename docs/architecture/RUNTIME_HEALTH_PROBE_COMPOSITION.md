@@ -78,6 +78,19 @@ The `andalus.anp.rotation.health.oldest-pending-threshold` setting defaults to `
 
 The legacy individual MicroProfile checks are intentionally not converted into additional portable probes. A future deployment profile that makes either backend optional must define its activation policy explicitly before changing this REQUIRED aggregate.
 
+## Execution lease heartbeat diagnostic migration
+
+`ExecutionLeaseHealthProbe` exposes the existing `ExecutionLeaseMetricsObserver` through the portable Framework health contract without changing the legacy MicroProfile readiness check.
+
+- Stable identity: `andalus.runtime:execution-lease-heartbeats`.
+- Activation and aggregation: `ENABLED` and `DIAGNOSTIC_ONLY`. This component is visible in aggregate diagnostics but never blocks runtime readiness.
+- Opt-in semantics: an execution that has not emitted a lease renewal is not considered unhealthy. The observer's empty heartbeat set is therefore reported as `UP`, including when bounded work has acquired a lease but does not need to renew it.
+- Staleness: once a heartbeat has been observed, age beyond the existing 60-second threshold is reported as `DEGRADED`, not `DOWN`. Ownership-loss and renewal outcome counters remain diagnostic signals.
+- Freshness: 15 seconds. Details contain only aggregate counts, heartbeat presence/age and the configured stale threshold; execution IDs and fencing generations are never exposed.
+- Compatibility: the existing `ExecutionLeaseHealthCheck` MicroProfile response remains unchanged.
+
+Do not promote this component to `REQUIRED` based only on the presence of a lease observer. A future required policy needs an explicit worker opt-in/participation contract and host-level semantics for when lease heartbeats are mandatory.
+
 ## Remaining MicroProfile check audit
 
 The remaining checks are not all candidates for one-to-one REQUIRED migration.
