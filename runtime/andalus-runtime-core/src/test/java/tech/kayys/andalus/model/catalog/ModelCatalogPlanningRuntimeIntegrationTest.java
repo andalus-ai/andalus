@@ -2,7 +2,7 @@ package tech.kayys.andalus.model.catalog;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.component.QuarkusComponentTest;
 import jakarta.inject.Inject;
 import java.io.IOException;
 import java.util.List;
@@ -30,7 +30,16 @@ import tech.kayys.andalus.resource.ResourceType;
 import tech.kayys.andalus.execution.DefaultAgentExecution;
 import tech.kayys.andalus.execution.ExecutionBudget;
 
-@QuarkusTest
+@QuarkusComponentTest(
+        value = {
+                ModelCatalogManager.class,
+                ModelCatalogPlanningBridge.class,
+                DefaultInferencePlanner.class,
+                CatalogIntegrationDescriptorSource.class,
+                CatalogIntegrationObservationSink.class,
+                tech.kayys.andalus.execution.event.observability.ObservabilityPublisherProducer.class
+        },
+        addNestedClassesAsComponents = false)
 class ModelCatalogPlanningRuntimeIntegrationTest {
     @Inject ModelCatalogManager catalogManager;
     @Inject ModelCatalogPlanningBridge planningBridge;
