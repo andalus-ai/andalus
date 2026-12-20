@@ -472,3 +472,15 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Unregister with DefaultInferenceRuntime.unregisterProvider(providerId, expectedAdapter) so a stale callback cannot remove a replacement registration. Do not add lifecycle mutation methods to portable InferenceRuntime.
 - Before wiring plugin-owned providers into the Runtime composition root, resolve the CDI-global provider overlap explicitly. Do not let the same extension instance be independently registered by both global CDI composition and plugin lifecycle.
 - A drain timeout/interruption must veto plugin shutdown. Close admission and withdraw the exact wrapper before waiting; do not release delegate resources until drain completes.
+
+## Runtime plugin and inference composition root guardrails
+
+- Read docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md before wiring plugin-owned inference providers.
+- Do not assume Runtime Core or runtime/andalus-runtime currently constructs PluginLifecycleCoordinator. Locate and test the real application composition root before adding CDI wiring.
+- Keep Framework plugin lifecycle contracts and coordinator reusable; Runtime owns the concrete provider ownership map, source policy, drain timeout, and host composition.
+- Plugin-packaged inference providers are owned only through exact instance membership in Plugin.extensions(). Never infer ownership from bean names, class names, provider IDs, packages, or ServiceLoader declarations.
+- Resolve overlap between the global CDI provider producer and plugin-owned provider composition before publishing either path. Do not allow one exact provider instance to be registered twice.
+- Preflight provider IDs across the complete batch and all existing owners before mutating DefaultInferenceRuntime. Roll back exact adapter instances if registration fails.
+- If provider source classification cannot be established before global CDI composition, fail closed at host assembly; do not defer the conflict until after plugin activation.
+- Preserve zero-provider startup and unrelated providers/plugins when an optional provider fails.
+- Do not add a second plugin registry, lifecycle manager, or generic provider registry to solve this integration.
