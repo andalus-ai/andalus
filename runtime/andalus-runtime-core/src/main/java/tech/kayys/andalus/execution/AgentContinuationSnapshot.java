@@ -35,17 +35,34 @@ public record AgentContinuationSnapshot(
         ExecutionBudgetSnapshot budget,
         ReactCursor cursor,
         ProviderModelReference providerModel,
-        List<ToolReference> tools) {
+        List<ToolReference> tools,
+        HostDefinitionRevision hostDefinitionRevision) {
 
-    public static final int SCHEMA_VERSION = 1;
+    /** Source-compatible constructor for callers without a host revision. */
+    public AgentContinuationSnapshot(int schemaVersion, String executionId, String tenantId,
+            String ownerSubject, String principalType, String agentId, String agentRevision,
+            String agentDefinitionSha256, String invocationId, Map<String, Object> normalizedInvocation,
+            ExecutionBudgetSnapshot budget, ReactCursor cursor, ProviderModelReference providerModel,
+            List<ToolReference> tools) {
+        this(schemaVersion, executionId, tenantId, ownerSubject, principalType, agentId, agentRevision,
+                agentDefinitionSha256, invocationId, normalizedInvocation, budget, cursor, providerModel,
+                tools, null);
+    }
+
+    /** Latest schema; schema 1 remains readable for existing checkpoints. */
+    public static final int SCHEMA_VERSION = 2;
+    public static final int MIN_SUPPORTED_SCHEMA_VERSION = 1;
     public static final String METADATA_KEY = "andalus.runtime.agent-continuation";
     private static final Pattern SHA_256 = Pattern.compile("[a-f0-9]{64}");
     private static final Pattern SECRET_KEY =
             Pattern.compile("(?i).*(password|passwd|secret|credential|api[-_]?key|access[-_]?token|refresh[-_]?token|private[-_]?key).*");
 
     public AgentContinuationSnapshot {
-        if (schemaVersion != SCHEMA_VERSION) {
+        if (schemaVersion < MIN_SUPPORTED_SCHEMA_VERSION || schemaVersion > SCHEMA_VERSION) {
             throw new IllegalArgumentException("Unsupported agent continuation schema: " + schemaVersion);
+        }
+        if (schemaVersion == 1 && hostDefinitionRevision != null) {
+            throw new IllegalArgumentException("Schema 1 cannot contain a host definition revision");
         }
         requireText(executionId, "executionId");
         requireText(tenantId, "tenantId");
@@ -60,6 +77,12 @@ public record AgentContinuationSnapshot(
         Objects.requireNonNull(cursor, "cursor");
         Objects.requireNonNull(providerModel, "providerModel");
         tools = tools == null ? List.of() : List.copyOf(tools);
+        if (hostDefinitionRevision != null
+                && (!tenantId.equals(hostDefinitionRevision.tenantId())
+                || !agentId.equals(hostDefinitionRevision.definitionId())
+                || !agentDefinitionSha256.equals(hostDefinitionRevision.documentSha256()))) {
+            throw new IllegalArgumentException("Host definition revision does not match snapshot identity");
+        }
     }
 
     /**
@@ -85,6 +108,16 @@ public record AgentContinuationSnapshot(
         value.put("agentId", agentId);
         value.put("agentRevision", agentRevision);
         value.put("agentDefinitionSha256", agentDefinitionSha256);
+        if (hostDefinitionRevision != null) {
+            value.put("hostDefinitionRevision", Map.of(
+                    "hostNamespace", hostDefinitionRevision.hostNamespace(),
+                    "tenantId", hostDefinitionRevision.tenantId(),
+                    "definitionKind", hostDefinitionRevision.definitionKind(),
+                    "definitionId", hostDefinitionRevision.definitionId(),
+                    "publishedVersion", hostDefinitionRevision.publishedVersion(),
+                    "documentSha256", hostDefinitionRevision.documentSha256(),
+                    "mapperCompatibilityVersion", hostDefinitionRevision.mapperCompatibilityVersion()));
+        }
         value.put("invocationId", invocationId);
         value.put("normalizedInvocation", normalizedInvocation);
         value.put("budget", Map.of(
@@ -123,6 +156,17 @@ public record AgentContinuationSnapshot(
             tools.add(new ToolReference(
                     string(tool, "toolId"), string(tool, "revision"), string(tool, "schemaSha256")));
         }
+        HostDefinitionRevision hostRevision = null;
+        Object rawHostRevision = value.get("hostDefinitionRevision");
+        if (rawHostRevision != null) {
+            Map<?, ?> host = requireMap(rawHostRevision, "hostDefinitionRevision");
+            hostRevision = new HostDefinitionRevision(
+                    string(host, "hostNamespace"), string(host, "tenantId"),
+                    string(host, "definitionKind"), string(host, "definitionId"),
+                    Math.toIntExact(number(host, "publishedVersion")),
+                    string(host, "documentSha256"),
+                    Math.toIntExact(number(host, "mapperCompatibilityVersion")));
+        }
         Object invocation = value.get("normalizedInvocation");
         Map<?, ?> rawInvocation = requireMap(invocation, "normalizedInvocation");
         Map<String, Object> invocationMap = new LinkedHashMap<>();
@@ -156,7 +200,7 @@ public record AgentContinuationSnapshot(
                         string(providerValue, "modelId"),
                         string(providerValue, "configurationRevision"),
                         string(providerValue, "configurationSha256")),
-                tools));
+                tools, hostRevision));
     }
 
     private static Map<String, Object> immutableInvocation(Map<String, Object> source) {
@@ -274,6 +318,23 @@ public record AgentContinuationSnapshot(
             requireText(modelId, "modelId");
             requireText(configurationRevision, "configurationRevision");
             requireDigest(configurationSha256, "configurationSha256");
+        }
+    }
+
+    /** Immutable host-owned definition coordinate embedded in schema 2 checkpoints. */
+    public record HostDefinitionRevision(String hostNamespace, String tenantId, String definitionKind,
+            String definitionId, int publishedVersion, String documentSha256,
+            int mapperCompatibilityVersion) {
+        public HostDefinitionRevision {
+            requireText(hostNamespace, "hostNamespace");
+            requireText(tenantId, "tenantId");
+            requireText(definitionKind, "definitionKind");
+            requireText(definitionId, "definitionId");
+            requireDigest(documentSha256, "documentSha256");
+            if (publishedVersion < 1) throw new IllegalArgumentException("publishedVersion must be >= 1");
+            if (mapperCompatibilityVersion < 1) {
+                throw new IllegalArgumentException("mapperCompatibilityVersion must be >= 1");
+            }
         }
     }
 
