@@ -448,3 +448,44 @@ Therefore:
 - [ ] Produce the complete keep/split/merge/relocate/deprecate recommendation matrix.
 
 **Next work package:** M0.2 source-level ownership mapping, starting with harness/inference and observability/engine, then execution/state/checkpoint and plugin/runtime SPI. Keep all module moves blocked until the complete consumer map is available.
+
+
+## 8. Implementation execution log
+
+### IMP-001 — Align `andalus-tool-runtime` with the Quarkus 4.0.2 parent BOM
+
+**Status:** Implemented on a dedicated branch; build/test verification pending  
+**Priority:** P0  
+**Branch:** [`fix/quarkus-4-tool-runtime-alignment`](https://github.com/andalus-ai/andalus/tree/fix/quarkus-4-tool-runtime-alignment)  
+**Commit:** [`69d857358c3b0d2543ca9f8f494d11ce188eaf88`](https://github.com/andalus-ai/andalus/commit/69d857358c3b0d2543ca9f8f494d11ce188eaf88)
+
+**Changes**
+- Removed all 14 explicit Quarkus `3.32.2` version pins from `runtime/andalus-tool-runtime/pom.xml`, including production and test dependencies, so they inherit the root Quarkus 4.0.2 BOM.
+- Removed the module-local Jandex `3.1.2` override so the module inherits parent plugin management (`3.2.7`).
+- Preserved all dependency declarations, artifact coordinates, Java 25 configuration, and non-Quarkus dependency versions.
+
+**Source verification**
+- Re-fetched the file from the implementation branch after commit.
+- Confirmed no explicit versions remain on `io.quarkus` dependencies in this POM.
+- Confirmed no module-local Jandex version override remains.
+
+**Not yet verified**
+- Maven model/effective POM.
+- Resolved dependency tree and absence of Quarkus 3.x artifacts.
+- Compilation, tests, Quarkus augmentation, packaging, and CI.
+
+**Next action**
+- Run the module build under Java 25 with the repository's required sibling artifacts available; inspect effective POM and dependency tree before treating this fix as complete.
+- Continue the repository-wide explicit-version scan before applying the same mechanical cleanup elsewhere. Do not mass-edit other POMs until each exception is classified.
+
+### Implementation policy
+
+Each implementation slice must record:
+1. The exact source-backed defect and affected module.
+2. The smallest compatible code/configuration change.
+3. Tests added or updated where behavior warrants them.
+4. Static verification and actual build/test/CI results, clearly distinguished.
+5. Compatibility and migration impact.
+6. A dedicated commit/branch or PR for review.
+
+Audit-only findings remain open until implemented, deliberately accepted with rationale, or disproven by further evidence.
