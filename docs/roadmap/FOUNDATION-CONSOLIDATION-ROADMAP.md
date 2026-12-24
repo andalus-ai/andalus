@@ -320,3 +320,131 @@ The audit must fill this table from source and build evidence before consolidati
 Start with the actual aggregator POMs in both repositories. For each active module, capture its artifact coordinates, dependencies, public API packages, consumers, tests and runtime assumptions. Then trace the highest-risk dependency clusters: harness/inference, execution/state/checkpoint, plugin/runtime SPI, observability/engine, and graph/HITL.
 
 Do not implement module moves until this evidence map is reviewed. The first implementation slice after M0.2 should address the confirmed Quarkus version drift in `andalus-tool-runtime`, with effective-POM and CI validation.
+
+
+## 7. M0.2 — Initial aggregator and dependency-boundary inventory (2026-12-24)
+
+**Status:** Partial source/POM inventory completed; source call-site and resolved dependency verification remain open.
+
+### 7.1 Aggregator inventory
+
+The current aggregator POMs declare:
+
+| Repository | Active `<modules>` entries | Additional non-default entries | Notes |
+|---|---:|---|---|
+| `andalus-framework` | 57 | `andalus-mcp` in `wayang-mcp-compat` profile | Some entries may be aggregators or contain nested modules; 57 is not a leaf-artifact count. |
+| `andalus` | 24 | Three commented-out entries: `andalus-guardrails-runtime`, `andalus-agent-runner`, `agent-cli` | `modules/graph`, `modules/rag`, `modules/vector`, `modules/provider` and `modules/tool` include nested aggregator POMs; 24 is not a leaf-artifact count. |
+
+**Evidence**
+
+- Framework aggregator: [`framework/pom.xml`](https://github.com/andalus-ai/andalus-framework/blob/main/framework/pom.xml).
+- Runtime aggregator: [`pom.xml`](https://github.com/andalus-ai/andalus/blob/main/pom.xml).
+
+**Important correction:** The earlier repository-wide count of 63 Runtime POM files and 66 Framework POM files was a recursive POM-file count, not a count of active Maven modules. Do not use those counts as the module inventory. The aggregator-entry counts above are more useful for M0, but the final inventory must recursively expand nested aggregators and active profiles.
+
+### 7.2 First high-risk dependency clusters
+
+The following are direct POM dependencies observed in the current default branches. They are not yet resolved transitive dependency graphs.
+
+| Module | Direct dependency evidence | Initial assessment | Next verification |
+|---|---|---|---|
+| `andalus-harness` | Depends on inference API, extension, core, SPI, tool, workflow, governance, security API, execution API/core, state API/core and knowledge | Broad cross-cutting dependency surface; may be a composition boundary carrying too many responsibilities | Inspect public API and production source to determine whether it is a composition facade, a runtime container, or a second owner of inference/execution planning |
+| `andalus-taskqueue-postgres` | Depends directly on `andalus-harness` and PostgreSQL | Potential dependency-direction inversion for a persistence/queue adapter | Trace the exact harness types used; determine whether a narrower task-queue port belongs in a lower-level contract |
+| `andalus-observability` | Depends on health API, extension, configuration, resilience, core, Micrometer, OpenTelemetry, CDI, MicroProfile Config, Mutiny, Quarkus Arc, SLF4J and `andalus-engine` | High-risk coupling: telemetry module depends on engine implementation and runtime-specific facilities | Inspect source imports and public signatures; determine whether engine dependency is needed for instrumentation hooks or is accidental ownership inversion |
+| `andalus-plugin` | Publishes artifact ID `andalus-plugin-spi`; depends on `andalus-spi`, error SPI, Quarkus Core, Mutiny and JBoss Logging | Artifact naming says SPI while dependency surface suggests runtime-aware implementation or mixed contract/implementation | Inspect all exported types, annotations and consumers; identify portable plugin contract separately from lifecycle/Quarkus implementation only if source proves the boundary |
+| `andalus-embedding` | Depends on `andalus-plugin-spi`, Gamelan plugin/executor APIs, AQLI SDK/core/inference SPI, Mutiny, CDI and MicroProfile Config | Optional ecosystem integrations appear in a generic-sounding embedding module | Determine whether this is a generic embedding API or an AQLI/Gamelan adapter bundle; identify provider-neutral contract owner |
+| `andalus-hitl` | Depends on validation API, Quarkus Hibernate Reactive/Panache, REST/OpenAPI, Mailer, Vert.x, REST Client, Scheduler and Quarkus test extensions | Infrastructure-heavy module; should not be described or consumed as a portable HITL contract without qualification | Inspect whether a distinct HITL API exists and trace downstream Runtime usage |
+| `andalus-graph` | Depends on Quarkus Arc, Jackson and test libraries | CDI is a compile dependency in a domain-looking graph module | Inspect whether CDI is needed by graph contracts or only implementation/discovery; compare with Runtime graph adapters |
+| `andalus-runtime-spi` | Depends on core, agent, tool and provider; prior audit inventories 139 production Java sources including concrete defaults and in-memory implementations | Name and content indicate a broad runtime support module rather than a narrow SPI | Map packages, types and actual Runtime consumers; do not move all classes as a single block |
+| `andalus-plugin-spi` consumer path | Runtime tool runtime depends on plugin SPI, Gamelan plugin SPI and Gamelan executor SDK | Cross-ecosystem extension boundary needs an explicit adapter contract | Trace plugin lifecycle and classloading semantics across Framework and Runtime |
+| `andalus-runtime-core` | Depends on Framework engine, runtime SPI, execution API, agent/tool and multiple Quarkus, AQLI and persistence dependencies | Runtime core is a substantial composition/implementation module | Inspect whether the API/runtime separation is coherent and whether infrastructure can be isolated without multiplying modules |
+
+### 7.3 API and adapter boundary observations
+
+- `andalus-execution-api` has a narrower direct dependency surface than `andalus-execution-core`; the latter adds communication/security implementations and database/test dependencies. This is directionally plausible, but the source and public signatures still need review.
+- `andalus-state-api` depends on SPI, extension and execution API; `andalus-state-core` depends on state API. This is a cleaner API/core split at the POM level, though its overlap with execution checkpoint contracts remains an open semantic question.
+- `andalus-inference-provider-bridge` is separate from `andalus-inference-provider-bridge-quarkus`; the latter adds Quarkus Arc. This is a useful existing pattern to preserve if source inspection confirms the base bridge is portable.
+- `andalus-security-api` and `andalus-security-core` are separate artifacts, and `andalus-execution-api` consumes the security API rather than the security implementation. This is a promising dependency direction to validate.
+- Runtime API modules depend on multiple Framework artifacts and runtime adapters. This confirms that a single-repository reactor must preserve artifact boundaries rather than flattening all source into one jar.
+
+### 7.4 Follow-up findings
+
+#### FND-006 — Harness has a broad cross-cutting compile dependency surface
+
+**Status:** Verified POM evidence; semantic ownership unverified  
+**Priority:** P1
+
+**Evidence:** [`framework/andalus-harness/pom.xml`](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-harness/pom.xml) declares direct dependencies across inference, workflow, governance, security, execution, state and knowledge.
+
+**Risk:** A broad dependency surface can make the harness a de facto owner of several domains, increase change coupling and complicate embedded consumers.
+
+**Action:** Inspect the harness public API, production packages, provider composition, lifecycle wiring and tests. Keep it if it is the intentional composition root; reduce it only where duplicated domain semantics or infrastructure leakage are proven.
+
+#### FND-007 — Observability depends on the engine implementation
+
+**Status:** Verified POM evidence; dependency necessity unverified  
+**Priority:** P1
+
+**Evidence:** [`framework/andalus-observability/pom.xml`](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/pom.xml) directly depends on `andalus-engine`, Quarkus Arc, CDI, Mutiny, Micrometer and OpenTelemetry.
+
+**Risk:** This may invert the expected dependency direction and make telemetry harder to reuse in alternate execution engines or standalone consumers.
+
+**Action:** Trace the engine types imported by observability. If only hooks/events/ports are required, move the narrow abstraction to an existing lower-level contract or introduce one only if no suitable owner exists. Keep backend/CDI wiring in an adapter. Do not split based on the POM alone.
+
+#### FND-008 — Plugin artifact naming and dependency role are inconsistent
+
+**Status:** Verified POM evidence; API semantics unverified  
+**Priority:** P1
+
+**Evidence:** [`framework/andalus-plugin/pom.xml`](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-plugin/pom.xml) publishes `andalus-plugin-spi` while declaring Quarkus Core, Mutiny and JBoss Logging dependencies.
+
+**Risk:** Consumers may believe they are depending on a portable SPI while receiving a runtime-oriented dependency surface.
+
+**Action:** Inventory public classes and signatures. Decide whether the current artifact is truly an SPI, a plugin implementation, or a mixed compatibility artifact. Preserve coordinates until consumers and a migration strategy are known.
+
+#### FND-009 — Generic embedding module directly couples to AQLI and Gamelan
+
+**Status:** Verified POM evidence; module role unverified  
+**Priority:** P1
+
+**Evidence:** [`framework/andalus-embedding/pom.xml`](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-embedding/pom.xml) directly depends on AQLI SDK/core/inference APIs and Gamelan plugin/executor APIs.
+
+**Risk:** A generic embedding capability may become unavailable to consumers that do not use AQLI or Gamelan, contrary to the optional-integration strategy.
+
+**Action:** Inspect whether the module is actually an AQLI/Gamelan bridge. If so, name/document it as an adapter or move integrations behind optional modules while preserving existing public APIs during migration. If it owns generic embedding contracts, move vendor/runtime-specific calls behind ports.
+
+#### FND-010 — Queue persistence adapter depends on the harness
+
+**Status:** Verified POM evidence; dependency necessity unverified  
+**Priority:** P2
+
+**Evidence:** [`framework/andalus-taskqueue-postgres/pom.xml`](https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-taskqueue-postgres/pom.xml) depends on `andalus-harness` and PostgreSQL.
+
+**Risk:** An infrastructure adapter depending on a broad composition layer can create an inverted dependency and pull unrelated agent/runtime concerns into persistence consumers.
+
+**Action:** Trace exactly which harness types are used. Prefer an existing narrow queue/task contract if one exists; do not create another abstraction until this usage is proven.
+
+### 7.5 Current inventory limitations
+
+This pass inspected root and selected module POMs, not all Java source files. It did not generate effective POMs or resolved dependency trees, enumerate all public packages, trace all call sites, inspect Maven profiles recursively, or run tests.
+
+Therefore:
+- Direct dependency observations are verified.
+- Transitive dependency claims are not yet verified.
+- Module purpose/disposition remains provisional.
+- No module should be merged, split, removed or relocated based only on this section.
+
+### 7.6 M0.2 progress
+
+- [x] Read both root aggregator POMs.
+- [x] Record active aggregator entries and separately listed/commented modules.
+- [x] Inspect first-pass POM dependencies for key architecture clusters.
+- [x] Record initial high-risk dependency-boundary findings.
+- [ ] Recursively expand nested aggregator POMs to obtain the actual leaf-module inventory.
+- [ ] Inspect source packages, public types, imports, implementations and consumer call sites.
+- [ ] Generate effective POMs and resolved dependency trees for both repositories.
+- [ ] Map artifact versions and publication/release ownership.
+- [ ] Map test suites and current CI status per module.
+- [ ] Produce the complete keep/split/merge/relocate/deprecate recommendation matrix.
+
+**Next work package:** M0.2 source-level ownership mapping, starting with harness/inference and observability/engine, then execution/state/checkpoint and plugin/runtime SPI. Keep all module moves blocked until the complete consumer map is available.
