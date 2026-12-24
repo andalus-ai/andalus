@@ -1,0 +1,322 @@
+# Andalus Foundation Consolidation Roadmap
+
+**Status:** Active audit and architecture-consolidation programme  
+**Created:** 2026-12-24  
+**Scope:** `andalus-ai/andalus` and `andalus-ai/andalus-framework`  
+**Current baseline:** Both repositories' default branches, inspected 2026-12-24  
+**Purpose:** Establish one coherent foundation for multiple independent products while preserving modularity, compatibility, and independent artifact consumption.
+
+> This roadmap is an evidence-led engineering plan. A finding marked **verified** means the referenced source was inspected; it does not mean a build or runtime behavior was executed. No local Maven build, effective-POM generation, dependency-tree resolution, or test suite was run for the findings recorded in this initial entry.
+
+---
+
+## 1. Strategic direction
+
+### 1.1 Product and foundation principle
+
+**One foundation, multiple independent products.**
+
+Andalus should provide reusable agentic contracts, execution semantics, runtime capabilities, security boundaries, extension points, and operational infrastructure. Independent products may extend it with product-owned behavior, domain models, tools, skills, agent strategies, workflows, and user experiences.
+
+The foundation must not absorb product-specific semantics. Product extensions must use explicit extension points and remain subject to Andalus security, authorization, identity, and execution-lifecycle guarantees.
+
+### 1.2 Repository direction
+
+The preferred target is **one Andalus repository containing a modular Maven multi-module foundation**, subject to the source-backed module ownership and migration audit.
+
+This is repository consolidation, not architectural flattening:
+
+- Keep meaningful module and package boundaries.
+- Preserve independent Maven artifacts where they provide real API, dependency, release, or consumer value.
+- Do not merge modules merely to reduce the module count.
+- Keep portable contracts distinct from runtime implementations and infrastructure adapters.
+- Keep product repositories independent consumers/extensions.
+- Preserve external artifact coordinates and compatibility through a planned migration; do not perform a flag-day move or silently break downstream consumers.
+
+The current two-repository split is a coordination cost, but repository consolidation must not be used to bypass the module-boundary audit.
+
+### 1.3 Agreed platform boundaries
+
+| Area | Foundation responsibility | Explicit boundary |
+|---|---|---|
+| Agent and execution | Reusable agent contracts, execution semantics, lifecycle and security invariants | Product-specific agent behavior remains product-owned |
+| Inference | Provider-neutral contracts and composition points | AQLI and vendor/model integrations remain optional |
+| Workflow | Agentic execution integration and reusable contracts | Gamelan remains an independently usable workflow engine |
+| Persistence and recovery | Portable state/checkpoint contracts and recovery semantics | Runtime owns durable stores, codecs, leases, fencing and infrastructure |
+| UI and business processes | Stable APIs needed by consumers | Wayang owns visual design, BPMN/DMN/EIP and publishing |
+| Scientific computation | Generic extension surfaces only | Aljabr owns numerical/scientific semantics |
+| Gateway and identity | Trusted execution/security contracts | Iket and deployment-specific identity/gateway wiring remain adapters/integrations |
+
+---
+
+## 2. Baseline findings (2026-12-24)
+
+### FND-001 — Framework and Runtime are separate Maven build/release boundaries
+
+**Status:** Verified from current source  
+**Priority:** P0 — build and release integrity
+
+**Evidence**
+
+- Runtime root: [`pom.xml`](https://github.com/andalus-ai/andalus/blob/main/pom.xml).
+- Framework root and existing consolidation record: [`FOUNDATION_CONSOLIDATION.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/FOUNDATION_CONSOLIDATION.md).
+- Runtime's root `<modules>` section includes a comment that Framework is a standalone repository and instructs developers to install `andalus-framework` separately before building Runtime.
+- Runtime root therefore does not build the complete logical foundation in one Maven reactor.
+
+**Impact**
+
+A developer or CI environment must coordinate separately published/installed Framework artifacts and Runtime modules. This increases the chance of stale local artifacts, mismatched versions, non-reproducible builds, and changes that pass in one repository but fail against the paired revision.
+
+**Decision**
+
+Proceed toward a single repository and one authoritative reactor only after the module inventory and dependency ownership map is complete. Preserve independently consumable artifacts and avoid turning the result into a monolithic module.
+
+**Work**
+
+- [ ] Inventory active modules from actual aggregator POMs in both repositories.
+- [ ] Record each artifact's coordinates, parent, Java baseline, dependency surface, consumers, publication behavior and test requirements.
+- [ ] Identify duplicate modules/artifacts and ownership overlaps by source semantics, not names.
+- [ ] Design a unified parent/reactor while preserving artifact IDs and external dependency compatibility where feasible.
+- [ ] Define one version/release policy and a reproducible clean-checkout build.
+- [ ] Decide how the former Framework repository is archived, redirected or retained as a compatibility/documentation surface.
+
+**Acceptance criteria**
+
+- One clean checkout can build all supported foundation artifacts without requiring previously installed sibling-repository artifacts.
+- CI builds the complete intended reactor from a clean Maven repository.
+- Independently consumed artifacts remain publishable and have documented compatibility/version policy.
+- No module is merged, deleted, or disabled solely to reduce module count.
+
+### FND-002 — Quarkus 4.0.2 parent policy conflicts with Quarkus 3.32.2 child pins
+
+**Status:** Verified from current source  
+**Priority:** P0 — build/runtime compatibility
+
+**Evidence**
+
+- Runtime root [`pom.xml`](https://github.com/andalus-ai/andalus/blob/main/pom.xml) sets `maven.compiler.release=25` and `quarkus.platform.version=4.0.2`, and imports the Quarkus BOM.
+- [`runtime/andalus-tool-runtime/pom.xml`](https://github.com/andalus-ai/andalus/blob/main/runtime/andalus-tool-runtime/pom.xml) explicitly pins multiple Quarkus dependencies and test dependencies to `3.32.2`, including Hibernate Reactive Panache, Hibernate Validator, REST/Jackson, REST Client, Vert.x, OpenAPI, Security, Scheduler, Quarkus JUnit, Mockito integration, test security and PostgreSQL reactive client.
+- The child module also overrides Jandex plugin version to `3.1.2`, while the parent plugin management sets `3.2.7`.
+
+**Impact**
+
+The child module can resolve a mixed Quarkus dependency graph rather than consistently inheriting the platform BOM. This risks incompatible extension/runtime combinations, build-time augmentation failures, and behavior that differs from other Quarkus 4 modules. The explicit child Jandex version is also a policy divergence requiring verification.
+
+**Decision**
+
+Quarkus 4.0.2 and Java 25 are the current target policy. Do not downgrade the parent or preserve Quarkus 3 pins as accidental compatibility behavior. Child modules should inherit the parent BOM unless a documented, tested exception is approved.
+
+**Work**
+
+- [ ] Search every POM in both repositories for explicit Quarkus versions, old BOM imports, compiler source/target overrides, and plugin version overrides.
+- [ ] Classify each explicit version as intentional exception, stale pin, or independent tool version.
+- [ ] Remove stale Quarkus child versions and use parent BOM-managed dependencies.
+- [ ] Align Quarkus test extensions with the same platform BOM.
+- [ ] Review Jandex and other Quarkus build-time plugin versions for platform compatibility.
+- [ ] Generate effective POMs and resolved dependency trees for every Quarkus runtime module.
+- [ ] Run module tests and the full reactor on Java 25; record exact CI evidence.
+
+**Acceptance criteria**
+
+- No unintended Quarkus 3.x artifacts appear in the resolved Quarkus 4.0.2 runtime dependency graph.
+- Every Quarkus exception has an owner, rationale, compatibility note and test.
+- Full reactor CI passes on Java 25 with the declared Quarkus 4.0.2 platform.
+- No claim of completion is made from POM edits alone; effective dependency resolution and CI must pass.
+
+### FND-003 — The current audit documentation already contains substantial ownership decisions and must be reconciled, not duplicated
+
+**Status:** Verified  
+**Priority:** P1 — audit integrity
+
+**Evidence**
+
+- Runtime: [`docs/architecture/FOUNDATION_CONSOLIDATION_AUDIT.md`](https://github.com/andalus-ai/andalus/blob/main/docs/architecture/FOUNDATION_CONSOLIDATION_AUDIT.md).
+- Framework: [`docs/architecture/FOUNDATION_CONSOLIDATION.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/FOUNDATION_CONSOLIDATION.md).
+- Framework: [`M0-FOUNDATION-AUDIT.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/M0-FOUNDATION-AUDIT.md).
+- Framework: [`CONTRACT_INVENTORY.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/CONTRACT_INVENTORY.md).
+- Framework: [`CONTRACT_CONSUMER_MAP.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/CONTRACT_CONSUMER_MAP.md).
+- Framework: [`DEPENDENCY_ARCHITECTURE_AUDIT.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/DEPENDENCY_ARCHITECTURE_AUDIT.md).
+
+The Runtime root has no `ROADMAP.md` or `docs/ROADMAP.md` at the inspected paths; this file is the new consolidated roadmap entry point.
+
+**Impact**
+
+Recreating already completed analysis would waste effort and can reintroduce stale findings as current defects.
+
+**Decision**
+
+Keep the existing detailed audit documents as historical/source evidence during consolidation. This roadmap is the cross-repository execution tracker. When the repository consolidation is complete, move or reconcile the source records into one canonical documentation tree and mark superseded evidence explicitly.
+
+**Work**
+
+- [ ] Build a cross-reference index from roadmap items to existing audit sections and ADRs.
+- [ ] Revalidate each historical finding against current source before carrying it forward.
+- [ ] Mark resolved findings as resolved with commit/PR/test evidence.
+- [ ] Mark unverified findings as hypotheses or open evidence requests.
+- [ ] Avoid parallel competing architecture documents.
+
+### FND-004 — Execution-context collision is historical; checkpoint representations still need coordinated recovery mapping
+
+**Status:** Historical correction verified in current audit records; complete recovery migration remains open  
+**Priority:** P1 — execution correctness
+
+**Evidence**
+
+Framework's [`CONTRACT_INVENTORY.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/CONTRACT_INVENTORY.md) and [`CONTRACT_CONSUMER_MAP.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/CONTRACT_CONSUMER_MAP.md) record that invocation-level `ExecutionContext` and graph-level `GraphExecutionContext` are now distinct. The earlier duplicate-FQN issue must not be reopened without evidence of regression.
+
+The same records distinguish:
+- execution checkpoint envelope/store in `andalus-execution-api`;
+- state checkpoint representation in `andalus-state-api`;
+- legacy `AgentContext` checkpoint contract in `andalus-runtime-spi`;
+- engine-local `EngineSnapshotStore`.
+
+These represent different payloads and recovery boundaries; they must not be collapsed by name alone.
+
+**Work**
+
+- [ ] Map every checkpoint writer, reader, codec, persistence entity, serializer and recovery path across both repositories.
+- [ ] Establish which representation is authoritative for each recovery boundary.
+- [ ] Define lossless adapters and schema/version compatibility where migration is required.
+- [ ] Prove that resume restores the agent definition, provider/tool revisions, execution context, identity and continuation state—not only a lifecycle flag.
+- [ ] Add restart/recovery integration tests against durable storage and verify idempotency, fencing, ownership and tenant isolation.
+
+**Acceptance criteria**
+
+- Every checkpoint representation has an explicit owner, payload schema, versioning policy and lifecycle purpose.
+- Resume tests prove actual continuation of work after process restart, not merely status transition.
+- Legacy stores are deprecated only after all consumers and compatibility paths are migrated.
+
+### FND-005 — Framework modules are not uniformly portable despite the Framework's portable-foundation goal
+
+**Status:** Existing source-level finding; revalidation required during unified inventory  
+**Priority:** P1 — dependency architecture
+
+**Evidence**
+
+The Framework [`DEPENDENCY_ARCHITECTURE_AUDIT.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/DEPENDENCY_ARCHITECTURE_AUDIT.md) records direct Quarkus/CDI and infrastructure coupling in selected modules, including plugin, graph, observability and HITL. The Framework consolidation record also notes that `andalus-runtime-spi` contains concrete defaults/in-memory implementations despite its SPI-oriented description.
+
+**Impact**
+
+Artifact names and repository placement do not guarantee a portable API boundary. A module may be reusable in practice but still bring Quarkus, Mutiny, CDI, persistence, logging or transport dependencies into consumers.
+
+**Decision**
+
+Classify modules by actual source/API/dependency role. Split contracts from adapters only where that creates a real dependency boundary and preserves public compatibility. Do not create a module merely to relocate a few classes.
+
+**Work**
+
+- [ ] For each module, inspect public/protected types, imports, constructors, method signatures, annotations, service registrations and direct dependencies.
+- [ ] Generate resolved dependency trees and identify runtime-specific transitive leakage.
+- [ ] Classify each module as contract/API, portable core, adapter/integration, runtime implementation, or application.
+- [ ] Review `andalus-observability -> andalus-engine` dependency direction and Quarkus/CDI coupling.
+- [ ] Review `andalus-runtime-spi` contents and its actual Runtime consumers before moving or splitting anything.
+- [ ] Add Maven Enforcer rules for forbidden dependency edges only after the target classification is approved.
+
+**Acceptance criteria**
+
+- Each artifact has a documented responsibility, non-responsibilities, public API surface, allowed dependency direction and test strategy.
+- Portable contract artifacts do not expose runtime/infrastructure types unless explicitly documented as part of their contract.
+- No dependency is removed until source usage and downstream consumers are accounted for.
+
+---
+
+## 3. Execution plan
+
+### M0 — Establish the trustworthy baseline (in progress)
+
+- [ ] Record exact default-branch commit SHAs for both repositories at audit time.
+- [ ] Inventory actual Maven aggregators, active modules, commented modules and separately built applications.
+- [ ] Create the module ownership/dependency/consumer matrix.
+- [ ] Reconcile existing architecture audit documents and ADRs.
+- [ ] Audit Quarkus/Java/compiler/plugin version drift.
+- [ ] Capture current CI status and distinguish unit, integration, E2E and packaging evidence.
+
+**Exit gate:** No module is proposed for deletion, merge, rename or relocation until its consumers, public surface and build/release role are mapped.
+
+### M1 — Canonical ownership and dependency graph
+
+- [ ] Resolve API-versus-implementation ownership for execution, state, inference, plugin, observability, HITL, graph and runtime SPI.
+- [ ] Confirm Gamelan, AQLI, provider SDKs and infrastructure adapters remain optional integrations.
+- [ ] Approve target module classifications and allowed dependency directions.
+- [ ] Identify genuinely duplicate responsibilities and choose one canonical implementation/contract.
+- [ ] Record ADRs for material ownership changes.
+
+**Exit gate:** Every public concept has one canonical semantic owner; adapters and compatibility paths are explicit.
+
+### M2 — Unified repository and build
+
+- [ ] Design one parent POM and full Maven reactor.
+- [ ] Preserve module boundaries and external artifact compatibility.
+- [ ] Align Java 25, Quarkus 4.0.2, compiler, Jandex and plugin policies.
+- [ ] Establish one CI matrix and reproducible clean-checkout build.
+- [ ] Establish release/version compatibility policy for all artifacts.
+
+**Exit gate:** Clean build, test and publish dry-run work from one checkout without manually installing sibling repository artifacts.
+
+### M3 — Production-readiness validation
+
+- [ ] Durable execution recovery and continuation.
+- [ ] Tenant/security isolation across persistence, cache, messaging, tools and asynchronous execution.
+- [ ] Provider/tool revision pinning and deterministic replay behavior.
+- [ ] Distributed execution, lease ownership and fencing.
+- [ ] Observability and bounded-cardinality telemetry.
+- [ ] Failure-injection, concurrency, migration and upgrade tests.
+- [ ] Security review and representative deployment/E2E evidence.
+
+**Exit gate:** Production claims are tied to repeatable tests, operational documentation and explicit supported deployment profiles.
+
+### M4 — Product-consumer validation
+
+- [ ] Validate an independent consumer using only published Andalus artifacts.
+- [ ] Validate an embedded/non-Quarkus usage path where the portable contract promises it.
+- [ ] Validate a Quarkus 4 runtime composition.
+- [ ] Validate product-owned extensions without foundation forks or security/lifecycle bypasses.
+- [ ] Document extension and compatibility guarantees.
+
+**Exit gate:** At least two independently maintained product/consumer shapes can use the foundation without depending on each other's domain code.
+
+---
+
+## 4. Module inventory template
+
+The audit must fill this table from source and build evidence before consolidation decisions are implemented.
+
+| Field | Required evidence |
+|---|---|
+| Repository/path and artifact coordinates | Aggregator and module POM |
+| Responsibility and non-responsibilities | README, public API and implementation source |
+| Public packages/types | Source scan and API report |
+| Direct/transitive dependencies | POM plus resolved Maven dependency tree |
+| Consumers and implementations | Imports, call sites, CDI/service-loader registrations, tests and downstream repositories |
+| Runtime assumptions | Quarkus/CDI, Mutiny, persistence, broker, provider SDK, filesystem, native image |
+| Compatibility surface | Constructors, methods, serialization, schemas, configuration keys, artifact coordinates |
+| Test evidence | Unit, contract, integration, E2E and CI workflow results |
+| Disposition | Keep, split, merge, relocate, deprecate, or investigate—with rationale |
+| Confidence | Verified, partial, hypothesis, or unverified |
+
+**Important:** A count of POM files is not a count of active Maven modules. Module counts must come from actual aggregator POMs, and commented/excluded modules must be reported separately.
+
+---
+
+## 5. Working rules
+
+1. No flag-day rewrite.
+2. No speculative abstraction or generic extension layer during the audit.
+3. No product-specific behavior in the foundation.
+4. No duplicate public contract or competing runtime implementation without an explicit ADR.
+5. No deletion or relocation of public APIs based only on repository-local search.
+6. Preserve public constructors, serialized forms, persisted payloads and artifact coordinates through a planned compatibility window.
+7. Every architecture finding must include source path, evidence date, confidence, impact, action and acceptance criteria.
+8. Every claimed fix must be verified against the current branch; a merged PR or added test is not equivalent to passing CI.
+9. Never claim a clean build or production readiness without recorded command/workflow evidence.
+10. Update this roadmap as findings are verified, resolved, superseded or blocked.
+
+---
+
+## 6. Immediate next work package
+
+**M0.2 — Source-backed module ownership and dependency matrix**
+
+Start with the actual aggregator POMs in both repositories. For each active module, capture its artifact coordinates, dependencies, public API packages, consumers, tests and runtime assumptions. Then trace the highest-risk dependency clusters: harness/inference, execution/state/checkpoint, plugin/runtime SPI, observability/engine, and graph/HITL.
+
+Do not implement module moves until this evidence map is reviewed. The first implementation slice after M0.2 should address the confirmed Quarkus version drift in `andalus-tool-runtime`, with effective-POM and CI validation.
