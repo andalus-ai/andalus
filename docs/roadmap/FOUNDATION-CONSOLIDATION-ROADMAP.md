@@ -489,3 +489,31 @@ Each implementation slice must record:
 6. A dedicated commit/branch or PR for review.
 
 Audit-only findings remain open until implemented, deliberately accepted with rationale, or disproven by further evidence.
+
+### IMP-002 — Align the skill runtime with the root Quarkus platform and parent
+
+**Status:** Implemented on an open pull request; build/test verification pending  
+**Priority:** P0 — platform and Maven parent consistency  
+**PR:** [#379 — fix(skill-runtime): inherit Quarkus 4 parent platform](https://github.com/andalus-ai/andalus/pull/379)  
+**Commit:** [`391d9e6abaa53c707f62d7a75f22c5ab4b8f9ebd`](https://github.com/andalus-ai/andalus/commit/391d9e6abaa53c707f62d7a75f22c5ab4b8f9ebd)
+
+**Changes**
+- Aligned the module's `andalus-parent` version from `1.0.0-SNAPSHOT` to the root POM's `0.0.1`.
+- Removed the module-local Quarkus `3.12.3` property and its Quarkus BOM import.
+- The module now inherits the root Quarkus `4.0.2` BOM and Java 25 policy.
+- Kept the module outside the root reactor; reactor inclusion is not implied by this POM correction.
+
+**Source verification**
+- Re-fetched the changed POM from the PR branch.
+- Confirmed the parent version matches the current root POM.
+- Confirmed the old Quarkus `3.12.3` property and local BOM import are absent.
+
+**Not yet verified**
+- Maven parent resolution/effective POM.
+- Resolved dependency tree and absence of Quarkus 3.x artifacts.
+- Compilation, tests, Quarkus augmentation and packaging on Java 25.
+
+### PR workflow correction
+
+- [PR #378](https://github.com/andalus-ai/andalus/pull/378) was closed without merge because the intended tool-runtime POM content was already present on `main` by the time the PR was created; GitHub reported no diff. Do not count it as a reviewable implementation PR.
+- Subsequent implementation changes must be based on a fresh `main` branch, pushed as a non-empty change, and opened as a PR. Report the PR URL and actual verification status.
