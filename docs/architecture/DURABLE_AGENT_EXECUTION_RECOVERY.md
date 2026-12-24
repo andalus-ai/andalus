@@ -419,3 +419,61 @@ Runtime continuation metadata is now schema version 2. It can carry an optional 
 Schema version 1 remains readable and is not silently upgraded. A schema-v1 snapshot cannot claim a host revision. Schema-v2 snapshots without a host revision remain valid for non-Wayang hosts; Wayang-backed recovery must require the reference and resolve the exact published version through its host adapter before execution. Snapshot construction cross-checks tenant, agent ID, and definition digest between the generic continuation identity and the host revision coordinate.
 
 Tests cover schema-v2 checkpoint-value round-trip with the Wayang revision coordinate and schema-v1 compatibility. This remains a persistence-contract slice only: no Wayang runtime adapter is injected into Andalus, no resume path consumes the new field, and authorization/revocation, provider/model, tool, and skill pinning remain prerequisites. Do not enable automatic continuation from the presence of this metadata alone.
+
+
+## M1.3 provider/model and tool revision ownership audit (2026-12-24)
+
+### Provider/model metadata is not provider configuration history
+
+The current Framework contracts distinguish model metadata from provider execution configuration:
+
+- `ModelSpec` describes model identity, capabilities, modalities, limits, pricing and locality. It has no immutable provider configuration revision or secret-reference revision.
+- `ModelRegistry` exposes `listModels()`, `findModel(modelId)` and `registerModel(spec)`. `DefaultModelRegistry` stores entries in a mutable in-memory map keyed by model ID; registration replaces the current value.
+- `ModelDescriptor` has an optional `revision`, but this is provider/model metadata supplied by a descriptor source. It is not defined as the revision of the provider's endpoint, credentials reference, routing policy, tenant binding, or plugin configuration.
+- `ModelCatalogSnapshot` is an immutable point-in-time metadata view with a generation and capture time. Its generation identifies catalog publication, not an immutable provider configuration artifact. The catalog explicitly does not retain provider instances or define invocation handles.
+- Runtime `ModelCatalogManager` atomically publishes metadata snapshots from descriptor sources and retains last-known-good descriptor batches. It does not retain the provider configuration that produced a model declaration.
+
+Therefore neither `ModelSpec`, `ModelDescriptor.revision`, the model catalog generation, nor a mutable registry key is sufficient to resume a provider invocation reproducibly.
+
+### Ownership decision
+
+The host/application that configures and deploys an inference provider owns immutable provider configuration history. Andalus Runtime owns the checkpoint reference and recovery-time validation, not the provider's secret material or configuration database.
+
+A provider configuration revision must identify the effective, non-secret configuration that changes invocation semantics, including as applicable: provider implementation identity and artifact/version, endpoint or deployment target, tenant/region routing, model alias resolution policy, request compatibility settings, and secret-reference identity/version. The checkpoint must never contain secret values, access tokens, API keys, or credential payloads.
+
+The reference should be host-namespaced and tenant-scoped, and bind:
+- provider ID and provider implementation identity;
+- immutable provider configuration revision ID;
+- canonical non-secret configuration digest;
+- secret reference identifiers and version policy (not secret values);
+- provider adapter compatibility version.
+
+Recovery must resolve that exact configuration revision. If a secret manager cannot provide the same authorized secret version, the host must apply an explicit rotation compatibility policy or fail closed; silently resolving the latest secret is not deterministic recovery.
+
+The host must also define retention and revocation semantics. Deleting a revision required by an active checkpoint must either be blocked by a retention reference/lease or make that checkpoint explicitly unrecoverable with a typed reason. A checkpoint reference itself never bypasses current authorization or emergency revocation.
+
+### Tool implementation ownership
+
+Tool identity/revision is owned by the host/plugin distribution system that installs and governs the tool implementation. A tool name, current registry entry, schema digest alone, or a mutable plugin registration is insufficient. The durable reference must bind tool ID, implementation artifact/version (or immutable deployment revision), schema digest, adapter compatibility version, and any required sandbox/runtime contract. Tool invocation IDs, idempotency keys and outcome ledger references remain separate execution facts.
+
+The current recovery work must not create a second tool registry. The Runtime should resolve through the authoritative host/plugin lifecycle and existing tool contracts, but only after that lifecycle can address immutable implementation revisions and retention. Where it cannot, recovery must reject the dependency rather than use the current tool with the same name.
+
+### Consequences for the continuation payload
+
+The existing schema-v2 `providerModel` and `tools` records are reference-shaped fields, not proof of resolvability. In particular, `ProviderModelReference.configurationRevision` must be backed by a host-owned revision source before it is accepted for recovery. The current snapshot schema can carry identifiers and digests, but it does not yet encode secret-reference version policy or implementation artifact identity. Those fields must be designed from the actual host contracts before a further schema bump; do not overload `ModelDescriptor.revision` or `ModelCatalogSnapshot.generation`.
+
+### Required implementation gates
+
+1. Define the host-owned provider configuration revision record and exact-read API; include tenant and host namespace.
+2. Define secret-reference pinning/rotation policy without persisting secret values.
+3. Define provider artifact and adapter compatibility identity.
+4. Define tool implementation revision and retention using the authoritative plugin/tool lifecycle.
+5. Implement fail-closed exact resolution and current authorization/revocation checks before model/tool dispatch.
+6. Add tests for configuration A checkpointed then B published, missing/revoked A, tenant isolation, digest mismatch, secret rotation policy, provider artifact mismatch, and tool implementation A versus B.
+7. Only after all dependencies resolve should Runtime wire snapshot decoding into the actual ReAct continuation entry point.
+
+**Status:** ownership boundary selected; current Framework model metadata and catalog contracts do not provide provider configuration history. Provider/tool resolver implementation remains open. This is an audit and design decision, not a claim that recovery is operational.
+
+### PR #369 validation record
+
+PR #369 is merged. Its CI run completed with failure in the full Maven reactor. The Runtime Core dependency-closure verification step succeeded and reported 33 shadow-worker tests passing; that output does not include `AgentContinuationSnapshotTest`, so the new snapshot tests are not confirmed as executed by that step. The full reactor later failed in unrelated agent-registration connection lifecycle, group, PostgreSQL and supervisor tests. Track those failures separately; do not attribute them to the snapshot change or mark the full CI green.
