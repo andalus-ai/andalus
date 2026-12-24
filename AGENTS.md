@@ -502,3 +502,15 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - If no registry bean exists, treat the deployment as having no Runtime plugin installation path; standalone global CDI provider composition remains supported.
 - Keep `DefaultInferenceRuntime` as the single concrete application-scoped dispatch instance. The `InferenceRuntime` CDI view must resolve to that same instance, not construct another dispatch registry.
 - Global CDI composition excludes plugin-owned provider instances; plugin lifecycle integration alone may publish them after activation.
+
+
+## Durable provider/model and tool revision guardrails
+
+- Read `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md` before changing continuation dependency resolution.
+- Do not treat `ModelSpec`, `ModelDescriptor.revision`, `ModelCatalogSnapshot.generation`, or a current `ModelRegistry` key as an immutable provider configuration revision.
+- Provider configuration history belongs to the host/application that configures and deploys the provider. Runtime stores and resolves exact tenant-scoped, host-namespaced references; it never stores secret values.
+- Pin secret-reference identity/version policy separately from secret values. Do not silently substitute the latest secret or provider configuration during recovery.
+- Tool implementation history belongs to the authoritative host/plugin distribution lifecycle. Do not add a parallel tool registry or resolve a checkpoint against the current tool with the same name.
+- A tool schema digest does not identify the implementation artifact. Pin implementation/deployment revision and adapter compatibility as well.
+- Missing, revoked, incompatible or digest-mismatched provider/tool revisions fail closed before dispatch. Revalidate current tenant authorization and revocation policy.
+- Do not wire continuation into the ReAct resume path until definition, provider, tool, skill, side-effect ledger and cursor restoration are all resolvable and covered by restart tests.
