@@ -34,7 +34,8 @@ import tech.kayys.andalus.execution.ExecutionBudget;
         value = {
                 ModelCatalogManager.class,
                 ModelCatalogPlanningBridge.class,
-                DefaultInferencePlanner.class,
+                InferencePlannerProducer.class,
+                ProviderHealthManager.class,
                 CatalogIntegrationDescriptorSource.class,
                 CatalogIntegrationObservationSink.class,
                 tech.kayys.andalus.execution.event.observability.ObservabilityPublisherProducer.class
