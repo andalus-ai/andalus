@@ -1,7 +1,7 @@
 # Runtime health probe composition
 
-**Status:** implementation boundary for the portable Framework health contract.  
-**Date:** 2026-12-19.
+**Status:** implementation boundary and migration inventory for the portable Framework health contract.  
+**Last reviewed:** 2026-12-24.
 
 ## Ownership
 
@@ -18,9 +18,13 @@ Probe exceptions, null results and mismatched observation IDs become `UNAVAILABL
 
 An empty probe set throws `IllegalStateException`. It is an uninitialized readiness source, not evidence that the runtime is ready.
 
-## First explicit MicroProfile Health migration
+## Explicit MicroProfile Health migrations
 
-`PostgresExecutionCheckpointReadinessCheck` now implements both MicroProfile `HealthCheck` and Framework `HealthProbe`. The existing `call()` endpoint behavior is retained; the portable probe invokes the same read-only schema verification and publishes a separate, redacted observation.
+Each migration below adds the portable Framework `HealthProbe` contract while preserving the existing MicroProfile health producer/check. Hosts must register the portable probe once; they must not independently aggregate overlapping legacy checks as additional components.
+
+### PostgreSQL execution checkpoint store
+
+`PostgresExecutionCheckpointReadinessCheck` implements both MicroProfile `HealthCheck` and Framework `HealthProbe`. The portable probe invokes the same read-only schema verification and publishes a separate, redacted observation.
 
 - Stable identity: `andalus.runtime:execution-checkpoint-store`.
 - Activation: `ENABLED` only when the build-time property `andalus.execution.checkpoint-store=postgres` includes the bean.
@@ -28,36 +32,34 @@ An empty probe set throws `IllegalStateException`. It is an uninitialized readin
 - Freshness: 15 seconds; the observation exposes only the backend and schema availability.
 - Failure: the observation is `DOWN` with a generic message; SQL, endpoint, exception and connection details are not published.
 
-This is an intentional one-to-one migration. Other MicroProfile checks remain unchanged until their overlap, activation and aggregation semantics are audited. In particular, do not separately aggregate component checks already represented by a combined probe.
+### Optional distributed agent registration
 
-## Optional distributed-registration migration
-
-`AgentRuntimeRegistrationReadiness` now implements Framework `HealthProbe` while retaining its existing MicroProfile readiness producer method.
+`AgentRuntimeRegistrationReadiness` implements Framework `HealthProbe` while retaining its existing MicroProfile readiness producer method.
 
 - Stable identity: `andalus.runtime:agent-registration`.
 - Activation: `DISABLED` while the state is `NOT_CONFIGURED`; `ENABLED` after registration enters `STARTING` and remains enabled through `READY`, `DEGRADED` and `STOPPED`.
-- Aggregation: `OPTIONAL`. Distributed agent registration is an opt-in capability and must not make a host unready when it is not used or when the optional registration subsystem is degraded.
-- Observation: `READY` maps to `UP`, `DEGRADED` to `DEGRADED`, and `STARTING`/`STOPPED` to `DOWN`. The observation contains only the lifecycle state and expires after 30 seconds.
+- Aggregation: `OPTIONAL`. Distributed agent registration is an opt-in capability and must not make a host unready when it is unused or degraded.
+- Observation: `READY` maps to `UP`, `DEGRADED` to `DEGRADED`, and `STARTING`/`STOPPED` to `DOWN`. Only the lifecycle state is exposed; freshness is 30 seconds.
 - Compatibility: the existing MicroProfile check continues to report `UP` for `NOT_CONFIGURED`, and reports `DOWN` for starting, degraded or stopped states.
 
-The component's optional policy is intentional. It remains visible to aggregate diagnostics when activated but cannot block readiness; it must not be promoted to `REQUIRED` without a host-level decision that distributed registration is mandatory for that deployment.
+Do not promote this component to `REQUIRED` without a host-level decision that distributed registration is mandatory for that deployment.
 
-## ANP key-rotation recovery migration
+### ANP key-rotation recovery
 
-`AnpKeyRotationRecoveryHealthCheck` now implements Framework `HealthProbe` while retaining its existing MicroProfile readiness producer.
+`AnpKeyRotationRecoveryHealthCheck` implements Framework `HealthProbe` while retaining its existing MicroProfile readiness producer.
 
 - Stable identity: `andalus.runtime:anp-key-rotation-recovery`.
 - Activation and aggregation: `ENABLED` and `REQUIRED`. A successful read of the durable recovery queue is required so the runtime can observe recovery state safely.
-- Backlog semantics: pending, due, leased, dead-lettered and oldest-pending threshold conditions remain diagnostic alerts. A readable queue reports `UP` even when those alerts are present; this avoids removing healthy runtime instances without remediating operator-owned recovery work.
-- Failure semantics: queue read failures propagate to the Runtime bridge, which publishes a sanitized `UNAVAILABLE` observation. Because the component is REQUIRED, an unavailable observation blocks aggregate readiness.
+- Backlog semantics: pending, due, leased, dead-lettered and oldest-pending threshold conditions remain diagnostic alerts. A readable queue reports `UP` even when alerts are present; this avoids removing healthy runtime instances without remediating operator-owned recovery work.
+- Failure semantics: queue read failures propagate to Runtime Core, which publishes a sanitized `UNAVAILABLE` observation. Because the component is `REQUIRED`, unavailable observations block aggregate readiness.
 - Freshness: 30 seconds. Only numeric counters, age/threshold values and boolean alert indicators are exposed; key material, actor/DID identifiers, operation IDs, SQL and exception messages are never published.
 - Compatibility: the existing MicroProfile response name, status and data keys are unchanged.
 
 The `andalus.anp.rotation.health.oldest-pending-threshold` setting defaults to `PT15M` and must remain positive.
 
-## Observability publisher migration
+### Observability publisher
 
-`ObservabilityPublisherHealthCheck` now implements Framework `HealthProbe` while preserving its existing MicroProfile readiness response.
+`ObservabilityPublisherHealthCheck` implements Framework `HealthProbe` while preserving its existing MicroProfile readiness response.
 
 - Stable identity: `andalus.runtime:observability-publisher`.
 - Activation: `DISABLED` when no unambiguous publisher bean is configured; otherwise `ENABLED`.
@@ -66,67 +68,43 @@ The `andalus.anp.rotation.health.oldest-pending-threshold` setting defaults to `
 - Freshness: 15 seconds.
 - Compatibility: the existing MicroProfile check name, status rules and data keys remain unchanged.
 
-## Memory service aggregate migration
+### Memory required dependencies
 
-`MemoryServiceHealthCheck` now implements one portable `HealthProbe` for the Memory runtime's required PostgreSQL and Redis dependencies.
+`MemoryServiceHealthCheck` exposes one portable `HealthProbe` for the Memory runtime's required PostgreSQL and Redis dependencies.
 
 - Stable identity: `andalus.memory:required-dependencies`.
 - Activation and aggregation: `ENABLED` and `REQUIRED`. The current Memory runtime check always requires both dependencies; no optional-backend/profile configuration exists in this health-check contract.
-- Composition: the single observation is `UP` only after both bounded dependency checks succeed. A failure propagates to Runtime Core, which emits a sanitized `UNAVAILABLE` observation. This avoids registering the combined readiness plus separate PostgreSQL and Redis legacy checks as three REQUIRED components.
+- Composition: the single observation is `UP` only after both bounded dependency checks succeed. A failure propagates to Runtime Core, which emits a sanitized `UNAVAILABLE` observation. Do not register the combined readiness plus separate PostgreSQL and Redis legacy checks as three required portable components.
 - Freshness: 15 seconds. Only dependency availability labels are exposed.
-- Compatibility: the existing MicroProfile liveness, combined readiness, database and Redis check names and response behavior are retained unchanged. The legacy checks remain available as separate endpoints, but hosts must register only this aggregate portable probe for Memory readiness.
+- Compatibility: the existing MicroProfile liveness, combined readiness, database and Redis check names and response behavior are retained. Hosts must register only this aggregate portable probe for Memory readiness.
 
-The legacy individual MicroProfile checks are intentionally not converted into additional portable probes. A future deployment profile that makes either backend optional must define its activation policy explicitly before changing this REQUIRED aggregate.
+A future deployment profile that makes either backend optional must define its activation policy explicitly before changing this required aggregate.
 
-## Execution lease heartbeat diagnostic migration
+### Execution lease heartbeat diagnostics
 
 `ExecutionLeaseHealthProbe` exposes the existing `ExecutionLeaseMetricsObserver` through the portable Framework health contract without changing the legacy MicroProfile readiness check.
 
 - Stable identity: `andalus.runtime:execution-lease-heartbeats`.
-- Activation and aggregation: `ENABLED` and `DIAGNOSTIC_ONLY`. This component is visible in aggregate diagnostics but never blocks runtime readiness.
-- Opt-in semantics: an execution that has not emitted a lease renewal is not considered unhealthy. The observer's empty heartbeat set is therefore reported as `UP`, including when bounded work has acquired a lease but does not need to renew it.
-- Staleness: once a heartbeat has been observed, age beyond the existing 60-second threshold is reported as `DEGRADED`, not `DOWN`. Ownership-loss and renewal outcome counters remain diagnostic signals.
+- Activation and aggregation: `ENABLED` and `DIAGNOSTIC_ONLY`. It is visible in aggregate diagnostics but never blocks runtime readiness.
+- Opt-in semantics: an execution that has not emitted a lease renewal is not considered unhealthy. The empty heartbeat set is reported as `UP`, including when bounded work has acquired a lease but does not need to renew it.
+- Staleness: once a heartbeat has been observed, age beyond the 60-second threshold is reported as `DEGRADED`, not `DOWN`. Ownership-loss and renewal outcome counters remain diagnostic signals.
 - Freshness: 15 seconds. Details contain only aggregate counts, heartbeat presence/age and the configured stale threshold; execution IDs and fencing generations are never exposed.
 - Compatibility: the existing `ExecutionLeaseHealthCheck` MicroProfile response remains unchanged.
 
 Do not promote this component to `REQUIRED` based only on the presence of a lease observer. A future required policy needs an explicit worker opt-in/participation contract and host-level semantics for when lease heartbeats are mandatory.
 
-## Remaining MicroProfile check audit
+## Remaining health-surface decisions
 
-The remaining checks are not all candidates for one-to-one REQUIRED migration.
-
-| Check | Current behavior | Aggregation decision |
+| Surface | Current behavior | Decision |
 |---|---|---|
-| Execution lease heartbeats | Uses `ExecutionLeaseMetricsObserver` to report active leases, heartbeat age, renewal outcomes and ownership losses. No tracked heartbeat is considered fresh, so bounded work without lease renewals is not unhealthy. | Candidate for `DIAGNOSTIC_ONLY` initially. A REQUIRED policy needs an explicit host contract defining when heartbeat participation is mandatory and how a worker opts in. |
-| AQLI CLI socket helper | Startup TCP polling utility, not a MicroProfile check nor the actual gRPC health protocol. | Keep as startup utility; do not reuse as runtime readiness. |
-
-## Observability publisher migration
-
-`ObservabilityPublisherHealthCheck` now implements Framework `HealthProbe` while preserving its existing MicroProfile readiness response.
-
-- Stable identity: `andalus.runtime:observability-publisher`.
-- Activation: `DISABLED` when no unambiguous publisher bean is configured; otherwise `ENABLED`.
-- Aggregation: `DIAGNOSTIC_ONLY`. Publisher queue saturation, drops, delivery failures or a stopped worker must not make the runtime unready; removing runtime instances would increase backpressure and cannot repair the publisher.
-- Observation: for the bounded async implementation, exposes worker liveness, queue size/capacity/utilization and accepted/delivered/dropped/failure counters. Other configured publisher implementations are reported as configured without exposing implementation class names.
-- Freshness: 15 seconds.
-- Compatibility: the existing MicroProfile check name, status rules and data keys remain unchanged.
-
-## Remaining MicroProfile check audit
-
-The remaining checks are not all candidates for one-to-one REQUIRED migration. Their overlap and activation semantics must be resolved first.
-
-| Check | Current behavior | Aggregation decision |
-|---|---|---|
-| Memory service | Combined readiness probes PostgreSQL and Redis; separate `database` and `redis` readiness checks probe the same dependencies again. Liveness is a local always-UP process signal. | Do not register the combined and individual checks as separate REQUIRED probes. Choose one host-owned aggregate or expose individual dependency probes and remove duplicate aggregate registration at the host integration boundary. Keep liveness separate from readiness. |
-| Execution lease heartbeats | Uses `ExecutionLeaseMetricsObserver` to report active leases, heartbeat age, renewal outcomes and ownership losses. No tracked heartbeat is considered fresh, so bounded work without lease renewals is not unhealthy. | Candidate for `DIAGNOSTIC_ONLY` initially. A REQUIRED policy needs an explicit host contract defining when heartbeat participation is mandatory and how a worker opts in. |
-| Observability publisher | Reports worker liveness and asynchronous queue/delivery metrics; publisher is optional and unconfigured is UP. | Migrated above as `DIAGNOSTIC_ONLY`; it is an operational signal, not an application dependency. |
-| AQLI CLI socket helper | A CLI bootstrap utility that polls TCP reachability; it is not a MicroProfile health check and does not prove the AQLI gRPC service is healthy. | Keep as a bounded startup utility only; do not register it as a runtime readiness probe or reuse its blocking wait loop in health endpoints. |
-
-The Memory service's three readiness methods can execute up to three dependency probes for one health endpoint scrape. That duplication is already present in the MicroProfile surface; this health-probe migration must not multiply it further. A separate change should choose a single ownership model and preserve the existing external check names until a deliberate compatibility migration is approved.
+| Memory legacy readiness endpoints | Combined readiness probes PostgreSQL and Redis; separate `database` and `redis` checks probe those dependencies again. Liveness is a local process signal. | Preserve legacy endpoint names for compatibility. At the portable aggregation boundary, register only `andalus.memory:required-dependencies`; do not multiply dependency checks. Keep liveness separate from readiness. |
+| AQLI CLI socket helper | Startup TCP polling utility; it is neither a MicroProfile health check nor the actual gRPC health protocol. | Keep it as a bounded startup utility. Do not reuse its blocking wait loop as runtime readiness. |
+| REST, gRPC and CLI report integration | The portable report is defined by Framework health API and evaluated by Runtime Core. | All public surfaces must consume the same `HealthReadinessReport`. Independent per-surface probes or policy decisions would produce inconsistent readiness. This integration remains a separate API ownership/migration task. |
 
 ## Extension guidance
 
 Each runtime capability that should contribute to aggregate readiness must provide a CDI bean implementing `HealthProbe` with:
+
 - a stable namespaced `HealthComponentId`;
 - explicit host activation and aggregation policy in its descriptor;
 - a bounded observation with a freshness expiry;
@@ -140,6 +118,8 @@ Do not automatically adapt every MicroProfile Health check. Migrate each check e
 - `andalus.execution.checkpoint-store=postgres` enables the PostgreSQL checkpoint store and its required readiness component at build time.
 - `andalus.anp.rotation.health.oldest-pending-threshold` controls the diagnostic oldest-pending alert threshold; it defaults to `PT15M`.
 
-## Validation
+## Validation coverage
 
-Unit tests cover bridge aggregation and failure containment, the PostgreSQL checkpoint check's existing MicroProfile status behavior and required portable observation, optional agent-registration activation/state mapping while preserving its MicroProfile response behavior, ANP key-rotation recovery descriptor identity, freshness, alert reporting and diagnostic redaction, observability publisher activation and diagnostics, and Memory's single required dependency aggregate while preserving all legacy MicroProfile response contracts.
+Unit tests cover Runtime bridge aggregation and failure containment; PostgreSQL checkpoint legacy status behavior and required portable observation; optional agent-registration activation/state mapping and legacy response behavior; ANP key-rotation recovery descriptor identity, freshness, alert reporting and diagnostic redaction; observability publisher activation and diagnostics; Memory's single required dependency aggregate with legacy MicroProfile response compatibility; and execution-lease descriptor policy, no-heartbeat semantics, fresh/stale heartbeat transitions and identifier redaction.
+
+Repository CI status is tracked independently from these unit-test coverage statements. A merged probe change or a successful focused test does not imply the full multi-repository build is green.
