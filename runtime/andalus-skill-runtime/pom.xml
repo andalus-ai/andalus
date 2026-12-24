@@ -7,7 +7,7 @@
     <parent>
         <groupId>tech.kayys.andalus</groupId>
         <artifactId>andalus-parent</artifactId>
-        <version>1.0.0-SNAPSHOT</version>
+        <version>0.0.1</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -17,24 +17,7 @@
         Consolidated runtime implementations for the skill subsystem.
         Includes skill repositories and lifecycle management.
     </description>
-
-    <properties>
-        <quarkus.platform.version>3.12.3</quarkus.platform.version>
-    </properties>
-
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>io.quarkus.platform</groupId>
-                <artifactId>quarkus-bom</artifactId>
-                <version>${quarkus.platform.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
-
-    <dependencies>
+\n<dependencies>
         <!-- Skill SPI -->
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
