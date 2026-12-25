@@ -519,7 +519,7 @@ A pause deadline must have explicit semantics. If a provider/tool cannot reach a
 - Resume restores the same loop cursor and continues exactly at the next safe operation; it does not call the normal PENDING-only execute entry point.
 - A process restart test proves the behavior against the configured durable checkpoint store.
 
-**M1.4 status:** source audit complete; implementation not started. Current pause/resume methods are status-only and are not safe for durable continuation. The next implementation must first introduce a Runtime-owned cooperative pause request/quiescence handshake and a real ReAct continuation cursor. Do not advertise pause as durable suspension until the acceptance tests pass.
+**M1.4 status (updated 2026-12-26):** the first cooperative safe-pause slice is implemented on branch `feat/m1-4-cooperative-react-pause-20261226`: Runtime-owned admission gating, deferred ReAct completion until provider-stream quiescence, tool callback completion before pause, a PAUSED checkpoint committed before lifecycle publication, and fail-closed `resume()` while continuation restoration is unavailable. Framework and coordinator unit tests were added. This is not yet durable process-restart recovery: the stored `completedModelSteps` value is a safe-point marker, not a complete ReAct continuation cursor; provider/tool revision resolution and restoration remain unimplemented. Crash durability depends on a configured durable `ExecutionCheckpointStore`; the default in-memory store is process-local. Do not claim resumability or enable automatic continuation until the remaining M1 gates and restart tests pass.
 
 ## 19. M1.5 tool invocation ledger and side-effect reconciliation source audit (2026-12-25)
 
@@ -583,3 +583,42 @@ A stale worker must not transition an invocation after a newer fencing generatio
 - Ledger persistence failure prevents dispatch; audit/history persistence failure remains separately observable and must not be confused with the authoritative ledger.
 
 **M1.5 status:** source audit complete; no recovery-grade invocation ledger or end-to-end reconciliation path was found in the inspected Runtime/Framework execution path. Existing Framework ToolExecutionLedger, MCP history and legacy ToolInvocationRecorder remain audit-oriented. Do not add a duplicate generic Framework ledger SPI until Runtime persistence ownership and adapter contracts are reviewed; do not wire automatic replay.
+
+
+## 20. M1.4 cooperative safe-pause implementation slice (2026-12-26)
+
+The first code slice introduces a Runtime-owned pause admission gate and a Framework bridge without adding a second generic Framework lifecycle API.
+
+### Implemented behavior
+
+- `BaseReActAgent.PauseBridge` lets Runtime decide whether a new provider operation may be admitted and receive a safe-point callback.
+- `ReActAgent` now defers `onDone` until the provider stream has completed. Tool execution and result-history updates remain within the callback, but the next model step is scheduled only after the enclosing provider stream has quiesced.
+- A pause request that wins before provider admission prevents that provider operation from starting.
+- A pause request during a provider stream is observed after stream completion. A tool callback already in progress is allowed to finish, its result is appended/checkpointed, and the next model operation is not scheduled.
+- If the provider stream has already produced a final `MessageStop` without a tool continuation, normal completion wins over a late pause request; the final response is not discarded to manufacture a pause point.
+- Runtime persists an intended `PAUSED` checkpoint before publishing the live `RUNNING -> PAUSED` transition. A best-effort state-store checkpoint-pointer refresh and legacy AgentContext checkpoint follow; failure of either secondary write does not erase the already committed PAUSED checkpoint.
+- Cancellation withdraws a pending pause request and remains a distinct terminating signal.
+- `resume()` now fails closed with `UnsupportedOperationException` rather than falsely changing PAUSED to RUNNING without restoring the ReAct loop.
+
+### Deliberate limits
+
+- The checkpoint currently records `completedModelSteps` and the `BETWEEN_PROVIDER_OPERATIONS` boundary. It is not the typed ReAct cursor required for continuation and must not be used to restart the loop.
+- The active `CompletionStage` remains pending while the execution is paused. Cancellation remains available; continuation scheduling is a separate future slice.
+- The pause wait has a 30-second bound. If no safe point is reached and commit has not started, the request is withdrawn and the execution continues. If commit has started, the caller waits for that commit to resolve.
+- Provider adapters must honor the stream completion contract: completion must not resolve while callbacks can still mutate the agent. Adapter-specific stream cancellation/suspension is not implied.
+- An in-memory checkpoint store is not crash durable. Restart recovery requires a configured durable store and a separate continuation restoration implementation.
+
+### Added tests
+
+- Framework ReAct tests cover pause requested during a stream and pause requested before provider admission.
+- Runtime coordinator tests cover admission closure, one-time safe-point commit, commit failure/retry and request withdrawal.
+
+### Remaining M1.4 exit gates
+
+- Capture a typed ReAct cursor including pending tool-call identity and exact conversation position, not only a model-step count.
+- Persist/restore the cursor with a versioned codec and validate it against the restored AgentContext.
+- Add an explicit continuation entry point that starts from the cursor without replaying the original user prompt or completed tool calls.
+- Add Runtime integration tests proving checkpoint-before-status ordering, tool completion before pause, timeout behavior and cancel/pause races.
+- Run the Framework and Runtime module test suites and process-restart tests against the configured durable store.
+
+**Status:** cooperative safe-point barrier implemented in the branch above; continuation restoration remains blocked. `resume()` intentionally remains disabled until that contract exists.
