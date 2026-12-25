@@ -119,25 +119,25 @@ node_network -.->|"supports networking"| node_anp
 node_rag -.->|"embeds content"| node_embedding
 
 click node_agent "https://github.com/andalus-ai/andalus/tree/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent"
-click node_orchestrator "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/orchestration/AgentOrchestrator.java"
-click node_workflow "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-workflow/src/main/java/tech/kayys/andalus/workflow/WorkflowEngine.java"
-click node_execution "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-execution-core/src/main/java/tech/kayys/andalus/execution/core/DefaultExecutionPipeline.java"
-click node_engine "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/ExecutionEngine.java"
-click node_inference "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/inference/InferenceService.java"
-click node_tools "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-tool/src/main/java/tech/kayys/andalus/tool/ToolInvocation.java"
-click node_plugins "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-plugin/src/main/java/tech/kayys/andalus/plugin/DefaultPluginLifecycleManager.java"
-click node_communication "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-communication-api/src/main/java/tech/kayys/andalus/communication/api/AgentCommunicator.java"
-click node_a2a "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-a2a/src/main/java/tech/kayys/andalus/a2a/adapter/A2AAgentAdapter.java"
-click node_anp "https://github.com/andalus-ai/andalus-framework/tree/main/framework/andalus-anp/src/main/java/tech/kayys/andalus/anp"
-click node_network "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-agent-network-core/src/main/java/tech/kayys/andalus/network/core/DefaultAgentNetwork.java"
-click node_knowledge "https://github.com/andalus-ai/andalus-framework/tree/main/framework/andalus-knowledge/src/main/java/tech/kayys/andalus/knowledge"
-click node_rag "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-rag/src/main/java/tech/kayys/andalus/rag/spi/RagPipeline.java"
-click node_memory "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-memory/src/main/java/tech/kayys/andalus/memory/manager/DefaultMemoryManager.java"
-click node_embedding "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-embedding/src/main/java/tech/kayys/andalus/embedding/EmbeddingService.java"
-click node_security "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-security-core/src/main/java/tech/kayys/andalus/security/policy/PolicyAuthorizationService.java"
-click node_guardrails "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-guardrails/src/main/java/tech/kayys/andalus/guardrails/GuardrailsService.java"
-click node_audit "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-audit/src/main/java/tech/kayys/andalus/audit/AuditService.java"
-click node_observability "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/tracing/TracingService.java"
+click node_orchestrator "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/orchestration/AgentOrchestrator.java"
+click node_workflow "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-workflow/src/main/java/tech/kayys/andalus/workflow/WorkflowEngine.java"
+click node_execution "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-execution-core/src/main/java/tech/kayys/andalus/execution/core/DefaultExecutionPipeline.java"
+click node_engine "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/ExecutionEngine.java"
+click node_inference "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/inference/InferenceService.java"
+click node_tools "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-tool/src/main/java/tech/kayys/andalus/tool/ToolInvocation.java"
+click node_plugins "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-plugin/src/main/java/tech/kayys/andalus/plugin/DefaultPluginLifecycleManager.java"
+click node_communication "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-communication-api/src/main/java/tech/kayys/andalus/communication/api/AgentCommunicator.java"
+click node_a2a "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-a2a/src/main/java/tech/kayys/andalus/a2a/adapter/A2AAgentAdapter.java"
+click node_anp "https://github.com/andalus-ai/andalus/tree/main/framework/andalus-anp/src/main/java/tech/kayys/andalus/anp"
+click node_network "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-agent-network-core/src/main/java/tech/kayys/andalus/network/core/DefaultAgentNetwork.java"
+click node_knowledge "https://github.com/andalus-ai/andalus/tree/main/framework/andalus-knowledge/src/main/java/tech/kayys/andalus/knowledge"
+click node_rag "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-rag/src/main/java/tech/kayys/andalus/rag/spi/RagPipeline.java"
+click node_memory "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-memory/src/main/java/tech/kayys/andalus/memory/manager/DefaultMemoryManager.java"
+click node_embedding "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-embedding/src/main/java/tech/kayys/andalus/embedding/EmbeddingService.java"
+click node_security "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-security-core/src/main/java/tech/kayys/andalus/security/policy/PolicyAuthorizationService.java"
+click node_guardrails "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-guardrails/src/main/java/tech/kayys/andalus/guardrails/GuardrailsService.java"
+click node_audit "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-audit/src/main/java/tech/kayys/andalus/audit/AuditService.java"
+click node_observability "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/tracing/TracingService.java"
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
 classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
@@ -211,27 +211,27 @@ node_communication -.->|"distributed network"| node_network
 node_communication -->|"protocol adapter"| node_a2a
 node_communication -->|"protocol adapter"| node_anp
 
-click node_agent "https://github.com/andalus-ai/andalus-framework/tree/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent"
-click node_orchestrator "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/orchestration/AgentOrchestrator.java"
-click node_workflow "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-workflow/src/main/java/tech/kayys/andalus/workflow/WorkflowEngine.java"
-click node_execution_api "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-execution-api/src/main/java/tech/kayys/andalus/execution/pipeline/ExecutionPipeline.java"
-click node_execution_core "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-execution-core/src/main/java/tech/kayys/andalus/execution/core/DefaultExecutionPipeline.java"
-click node_engine "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/ExecutionEngine.java"
-click node_inference "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/inference/InferenceService.java"
-click node_provider "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/provider/Provider.java"
-click node_tools "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-tool/src/main/java/tech/kayys/andalus/tool/ToolInvocation.java"
-click node_embedding "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-embedding/src/main/java/tech/kayys/andalus/embedding/EmbeddingService.java"
-click node_rag "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-rag/src/main/java/tech/kayys/andalus/rag/spi/RagPipeline.java"
-click node_knowledge "https://github.com/andalus-ai/andalus-framework/tree/main/framework/andalus-knowledge/src/main/java/tech/kayys/andalus/knowledge"
-click node_memory "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-memory/src/main/java/tech/kayys/andalus/memory/manager/DefaultMemoryManager.java"
-click node_communication "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-communication-api/src/main/java/tech/kayys/andalus/communication/api/AgentCommunicator.java"
-click node_network "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-agent-network-core/src/main/java/tech/kayys/andalus/network/core/DefaultAgentNetwork.java"
-click node_a2a "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-a2a/src/main/java/tech/kayys/andalus/a2a/adapter/A2AAgentAdapter.java"
-click node_anp "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-anp/src/main/java/tech/kayys/andalus/anp/client/AnpNetworkProtocol.java"
-click node_security "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-security-core/src/main/java/tech/kayys/andalus/security/policy/PolicyAuthorizationService.java"
-click node_guardrails "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-guardrails/src/main/java/tech/kayys/andalus/guardrails/GuardrailsService.java"
-click node_audit "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-audit/src/main/java/tech/kayys/andalus/audit/AuditService.java"
-click node_tracing "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/tracing/TracingService.java"
+click node_agent "https://github.com/andalus-ai/andalus/tree/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent"
+click node_orchestrator "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/orchestration/AgentOrchestrator.java"
+click node_workflow "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-workflow/src/main/java/tech/kayys/andalus/workflow/WorkflowEngine.java"
+click node_execution_api "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-execution-api/src/main/java/tech/kayys/andalus/execution/pipeline/ExecutionPipeline.java"
+click node_execution_core "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-execution-core/src/main/java/tech/kayys/andalus/execution/core/DefaultExecutionPipeline.java"
+click node_engine "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/ExecutionEngine.java"
+click node_inference "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/inference/InferenceService.java"
+click node_provider "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/provider/Provider.java"
+click node_tools "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-tool/src/main/java/tech/kayys/andalus/tool/ToolInvocation.java"
+click node_embedding "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-embedding/src/main/java/tech/kayys/andalus/embedding/EmbeddingService.java"
+click node_rag "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-rag/src/main/java/tech/kayys/andalus/rag/spi/RagPipeline.java"
+click node_knowledge "https://github.com/andalus-ai/andalus/tree/main/framework/andalus-knowledge/src/main/java/tech/kayys/andalus/knowledge"
+click node_memory "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-memory/src/main/java/tech/kayys/andalus/memory/manager/DefaultMemoryManager.java"
+click node_communication "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-communication-api/src/main/java/tech/kayys/andalus/communication/api/AgentCommunicator.java"
+click node_network "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-agent-network-core/src/main/java/tech/kayys/andalus/network/core/DefaultAgentNetwork.java"
+click node_a2a "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-a2a/src/main/java/tech/kayys/andalus/a2a/adapter/A2AAgentAdapter.java"
+click node_anp "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-anp/src/main/java/tech/kayys/andalus/anp/client/AnpNetworkProtocol.java"
+click node_security "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-security-core/src/main/java/tech/kayys/andalus/security/policy/PolicyAuthorizationService.java"
+click node_guardrails "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-guardrails/src/main/java/tech/kayys/andalus/guardrails/GuardrailsService.java"
+click node_audit "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-audit/src/main/java/tech/kayys/andalus/audit/AuditService.java"
+click node_tracing "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/tracing/TracingService.java"
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
 classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
@@ -315,28 +315,28 @@ node_orchestrator -.->|"applies safeguards"| node_guardrails
 node_orchestrator -.->|"records activity"| node_audit
 node_orchestrator -.->|"emits telemetry"| node_tracing
 
-click node_agent_api "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/Agent.java"
-click node_orchestrator "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/orchestration/AgentOrchestrator.java"
-click node_execution_engine "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/ExecutionEngine.java"
-click node_workflow_engine "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-workflow/src/main/java/tech/kayys/andalus/workflow/WorkflowEngine.java"
-click node_inference "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/inference/InferenceService.java"
-click node_provider "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/provider/Provider.java"
-click node_communication_api "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-communication-api/src/main/java/tech/kayys/andalus/communication/api/AgentCommunicator.java"
-click node_communication_core "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-communication-core/src/main/java/tech/kayys/andalus/communication/core/task/TaskController.java"
-click node_a2a "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-a2a/src/main/java/tech/kayys/andalus/a2a/adapter/A2AAgentAdapter.java"
-click node_anp_discovery "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-anp/src/main/java/tech/kayys/andalus/anp/discovery/AnpAgentDiscovery.java"
-click node_network "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-agent-network-core/src/main/java/tech/kayys/andalus/network/core/DefaultAgentNetwork.java"
-click node_tool_invocation "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-tool/src/main/java/tech/kayys/andalus/tool/ToolInvocation.java"
-click node_plugin_manager "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-plugin/src/main/java/tech/kayys/andalus/plugin/DefaultPluginLifecycleManager.java"
-click node_knowledge "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-knowledge/src/main/java/tech/kayys/andalus/knowledge/graph/KnowledgeGraphProjectionService.java"
-click node_rag "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-rag/src/main/java/tech/kayys/andalus/rag/spi/RagPipeline.java"
-click node_memory "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-memory/src/main/java/tech/kayys/andalus/memory/manager/DefaultMemoryManager.java"
-click node_embedding "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-embedding/src/main/java/tech/kayys/andalus/embedding/EmbeddingService.java"
-click node_security "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-security-core/src/main/java/tech/kayys/andalus/security/policy/PolicyAuthorizationService.java"
-click node_tool_authorization "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-runtime-spi/src/main/java/tech/kayys/andalus/execution/governance/DefaultToolAuthorizationService.java"
-click node_guardrails "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-guardrails/src/main/java/tech/kayys/andalus/guardrails/GuardrailsService.java"
-click node_audit "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-audit/src/main/java/tech/kayys/andalus/audit/AuditService.java"
-click node_tracing "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/tracing/TracingService.java"
+click node_agent_api "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/Agent.java"
+click node_orchestrator "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/orchestration/AgentOrchestrator.java"
+click node_execution_engine "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-engine/src/main/java/tech/kayys/andalus/execution/ExecutionEngine.java"
+click node_workflow_engine "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-workflow/src/main/java/tech/kayys/andalus/workflow/WorkflowEngine.java"
+click node_inference "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/inference/InferenceService.java"
+click node_provider "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-provider/src/main/java/tech/kayys/andalus/provider/Provider.java"
+click node_communication_api "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-communication-api/src/main/java/tech/kayys/andalus/communication/api/AgentCommunicator.java"
+click node_communication_core "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-communication-core/src/main/java/tech/kayys/andalus/communication/core/task/TaskController.java"
+click node_a2a "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-a2a/src/main/java/tech/kayys/andalus/a2a/adapter/A2AAgentAdapter.java"
+click node_anp_discovery "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-anp/src/main/java/tech/kayys/andalus/anp/discovery/AnpAgentDiscovery.java"
+click node_network "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-agent-network-core/src/main/java/tech/kayys/andalus/network/core/DefaultAgentNetwork.java"
+click node_tool_invocation "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-tool/src/main/java/tech/kayys/andalus/tool/ToolInvocation.java"
+click node_plugin_manager "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-plugin/src/main/java/tech/kayys/andalus/plugin/DefaultPluginLifecycleManager.java"
+click node_knowledge "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-knowledge/src/main/java/tech/kayys/andalus/knowledge/graph/KnowledgeGraphProjectionService.java"
+click node_rag "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-rag/src/main/java/tech/kayys/andalus/rag/spi/RagPipeline.java"
+click node_memory "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-memory/src/main/java/tech/kayys/andalus/memory/manager/DefaultMemoryManager.java"
+click node_embedding "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-embedding/src/main/java/tech/kayys/andalus/embedding/EmbeddingService.java"
+click node_security "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-security-core/src/main/java/tech/kayys/andalus/security/policy/PolicyAuthorizationService.java"
+click node_tool_authorization "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-runtime-spi/src/main/java/tech/kayys/andalus/execution/governance/DefaultToolAuthorizationService.java"
+click node_guardrails "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-guardrails/src/main/java/tech/kayys/andalus/guardrails/GuardrailsService.java"
+click node_audit "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-audit/src/main/java/tech/kayys/andalus/audit/AuditService.java"
+click node_tracing "https://github.com/andalus-ai/andalus/blob/main/framework/andalus-observability/src/main/java/tech/kayys/andalus/tracing/TracingService.java"
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
 classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
@@ -475,6 +475,8 @@ All module paths below are relative to `framework/`.
 
 Framework and Runtime are built from the same root Maven reactor. The nested `framework/pom.xml` is a logical aggregator and parent, not a separate repository build.
 
+Framework and Runtime are built from the same root Maven reactor. The nested `framework/pom.xml` is a logical aggregator and parent, not a separate repository build.
+
 | Aspect | `andalus-framework` | `andalus` (runtime) |
 |--------|--------------------|--------------------|
 | **Purpose** | Reusable, embeddable libraries | Executable, opinionated runtime |
@@ -585,7 +587,7 @@ Contributions are welcome! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for gui
 
 - **Runtime Repository:** [github.com/bhangun/andalus](https://github.com/andalus-ai/andalus)
 - **Organization:** [kayys.tech](https://kayys.tech)
-- **Issues:** [github.com/bhangun/andalus-framework/issues](https://github.com/andalus-ai/andalus-framework/issues)
+- **Issues:** [github.com/bhangun/andalus-framework/issues](https://github.com/andalus-ai/andalus/issues)
 
 ---
 
