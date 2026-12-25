@@ -977,6 +977,14 @@ when a database operation has already failed, and that a close failure after oth
 successful work is surfaced to the caller. The tests also verify that a host-managed
 (non-auto-commit) connection is not committed, rolled back, or modified by the store.
 
+## Runtime plugin and inference composition
+
+Runtime Core owns the CDI composition for dynamic plugin installation and plugin-owned
+inference provider lifecycle. See
+[`docs/architecture/RUNTIME-PLUGIN-COMPOSITION.md`](docs/architecture/RUNTIME-PLUGIN-COMPOSITION.md)
+and the
+[`Runtime plugin/inference composition audit`](docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md).
+
 ## Provider registry architecture
 
 The proposed neutral provider lifecycle contract is documented in [`docs/architecture/PROVIDER-REGISTRY-CONTRACT.md`](docs/architecture/PROVIDER-REGISTRY-CONTRACT.md). It is a design baseline, not a claim that a unified registry is already implemented.
