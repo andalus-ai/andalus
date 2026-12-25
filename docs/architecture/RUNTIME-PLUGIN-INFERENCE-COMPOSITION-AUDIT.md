@@ -151,3 +151,39 @@ This is the Framework source-policy implementation, not the complete Runtime com
 5. add a CDI component test asserting that the injected `InferenceRuntime` and `DefaultInferenceRuntime` are the same object.
 
 Until those host beans exist, the provider lifecycle observer remains gated. No plugin-owned provider is dynamically registered by this milestone.
+
+
+## N1.15 — Runtime Core composition
+
+Runtime Core now supplies the authoritative CDI plugin composition:
+
+- one `DefaultPluginRegistry`, shared by plugin management and the source-aware inference producer;
+- one `DefaultPluginLifecycleManager` wrapped by `PluginLifecycleCoordinator`;
+- one `RuntimePluginLoader` and `RuntimePluginManager`;
+- one capability registry and plugin capability registrar;
+- a Runtime lifecycle observer that publishes plugin-owned inference adapters only after activation.
+
+The observer resolves provider ownership exclusively from exact `Plugin.extensions()`
+membership. It preflights logical provider IDs, registers drainable adapters, closes
+admission for the full dependent-first shutdown closure, unregisters exact adapter instances,
+and waits for in-flight work before allowing plugin teardown. A drain timeout or interruption
+vetoes shutdown. Adapter ownership is released only after the coordinator confirms successful
+plugin stop.
+
+Runtime Core now directly depends on `andalus-inference-provider-bridge-quarkus`, bringing
+the source-aware CDI producer into the host's application dependency graph. The Framework
+producer's `DefaultInferenceRuntime` concrete bean and `InferenceRuntime` alias remain the
+single dispatch instance.
+
+### Remaining verification
+
+- The observer has focused unit tests for activation, drain-before-stop, and zero-provider
+  plugins.
+- A full Quarkus CDI component test proving bean identity and an end-to-end dynamic JAR
+  install/enable/disable/uninstall test remain outstanding.
+- The plugin registry is in-memory. Durable plugin installation inventory, artifact
+  signature/trust verification, and restart restoration are not part of this milestone.
+- The source-aware global CDI producer classifies registry membership at composition time.
+  Static CDI provider instances that are intended to be plugin-owned must be registered
+  before inference composition; dynamically loaded plugin JARs use the plugin-owned path.
+- No Maven build or tests are claimed as passing until the root reactor workflow completes.
