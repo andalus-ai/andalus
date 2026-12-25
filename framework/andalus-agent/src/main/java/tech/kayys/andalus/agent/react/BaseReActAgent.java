@@ -109,6 +109,7 @@ public abstract class BaseReActAgent implements Agent {
         boolean tryBeginProviderOperation();
         boolean isPauseRequested();
         boolean onSafePoint(int completedModelSteps);
+        void onExecutionCompleted();
     }
 
     @Override
