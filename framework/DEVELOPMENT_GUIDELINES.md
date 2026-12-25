@@ -1,6 +1,6 @@
 # Andalus Framework Development Guidelines
 
-These guidelines describe the intended engineering practices for the reusable framework repository. They complement the root `AGENTS.md`.
+These guidelines describe the intended engineering practices for the reusable Framework layer in this monorepo. They complement the root `AGENTS.md`.
 
 ## 1. Product and repository boundary
 
@@ -13,7 +13,7 @@ The framework should own:
 - Typed event, state, memory, knowledge, security, policy and observability contracts.
 - Extension points, schemas and conformance tests.
 
-The runtime repository should own concrete deployment wiring, infrastructure adapters, persistence, transport endpoints and operational services.
+The Runtime layer should own concrete deployment wiring, infrastructure adapters, persistence, transport endpoints and operational services.
 
 ## 2. Module boundaries
 
