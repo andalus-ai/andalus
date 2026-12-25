@@ -135,6 +135,13 @@ The Framework source has been moved into `andalus/framework/`. The accepted targ
 This consolidation is additive: it does not authorize deleting modules, public APIs, tests, compatibility copies, or product integration points. Module ownership reduction remains a separate source-backed audit and implementation sequence.
 
 
+## Graph adapter ownership correction (2026-12-25)
+
+The Framework already owns the graph contract in `framework/andalus-graph`. The in-memory and Neo4j adapters and the workflow graph telemetry service consume that package, but three POMs referenced the unresolved `andalus-graph-core:1.0.0-SNAPSHOT` coordinate. The implementation aligns those dependencies with `andalus-graph:${project.version}` and adds a targeted CI build for the graph adapter reactor.
+
+This is a dependency-ownership correction, not a new graph API or module consolidation. No modules, source files or public contracts are removed. See `docs/architecture/GRAPH_ADAPTER_SPI_ALIGNMENT.md`.
+
+The Framework graph contract POM was also made dependency-neutral: its source uses only JDK APIs, so Quarkus Arc, Jackson Databind and Jandex indexing were removed from that contract artifact. Quarkus/Jandex remain on the concrete graph adapter/runtime side.
 ## Module ownership and BOM audit (2026-12-25)
 
 The initial source/POM audit is recorded in `docs/architecture/MODULE_OWNERSHIP_AND_BOM_AUDIT.md`. Decision:
