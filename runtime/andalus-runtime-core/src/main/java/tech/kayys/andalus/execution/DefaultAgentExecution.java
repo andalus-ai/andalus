@@ -810,7 +810,19 @@ public class DefaultAgentExecution implements AgentExecution {
                     agentContext, java.time.Instant.now(), metadata);
             executionCheckpointStore.save(pausedCheckpoint);
 
-            stateStore.transitionStatus(id, ExecutionStatus.RUNNING, ExecutionStatus.PAUSED);
+            try {
+                stateStore.transitionStatus(id, ExecutionStatus.RUNNING, ExecutionStatus.PAUSED);
+            } catch (RuntimeException transitionFailure) {
+                // DefaultExecutionStateStore publishes its in-memory CAS before
+                // appending the secondary event. Reconcile that case: the durable
+                // PAUSED checkpoint already exists and must remain the authority.
+                if (stateStore.get(id).status() != ExecutionStatus.PAUSED) {
+                    throw transitionFailure;
+                }
+                LOGGER.log(Level.WARNING,
+                        "Execution " + id + " reached PAUSED, but lifecycle event append failed.",
+                        transitionFailure);
+            }
             this.status = ExecutionStatus.PAUSED;
 
             // Refresh the state-store checkpoint pointer. The first PAUSED
