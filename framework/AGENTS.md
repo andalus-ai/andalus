@@ -198,11 +198,11 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 
 ## Coordinated Andalus foundation consolidation
 
-The active foundation workstream is coordinated across `andalus-ai/andalus-framework` and `andalus-ai/andalus`; both repositories should progress in parallel.
+The foundation workstream is maintained in one repository with explicit Framework and Runtime layers.
 
 - Framework owns portable contracts, reusable semantics and framework-level implementations. Runtime owns deployment, CDI composition, concrete persistence/provider adapters and operational orchestration.
-- Make each change in its owning repository. When a contract and its runtime implementation must evolve together, use paired PRs with compatible API assumptions and migration notes.
-- Validate Framework and Runtime independently, then run the cross-repository compatibility gate against pinned revisions. Do not claim integration success from a single-repository build.
+- Make each change in its owning module. When a contract and runtime implementation evolve together, update them additively and validate the complete root Maven reactor plus focused compatibility tests.
+- Do not reintroduce a second Framework checkout or Maven bootstrap in CI.
 - Keep Aljabr and downstream products outside this foundation consolidation workstream.
 - Preserve public/binary compatibility and persisted formats. Before removing or relocating a contract, map declarations, implementations, imports, CDI/service-loader wiring, resolved artifact/JAR contents and downstream consumers.
 - Reuse existing contracts and lifecycle/registry abstractions; do not create parallel plugin, capability, checkpoint, execution-context or cancellation APIs merely to bypass an unfinished dependency change.
@@ -250,7 +250,7 @@ See [ADR-0004 — Agent and workflow ownership](docs/architecture/ADR-0004-agent
 - Gamelan owns general workflow semantics and durable orchestration: workflow definitions/compilation, typed graph ports, run lifecycle, scheduling/dispatch, worker coordination, durable history/checkpoints, recovery, generic retry/deadline/cancellation/suspension, joins and dynamic child executions.
 - Andalus MUST remain usable without Gamelan. Gamelan MUST remain usable without Andalus.
 - Integrate through explicit, versioned adapter contracts. Do not add Gamelan dependencies to portable Andalus framework contracts or Andalus agent domain types to Gamelan framework contracts.
-- Before adding an execution, graph, lifecycle, checkpoint, scheduler, retry, cancellation, memory or observability abstraction, inspect both repositories and existing adapters. Extend the authoritative owner's contract instead of creating a parallel implementation.
+- Before adding an execution, graph, lifecycle, checkpoint, scheduler, retry, cancellation, memory or observability abstraction, inspect all relevant Framework and Runtime modules and existing adapters. Extend the authoritative owner's contract instead of creating a parallel implementation.
 - Keep agent invocation lifecycle distinct from workflow run lifecycle; agent memory distinct from workflow state; agent reasoning/provenance graphs distinct from durable executable workflow graphs.
 - Wayang owns business-facing authoring and composition; it must not reimplement either runtime's authoritative execution lifecycle.
 
