@@ -533,6 +533,7 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 
 - Runtime owns the pause request, admission gate, checkpoint commit and lifecycle transition; Framework exposes only the narrow `BaseReActAgent.PauseBridge` needed by the ReAct loop.
 - Do not schedule the next provider operation after a pause request has won admission. Do not report a safe point until the provider stream and any nested tool callback have completed.
+- If a final provider response has completed without a pending tool continuation, normal completion wins over a late pause request; never discard a completed final response to force PAUSED.
 - Keep `onDone` deferred until provider-stream completion so a concurrent pause can win before the execution is reported complete.
 - Persist the intended PAUSED checkpoint before publishing the PAUSED lifecycle status. Secondary event/history or legacy AgentContext checkpoint failures must not invalidate an already committed authoritative checkpoint.
 - Cancellation and pause are distinct. Cancellation withdraws a pending pause request and terminates work; it is not a pause mechanism.
