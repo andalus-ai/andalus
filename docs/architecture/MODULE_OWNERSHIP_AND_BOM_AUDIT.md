@@ -126,7 +126,7 @@ A repeatable, standard-library-only inventory tool has been added:
 
 ### Source-backed topology observations
 
-The repository tree snapshot contains 128 paths whose names end in `pom.xml`; this includes the auxiliary `local-pom.xml`, while the inventory script scans standard `pom.xml` project descriptors. The root POM declares 28 direct modules.
+The repository tree snapshot contains 128 paths whose names end in `pom.xml`; this includes the auxiliary `local-pom.xml`, while the inventory script scans standard `pom.xml` project descriptors. The root POM declares 25 direct modules.
 
 - The Framework aggregator declares 57 default child modules and one `wayang-mcp-compat` profile-only module. The latter is explicitly a Wayang compatibility bridge, not a portable default Framework module.
 - `framework/andalus-command` and the `framework/a2ui` aggregator/children are present in the repository but are not declared in the Framework aggregator. Their build/publication status remains unresolved; do not include them in the BOM based only on their presence.
@@ -179,3 +179,24 @@ The tool area is a useful example of why repository presence, reactor membership
 5. Restore compilation of Runtime tool sources only after the .txt source inventory, missing dependency owners, package references and Quarkus 4 compatibility are verified. A bulk extension rename without a compile/test plan is not an acceptable fix.
 
 **Next focused implementation gate:** build a class/package/dependency matrix for framework/andalus-tool, runtime/andalus-tool-runtime and modules/tool/andalus-tool-mcp; resolve the source-extension and missing-artifact blockers; then restore the Runtime module's compilation with tests before deciding whether the excluded MCP module should be integrated or kept as a separate adapter artifact.
+
+
+### CI-generated reactor classification
+
+The first CI run executed the new tests and generated the inventory successfully before failing later in the unrelated external AQLI bootstrap. Its inventory reported:
+
+- 127 standard POM descriptors discovered (the repository-tree count of 128 also included auxiliary local-pom.xml).
+- 97 POMs reachable from the default root reactor, including the root and nested aggregators.
+- 1 profile-only POM: framework/andalus-mcp.
+- 29 POMs present in the repository but not reachable from the root reactor.
+- 0 declared module paths without a POM.
+- 0 duplicate literal GAVs.
+
+The 29 non-reactor POMs are not automatically obsolete. They include intentional compatibility/experimental modules and modules disabled pending repair. The current list is:
+
+- API/CLI/examples: api/andalus-grpc-contract-generation-proof, cli/agent-cli, examples/agent-examples.
+- Framework: framework/a2ui and its two children, framework/andalus-audit, framework/andalus-command, framework/andalus-guardrails.
+- Feature modules: modules/andalus-hermes, modules/provider/andalus-plugin-gollek, and all 12 modules/tool child POMs.
+- Runtime: runtime/andalus-agent-runner, runtime/andalus-backend-gollek, runtime/andalus-guardrails-runtime, runtime/andalus-runtime, runtime/andalus-runtime-kafka, runtime/andalus-runtime-security, and runtime/andalus-skill-runtime.
+
+This classification is the evidence needed for publication policy: the BOM should only include artifacts with an explicit support/publication decision, not every POM found in the repository. For each non-reactor module, decide whether it is intentionally external/profile-only, temporarily disabled pending a repair, a compatibility bridge, or an abandoned artifact. Do not delete any of them as part of this pass.
