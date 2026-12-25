@@ -595,6 +595,7 @@ The first code slice introduces a Runtime-owned pause admission gate and a Frame
 - `ReActAgent` now defers `onDone` until the provider stream has completed. Tool execution and result-history updates remain within the callback, but the next model step is scheduled only after the enclosing provider stream has quiesced.
 - A pause request that wins before provider admission prevents that provider operation from starting.
 - A pause request during a provider stream is observed after stream completion. A tool callback already in progress is allowed to finish, its result is appended/checkpointed, and the next model operation is not scheduled.
+- If the provider stream has already produced a final `MessageStop` without a tool continuation, normal completion wins over a late pause request; the final response is not discarded to manufacture a pause point.
 - Runtime persists an intended `PAUSED` checkpoint before publishing the live `RUNNING -> PAUSED` transition. A best-effort state-store checkpoint-pointer refresh and legacy AgentContext checkpoint follow; failure of either secondary write does not erase the already committed PAUSED checkpoint.
 - Cancellation withdraws a pending pause request and remains a distinct terminating signal.
 - `resume()` now fails closed with `UnsupportedOperationException` rather than falsely changing PAUSED to RUNNING without restoring the ReAct loop.
