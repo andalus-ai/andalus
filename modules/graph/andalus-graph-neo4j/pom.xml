@@ -21,7 +21,7 @@
     <dependencies>
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
-            <artifactId>andalus-graph-core</artifactId>
+            <artifactId>andalus-graph</artifactId>
         </dependency>
 
         <!-- Neo4j Java Driver -->
