@@ -494,8 +494,8 @@ public class DefaultAgentExecution implements AgentExecution {
                 }
 
                 @Override
-                public void onSafePoint(int completedModelSteps) {
-                    pauseCoordinator.reachSafePoint(
+                public boolean onSafePoint(int completedModelSteps) {
+                    return pauseCoordinator.reachSafePoint(
                             completedModelSteps,
                             DefaultAgentExecution.this::commitPauseAtSafePoint);
                 }
@@ -804,6 +804,9 @@ public class DefaultAgentExecution implements AgentExecution {
                     .filter(previous -> previous.attempt() == current.attempt())
                     .map(ExecutionCheckpoint::attemptId)
                     .orElseGet(ExecutionAttemptId::create);
+            if (agentContext == null) {
+                throw new IllegalStateException("Cannot pause an execution without an AgentContext checkpoint.");
+            }
             ExecutionCheckpoint pausedCheckpoint = new ExecutionCheckpoint(
                     ExecutionCheckpointId.create(), id, ExecutionStatus.PAUSED,
                     current.phase(), current.attempt(), attemptId, completedModelSteps,
