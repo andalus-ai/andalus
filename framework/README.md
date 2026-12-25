@@ -14,12 +14,12 @@
 
 **Andalus Framework** is the foundational, protocol-neutral toolkit for building agentic systems. It provides the core abstractions, SPIs, and reusable building blocks that power the **Andalus Runtime**.
 
-The framework was deliberately **split** from the main Andalus runtime to establish a clean separation of concerns:
+Framework lives in the `framework/` directory of the `andalus-ai/andalus` monorepo. It remains a logically independent, reusable layer with its own Maven aggregator and module boundaries, while sharing the root parent, dependency management, CI, and release governance with Runtime.
 
-- **`andalus-framework`** (this repository) — Reusable, standalone libraries. Framework contracts, adapters, tools, and domain-agnostic services.
-- **`andalus`** (runtime) — The opinionated, ready-to-run agent execution engine, built on top of the framework.
+- **Framework (`framework/`)** — Portable contracts, SPIs, reusable capabilities, and explicitly optional adapters.
+- **Runtime (`runtime/`)** — Concrete execution, deployment, CDI composition, persistence, and operational integrations.
 
-This separation allows the framework to evolve independently, be embedded in other runtimes, and serve as a stable foundation for the broader Andalus ecosystem.
+This is a logical architecture boundary, not a separate repository or separately bootstrapped build.
 
 ---
 
@@ -28,7 +28,7 @@ This separation allows the framework to evolve independently, be embedded in oth
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
 │                         Andalus Runtime                              │
-│                      (github.com/bhangun/andalus)                    │
+│                      (github.com/andalus-ai/andalus)                    │
 │                                                                     │
 │   Agent Execution • Orchestration • CLI • REST API • Deployment     │
 └─────────────────────────────────────────────────────────────────────┘
@@ -118,7 +118,7 @@ node_communication -.->|"protocol adapter"| node_anp
 node_network -.->|"supports networking"| node_anp
 node_rag -.->|"embeds content"| node_embedding
 
-click node_agent "https://github.com/andalus-ai/andalus-framework/tree/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent"
+click node_agent "https://github.com/andalus-ai/andalus/tree/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent"
 click node_orchestrator "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-agent/src/main/java/tech/kayys/andalus/agent/orchestration/AgentOrchestrator.java"
 click node_workflow "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-workflow/src/main/java/tech/kayys/andalus/workflow/WorkflowEngine.java"
 click node_execution "https://github.com/andalus-ai/andalus-framework/blob/main/framework/andalus-execution-core/src/main/java/tech/kayys/andalus/execution/core/DefaultExecutionPipeline.java"
@@ -357,6 +357,8 @@ class node_audit,node_tracing toneIndigo
 
 ## 📦 Modules
 
+All module paths below are relative to `framework/`.
+
 ### Core Contracts & SPIs
 
 | Module | Description |
@@ -471,6 +473,8 @@ class node_audit,node_tracing toneIndigo
 
 ## 🚀 Relationship to Andalus Runtime
 
+Framework and Runtime are built from the same root Maven reactor. The nested `framework/pom.xml` is a logical aggregator and parent, not a separate repository build.
+
 | Aspect | `andalus-framework` | `andalus` (runtime) |
 |--------|--------------------|--------------------|
 | **Purpose** | Reusable, embeddable libraries | Executable, opinionated runtime |
@@ -492,10 +496,12 @@ class node_audit,node_tracing toneIndigo
 
 ### Build the Framework
 
+Run from the monorepo root:
+
 ```bash
-git clone https://github.com/andalus-ai/andalus-framework.git
-cd andalus-framework
-mvn clean install
+git clone https://github.com/andalus-ai/andalus.git
+cd andalus
+./mvnw -B -ntp -pl framework -am verify
 ```
 
 ### Use as a Dependency
