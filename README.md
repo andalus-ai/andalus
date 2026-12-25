@@ -821,7 +821,7 @@ uses `forgotten` and `not-found`.
 
 ## 🔗 Links
 
-- **Framework Repository:** [github.com/andalus-ai/andalus](https://github.com/andalus-ai/andalus)
+- **Framework modules:** [framework/](https://github.com/andalus-ai/andalus/tree/main/framework)
 - **Organization:** [kayys.tech](https://kayys.tech)
 - **Issues:** [github.com/andalus-ai/andalus/issues](https://github.com/andalus-ai/andalus/issues)
 
