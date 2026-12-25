@@ -59,9 +59,10 @@ class ReActAgentPauseTest {
             }
 
             @Override
-            public void onSafePoint(int completedModelSteps) {
+            public boolean onSafePoint(int completedModelSteps) {
                 assertEquals(1, completedModelSteps);
                 safePoints.incrementAndGet();
+                return true;
             }
         });
 
@@ -111,9 +112,10 @@ class ReActAgentPauseTest {
             }
 
             @Override
-            public void onSafePoint(int completedModelSteps) {
+            public boolean onSafePoint(int completedModelSteps) {
                 assertEquals(0, completedModelSteps);
                 safePoints.incrementAndGet();
+                return true;
             }
         });
 
