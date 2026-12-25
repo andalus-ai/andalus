@@ -83,6 +83,10 @@ public class DefaultAgentExecution implements AgentExecution {
     private final ModelOrchestrationMetrics orchestrationMetrics;
     private final ExecutionStateStore stateStore;
 
+    /** Coordinates pause admission and safe-point completion for the active ReAct loop. */
+    private final ExecutionPauseCoordinator pauseCoordinator = new ExecutionPauseCoordinator();
+    private final Object lifecycleLock = new Object();
+
     /** Monotonic event sequence counter for this execution. */
     private final java.util.concurrent.atomic.AtomicLong eventSeq = new java.util.concurrent.atomic.AtomicLong();
 
@@ -477,6 +481,32 @@ public class DefaultAgentExecution implements AgentExecution {
             .withCheckpointBridge(cpBridge, id)
             .build();
 
+        if (reactAgent instanceof tech.kayys.andalus.agent.react.BaseReActAgent baseReActAgent) {
+            baseReActAgent.setPauseBridge(new tech.kayys.andalus.agent.react.BaseReActAgent.PauseBridge() {
+                @Override
+                public boolean tryBeginProviderOperation() {
+                    return pauseCoordinator.tryBeginProviderOperation();
+                }
+
+                @Override
+                public boolean isPauseRequested() {
+                    return pauseCoordinator.isPauseRequested();
+                }
+
+                @Override
+                public boolean onSafePoint(int completedModelSteps) {
+                    return pauseCoordinator.reachSafePoint(
+                            completedModelSteps,
+                            DefaultAgentExecution.this::commitPauseAtSafePoint);
+                }
+
+                @Override
+                public void onExecutionCompleted() {
+                    pauseCoordinator.completeExecution();
+                }
+            });
+        }
+
         // Buffer accumulated text for the final response content.
         StringBuilder contentBuffer = new StringBuilder();
 
@@ -715,14 +745,114 @@ public class DefaultAgentExecution implements AgentExecution {
             return;
         }
 
-        // Commit the lifecycle transition before snapshotting so the
-        // checkpoint describes PAUSED rather than the previous RUNNING state.
-        stateStore.transitionStatus(id, ExecutionStatus.RUNNING, ExecutionStatus.PAUSED);
-        this.status = ExecutionStatus.PAUSED;
+        CompletableFuture<Integer> safePoint = pauseCoordinator.requestPause();
+        try {
+            safePoint.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            if (pauseCoordinator.cancelPendingRequest()) {
+                throw new IllegalStateException(
+                        "Timed out waiting for the ReAct loop to reach a safe pause point; pause request was withdrawn.",
+                        timeout);
+            }
+            // The safe-point commit has already started. Let its authoritative
+            // checkpoint/status decision finish rather than racing it with timeout.
+            awaitPauseCommit(safePoint);
+        } catch (InterruptedException interrupted) {
+            if (pauseCoordinator.cancelPendingRequest()) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while waiting for a safe pause point.", interrupted);
+            }
+            awaitPauseCommit(safePoint);
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException failed) {
+            throw new IllegalStateException("Could not commit a safe pause checkpoint.", failed.getCause());
+        }
+    }
 
-        checkpoint(id, agentContext);
-        if (checkpointStore != null) {
-            checkpointStore.save(id, agentContext);
+    private void awaitPauseCommit(CompletableFuture<Integer> safePoint) {
+        try {
+            safePoint.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while committing a safe pause point.", interrupted);
+        } catch (java.util.concurrent.ExecutionException failed) {
+            throw new IllegalStateException("Could not commit a safe pause checkpoint.", failed.getCause());
+        }
+    }
+
+    /**
+     * Commits a PAUSED checkpoint only after ReAct has completed the provider
+     * stream and any tool callback for the current model step.
+     */
+    private void commitPauseAtSafePoint(int completedModelSteps) {
+        synchronized (lifecycleLock) {
+            AgentExecutionState current = stateStore.get(id);
+            if (current.status() != ExecutionStatus.RUNNING) {
+                throw new InvalidExecutionTransitionException(id, current.status(), ExecutionStatus.PAUSED);
+            }
+
+            java.util.Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+            putIfPresent(metadata, "tenantId", toolExecutionContext.tenantId());
+            putIfPresent(metadata, "userId", toolExecutionContext.userId());
+            putIfPresent(metadata, "agentId", toolExecutionContext.agentId());
+            putIfPresent(metadata, "principalType", toolExecutionContext.principalType().name());
+            putIfPresent(metadata, "principalId", toolExecutionContext.principalId());
+            metadata.put("andalus.runtime.react-safe-point", java.util.Map.of(
+                    "schemaVersion", 1,
+                    "completedModelSteps", completedModelSteps,
+                    "boundary", "BETWEEN_PROVIDER_OPERATIONS",
+                    "continuationRestorationAvailable", false));
+
+            // Persist the intended PAUSED snapshot before publishing PAUSED in
+            // the live lifecycle projection. Preserve the current attempt ID.
+            ExecutionAttemptId attemptId = executionCheckpointStore.load(id)
+                    .filter(previous -> previous.attempt() == current.attempt())
+                    .map(ExecutionCheckpoint::attemptId)
+                    .orElseGet(ExecutionAttemptId::create);
+            if (agentContext == null) {
+                throw new IllegalStateException("Cannot pause an execution without an AgentContext checkpoint.");
+            }
+            ExecutionCheckpoint pausedCheckpoint = new ExecutionCheckpoint(
+                    ExecutionCheckpointId.create(), id, ExecutionStatus.PAUSED,
+                    current.phase(), current.attempt(), attemptId, completedModelSteps,
+                    agentContext, java.time.Instant.now(), metadata);
+            executionCheckpointStore.save(pausedCheckpoint);
+
+            try {
+                stateStore.transitionStatus(id, ExecutionStatus.RUNNING, ExecutionStatus.PAUSED);
+            } catch (RuntimeException transitionFailure) {
+                // DefaultExecutionStateStore publishes its in-memory CAS before
+                // appending the secondary event. Reconcile that case: the durable
+                // PAUSED checkpoint already exists and must remain the authority.
+                if (stateStore.get(id).status() != ExecutionStatus.PAUSED) {
+                    throw transitionFailure;
+                }
+                LOGGER.log(Level.WARNING,
+                        "Execution " + id + " reached PAUSED, but lifecycle event append failed.",
+                        transitionFailure);
+            }
+            this.status = ExecutionStatus.PAUSED;
+
+            // Refresh the state-store checkpoint pointer. The first PAUSED
+            // checkpoint remains authoritative if this secondary write fails.
+            try {
+                stateStore.checkpoint(id, agentContext, metadata);
+            } catch (RuntimeException checkpointIndexFailure) {
+                LOGGER.log(Level.WARNING,
+                        "PAUSED checkpoint committed for execution " + id
+                                + ", but lifecycle checkpoint index refresh failed.",
+                        checkpointIndexFailure);
+            }
+            if (checkpointStore != null) {
+                try {
+                    checkpointStore.save(id, agentContext);
+                } catch (RuntimeException compatibilityStoreFailure) {
+                    LOGGER.log(Level.WARNING,
+                            "PAUSED checkpoint committed for execution " + id
+                                    + ", but legacy AgentContext checkpoint write failed.",
+                            compatibilityStoreFailure);
+                }
+            }
         }
     }
 
@@ -731,40 +861,43 @@ public class DefaultAgentExecution implements AgentExecution {
         if (this.status != ExecutionStatus.PAUSED) {
             return;
         }
-
-        stateStore.transitionStatus(id, ExecutionStatus.PAUSED, ExecutionStatus.RUNNING);
-        this.status = ExecutionStatus.RUNNING;
+        throw new UnsupportedOperationException(
+                "Continuation restoration is not implemented yet; this execution remains PAUSED. "
+                        + "Do not transition it to RUNNING without restoring its ReAct continuation.");
     }
 
     @Override
     public void cancel() {
-        ExecutionStatus current = stateStore.get(id).status();
-        this.status = current;
-        if (current == ExecutionStatus.COMPLETED) {
-            return;
-        }
-        if (current == ExecutionStatus.CANCELLED) {
-            signalCancellation();
-            return;
-        }
-
-        try {
-            stateStore.transitionStatus(id, current, ExecutionStatus.CANCELLED);
-            this.status = ExecutionStatus.CANCELLED;
-            signalCancellation();
-        } catch (InvalidExecutionTransitionException race) {
-            // A completion/failure callback may have won the state-store CAS.
-            // Reconcile the local view rather than reporting a stale cancellation.
-            ExecutionStatus actual = stateStore.get(id).status();
-            this.status = actual;
-            if (actual == ExecutionStatus.CANCELLED) {
+        synchronized (lifecycleLock) {
+            pauseCoordinator.cancelPendingRequest();
+            ExecutionStatus current = stateStore.get(id).status();
+            this.status = current;
+            if (current == ExecutionStatus.COMPLETED) {
+                return;
+            }
+            if (current == ExecutionStatus.CANCELLED) {
                 signalCancellation();
                 return;
             }
-            if (actual != ExecutionStatus.COMPLETED
-                    && actual != ExecutionStatus.FAILED && actual != ExecutionStatus.ERROR
-                    && actual != ExecutionStatus.TIMEOUT) {
-                throw race;
+
+            try {
+                stateStore.transitionStatus(id, current, ExecutionStatus.CANCELLED);
+                this.status = ExecutionStatus.CANCELLED;
+                signalCancellation();
+            } catch (InvalidExecutionTransitionException race) {
+                // A completion/failure callback may have won the state-store CAS.
+                // Reconcile the local view rather than reporting a stale cancellation.
+                ExecutionStatus actual = stateStore.get(id).status();
+                this.status = actual;
+                if (actual == ExecutionStatus.CANCELLED) {
+                    signalCancellation();
+                    return;
+                }
+                if (actual != ExecutionStatus.COMPLETED
+                        && actual != ExecutionStatus.FAILED && actual != ExecutionStatus.ERROR
+                        && actual != ExecutionStatus.TIMEOUT) {
+                    throw race;
+                }
             }
         }
     }
