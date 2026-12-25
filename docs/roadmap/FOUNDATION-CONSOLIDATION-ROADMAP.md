@@ -51,40 +51,42 @@ The current two-repository split is a coordination cost, but repository consolid
 
 ## 2. Baseline findings (2026-12-24)
 
-### FND-001 — Framework and Runtime are separate Maven build/release boundaries
+### FND-001 — Framework and Runtime were separate Maven build/release boundaries (superseded by the unified reactor)
 
-**Status:** Verified from current source  
+**Status:** Partially resolved; unified reactor verified from current source, publication transition remains open  
 **Priority:** P0 — build and release integrity
 
-**Evidence**
+**Updated evidence (2026-12-26)**
 
-- Runtime root: [`pom.xml`](https://github.com/andalus-ai/andalus/blob/main/pom.xml).
-- Framework root and existing consolidation record: [`FOUNDATION_CONSOLIDATION.md`](https://github.com/andalus-ai/andalus-framework/blob/main/docs/architecture/FOUNDATION_CONSOLIDATION.md).
-- Runtime's root `<modules>` section includes a comment that Framework is a standalone repository and instructs developers to install `andalus-framework` separately before building Runtime.
-- Runtime root therefore does not build the complete logical foundation in one Maven reactor.
+- The `andalus-ai/andalus` root [`pom.xml`](https://github.com/andalus-ai/andalus/blob/main/pom.xml) now includes `framework` as its first Maven module, before API, Runtime, feature and CLI consumers.
+- The nested [`framework/pom.xml`](https://github.com/andalus-ai/andalus/blob/main/framework/pom.xml) builds the Framework's active modules under the unified root parent.
+- The root repository's [publish workflow](https://github.com/andalus-ai/andalus/blob/main/.github/workflows/publish.yml) explicitly builds and deploys Framework and Runtime from the unified root reactor.
+- The former [`andalus-ai/andalus-framework` repository](https://github.com/andalus-ai/andalus-framework) still has its own GitHub Packages distribution management and standalone publish workflow. Its continued publication role and consumer compatibility are not yet reconciled with the canonical monorepo policy in `AGENTS.md`.
+- Source POM inspection confirms that the unified root reactor is declared. A clean checkout build, effective POM and resolved dependency graph are still required before claiming the build boundary is fully resolved.
 
 **Impact**
 
-A developer or CI environment must coordinate separately published/installed Framework artifacts and Runtime modules. This increases the chance of stale local artifacts, mismatched versions, non-reproducible builds, and changes that pass in one repository but fail against the paired revision.
+The principal source-tree coordination problem is reduced: Framework and Runtime can now be built from one declared Maven reactor. The remaining risk is publication ownership and compatibility across the legacy Framework repository and the unified monorepo, not the absence of Framework modules from the root reactor.
 
 **Decision**
 
-Proceed toward a single repository and one authoritative reactor only after the module inventory and dependency ownership map is complete. Preserve independently consumable artifacts and avoid turning the result into a monolithic module.
+Treat `andalus-ai/andalus` as the canonical source and build/release root. Preserve Framework artifacts as independently consumable Maven artifacts where needed. Do not independently change coordinates, delete the former repository, or disable its publication workflow until consumers, package ownership, release tags and migration/redirect behavior are verified.
 
-**Work**
+**Remaining work**
 
-- [ ] Inventory active modules from actual aggregator POMs in both repositories.
-- [ ] Record each artifact's coordinates, parent, Java baseline, dependency surface, consumers, publication behavior and test requirements.
-- [ ] Identify duplicate modules/artifacts and ownership overlaps by source semantics, not names.
-- [ ] Design a unified parent/reactor while preserving artifact IDs and external dependency compatibility where feasible.
-- [ ] Define one version/release policy and a reproducible clean-checkout build.
-- [ ] Decide how the former Framework repository is archived, redirected or retained as a compatibility/documentation surface.
+- [ ] Build the complete root reactor from a clean checkout and clean Maven local repository.
+- [ ] Generate effective POMs and resolved dependency trees for Framework and Runtime consumers.
+- [ ] Inventory all Framework artifact consumers, including external product repositories and package coordinates.
+- [ ] Reconcile the legacy Framework repository's standalone publish/release workflows with the monorepo's canonical publishing workflow.
+- [ ] Define the compatibility/redirect/deprecation policy for the former Framework repository.
+- [ ] Verify that all source-level first-party dependencies resolve to the intended reactor artifacts rather than stale locally installed or remotely published artifacts.
 
 **Acceptance criteria**
 
-- One clean checkout can build all supported foundation artifacts without requiring previously installed sibling-repository artifacts.
-- CI builds the complete intended reactor from a clean Maven repository.
-- Independently consumed artifacts remain publishable and have documented compatibility/version policy.
+- One clean checkout builds all supported Framework and Runtime artifacts without relying on preinstalled sibling-repository artifacts.
+- CI builds the intended reactor from a clean Maven repository.
+- The monorepo is the documented source and publication authority, with a tested compatibility policy for existing consumers.
+- Independently consumed artifacts remain publishable without duplicate or ambiguous ownership.
 - No module is merged, deleted, or disabled solely to reduce module count.
 
 ### FND-002 — Quarkus 4.0.2 parent policy conflicts with Quarkus 3.32.2 child pins
@@ -517,3 +519,37 @@ Audit-only findings remain open until implemented, deliberately accepted with ra
 
 - [PR #378](https://github.com/andalus-ai/andalus/pull/378) was closed without merge because the intended tool-runtime POM content was already present on `main` by the time the PR was created; GitHub reported no diff. Do not count it as a reviewable implementation PR.
 - Subsequent implementation changes must be based on a fresh `main` branch, pushed as a non-empty change, and opened as a PR. Report the PR URL and actual verification status.
+
+### FND-011 — Graph adapters reference a first-party artifact absent from the unified reactor
+
+**Status:** Verified from current source; coordinate correction proposed in PR  
+**Priority:** P0 — clean-reactor dependency resolution
+
+**Evidence (2026-12-26)**
+
+- The unified root reactor contains `framework/andalus-graph`, whose artifactId is `andalus-graph` and whose source package provides `tech.kayys.andalus.graph.GraphStore`, `Node` and `Relationship`.
+- No POM in the inspected root tree declares an `andalus-graph-core` project artifact.
+- The graph executor aggregator's dependency management and the InMemory and Neo4j graph adapters refer to `tech.kayys.andalus:andalus-graph-core`; the Neo4j adapter relies on the aggregator's dependency management for its version.
+- `runtime/andalus-workflow-runtime` also declares `andalus-graph-core:1.0.0-SNAPSHOT`, while its source imports `GraphStore`, `Node` and `Relationship` from the package provided by `andalus-graph`.
+- The Runtime graph integration already declares `andalus-graph` as its API dependency.
+
+**Impact**
+
+These declarations can resolve an unintended stale or externally published artifact, or fail in a clean Maven repository. They also obscure the actual contract owner and defeat the unified reactor's dependency-order guarantee.
+
+**Decision**
+
+Use the existing `andalus-graph` artifact for the graph API contract. Keep graph implementation adapters as separate modules. Do not create a second `andalus-graph-core` artifact merely to satisfy stale coordinates unless a distinct, source-backed contract boundary is demonstrated.
+
+**Work**
+
+- [ ] Replace first-party `andalus-graph-core` references with `andalus-graph` and inherit the unified project version.
+- [ ] Build graph API, InMemory and Neo4j adapters together in the root reactor.
+- [ ] Run workflow graph integration tests and verify CDI discovery for the selected graph implementation.
+- [ ] Search the full repository and release metadata for remaining references to the absent coordinate.
+
+**Acceptance criteria**
+
+- No active first-party POM depends on `andalus-graph-core` unless a real module is introduced through an approved architecture change.
+- Graph adapters compile against the canonical Framework graph API from the same reactor.
+- Clean-reactor CI proves that no stale local or remote artifact is masking the dependency.

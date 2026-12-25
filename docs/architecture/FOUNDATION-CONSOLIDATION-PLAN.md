@@ -142,3 +142,27 @@ The Framework already owns the graph contract in `framework/andalus-graph`. The 
 This is a dependency-ownership correction, not a new graph API or module consolidation. No modules, source files or public contracts are removed. See `docs/architecture/GRAPH_ADAPTER_SPI_ALIGNMENT.md`.
 
 The Framework graph contract POM was also made dependency-neutral: its source uses only JDK APIs, so Quarkus Arc, Jackson Databind and Jandex indexing were removed from that contract artifact. Quarkus/Jandex remain on the concrete graph adapter/runtime side.
+## Module ownership and BOM audit (2026-12-25)
+
+The initial source/POM audit is recorded in `docs/architecture/MODULE_OWNERSHIP_AND_BOM_AUDIT.md`. Decision:
+
+- Keep `andalus-parent` as the internal monorepo parent/reactor; do not require downstream products to inherit it.
+- Add a consumer-facing `tech.kayys.andalus:andalus-bom` after the active artifact inventory and version alignment are complete.
+- The neutral BOM manages explicitly supported first-party Andalus library artifacts only. It must not import Quarkus BOM or pull all modules into consumers.
+- Evaluate a separate optional Quarkus alignment artifact only if downstream integration evidence justifies it.
+- Current version overrides (including observed `andalus-schema-core:1.0.0-SNAPSHOT` and graph-core references) block a safe BOM release until producer coordinates are reconciled.
+- No modules, public APIs, compatibility adapters, tests, or product integration points are deleted by this audit.
+
+Next: generate the complete reactor artifact/dependency inventory, classify publishable versus internal/orphaned modules from source and release evidence, then implement the BOM with a clean external-consumer resolution test.
+
+
+## Maven inventory and ownership audit update (2026-12-25)
+
+- Added a standard-library Maven reactor inventory script at `scripts/audit_maven_reactor.py`, with unit tests and CI execution.
+- First CI-generated inventory: 127 standard POM descriptors; 97 default root-reactor POMs; 1 profile-only POM; 29 POMs outside the root reactor; zero missing declared module paths; zero duplicate literal GAVs. The repository tree also contains an auxiliary `local-pom.xml`, explaining the separate 128-path raw scan.
+- The 29 outside-reactor POMs are classified as unresolved support states, not deletion candidates. They include A2UI, command/audit/guardrails, disabled tool/provider modules, several Runtime modules, agent-cli, examples and a gRPC contract proof.
+- The first focused ownership audit is the tool subsystem: Framework owns portable tool contracts; Runtime should own CDI/persistence/REST/security execution adapters. The active Runtime tool-runtime POM currently contains Java-content files with `.txt` extensions (107 main and 12 test), so Maven ignores the implementation. The excluded MCP module has substantial Java sources/tests but an inconsistent parent and missing runtime/Gamelan dependency wiring.
+- The inventory is syntactic POM evidence. Property expressions remain literal; Maven effective-POM and dependency-tree reports remain necessary for resolved versions and transitive edges.
+- No modules or source files were removed, renamed, or reactivated. Next gate: resolve the tool-runtime source-extension and missing artifact ownership blockers, then restore compilation and tests before integrating any excluded MCP code.
+
+See `docs/architecture/MODULE_OWNERSHIP_AND_BOM_AUDIT.md` for source evidence and the full classification.

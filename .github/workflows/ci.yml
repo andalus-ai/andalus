@@ -18,6 +18,14 @@ jobs:
       - name: Checkout andalus
         uses: actions/checkout@v4
 
+      - name: Test Maven reactor inventory tooling
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
+
+      - name: Inventory Maven reactor and artifact coordinates (report-only)
+        run: |
+          mkdir -p governance-reports
+          python3 scripts/audit_maven_reactor.py --output governance-reports/maven-reactor-inventory.md
+
       - name: Verify provisional API surface inventory
         run: python3 scripts/verify-api-surface-inventory.py --manifest docs/governance/api-surface-inventory.json
 
