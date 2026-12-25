@@ -114,7 +114,7 @@ Execution contracts are foundational and must be consistent across the ecosystem
 - Verify downstream runtime compatibility for public API changes.
 - Align framework and runtime artifact versions through an explicit compatibility policy.
 - Publish immutable artifacts and document compatibility between releases.
-- Do not change artifact coordinates or publishing destinations without a cross-repository release plan.
+- Do not change artifact coordinates or publishing destinations without a coordinated monorepo release plan.
 
 ## 11. Documentation and pull requests
 
@@ -129,4 +129,4 @@ A pull request should explain:
 
 ## 12. Current architectural focus
 
-The first cross-repository priority is a source-of-truth map for execution context, lifecycle, checkpoint/state, event and orchestration contracts. Identify duplicates and consumers before moving or deleting types. Introduce a canonical model with adapters and conformance tests, then migrate runtime modules incrementally.
+The first consolidation priority is a source-of-truth map for execution context, lifecycle, checkpoint/state, event and orchestration contracts. Identify duplicates and consumers before moving or deleting types. Introduce a canonical model with adapters and conformance tests, then migrate runtime modules incrementally.
