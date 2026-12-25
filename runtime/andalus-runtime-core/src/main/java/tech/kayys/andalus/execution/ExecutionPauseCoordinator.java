@@ -17,10 +17,15 @@ final class ExecutionPauseCoordinator {
 
     private boolean requested;
     private boolean committing;
+    private boolean terminal;
     private CompletableFuture<Integer> safePoint = new CompletableFuture<>();
 
     CompletableFuture<Integer> requestPause() {
         synchronized (monitor) {
+            if (terminal) {
+                return CompletableFuture.failedFuture(
+                        new IllegalStateException("Execution completed before a pause safe point was reached."));
+            }
             if (!requested) {
                 requested = true;
                 committing = false;
@@ -32,20 +37,20 @@ final class ExecutionPauseCoordinator {
 
     boolean tryBeginProviderOperation() {
         synchronized (monitor) {
-            return !requested;
+            return !requested && !terminal;
         }
     }
 
     boolean isPauseRequested() {
         synchronized (monitor) {
-            return requested;
+            return requested && !terminal;
         }
     }
 
     boolean reachSafePoint(int completedModelSteps, IntConsumer commit) {
         CompletableFuture<Integer> completion;
         synchronized (monitor) {
-            if (!requested || committing || safePoint.isDone()) {
+            if (!requested || committing || terminal || safePoint.isDone()) {
                 return false;
             }
             committing = true;
@@ -63,6 +68,22 @@ final class ExecutionPauseCoordinator {
             }
             completion.completeExceptionally(failure);
             return false;
+        }
+    }
+
+    /** Marks normal completion as the winner when no pause safe point was reached. */
+    void completeExecution() {
+        CompletableFuture<Integer> completion = null;
+        synchronized (monitor) {
+            terminal = true;
+            if (requested && !committing && !safePoint.isDone()) {
+                requested = false;
+                completion = safePoint;
+            }
+        }
+        if (completion != null) {
+            completion.completeExceptionally(
+                    new CancellationException("Execution completed before the requested pause safe point."));
         }
     }
 
