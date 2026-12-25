@@ -146,3 +146,36 @@ The repository tree snapshot contains 128 paths whose names end in `pom.xml`; th
 - The current SDK/REST POMs and Runtime core still reference the legacy `tech.kayys.andalus:andalus-aqli-sdk` coordinate. The AQLI bootstrap publishes `tech.kayys.aqli` artifacts; no current Andalus producer POM for the legacy coordinate was identified in this scan.
 
 These are candidate build/ownership defects, not permission to delete or rename the affected modules. First use the generated CI inventory and resolved Maven dependency tree to distinguish inactive declarations, stale coordinates, external artifacts, and genuine build blockers. Add compatibility adapters or repair producer/consumer wiring before considering any removal.
+
+
+## Tool subsystem ownership audit — first pass (2026-12-25)
+
+The tool area is a useful example of why repository presence, reactor membership and source ownership must be audited separately.
+
+### Current ownership surfaces
+
+| Surface | Observed responsibility | Current build/source status |
+|---|---|---|
+| framework/andalus-tool | Portable tool contracts: Tool, ToolInvocation, ToolContext, ToolResult, ToolExecutor, ToolRegistry, descriptors, schemas, resolution and scheduling contracts | Active Framework child; Java sources and tests are present |
+| runtime/andalus-tool-runtime | Quarkus/runtime implementation: CDI executor, REST resources, MCP registry, persistence entities/repositories, authentication, scheduling and operational services | Root-reactor module, but its src/main/java contains 107 Java-content .txt files and its src/test/java contains 12 Java-content .txt files. Standard Maven compilation/test discovery ignores these extensions. |
+| modules/tool/andalus-tool-mcp | MCP transport/client, tool-call execution, server-action APIs, history/retention and related tests | Not in the root reactor: the modules/tool aggregator comments out its module list. The module has 196 .java production files and 141 .java test files. Its POM inherits andalus-tool-parent:1.0.0-SNAPSHOT, while the current aggregator inherits root version 0.0.1. |
+| framework/andalus-mcp | Compatibility bridge for Wayang's AgentSkill SPI | Profile-only Framework module; not part of the portable default reactor |
+
+### Evidence and interpretation
+
+- The Framework tool module is the correct owner for deployment-neutral tool contracts. It has no need to own Quarkus REST resources, database entities or tenant-specific persistence.
+- The Runtime tool module's .txt files contain Java source text (for example, DefaultToolExecutor.txt, McpRegistryResource.txt and McpRegistryService.txt), but Maven does not compile them as Java. This means the active root-reactor artifact does not currently compile the implementation represented by those files. The source extension mismatch must be resolved before claiming that this runtime module provides its documented behavior.
+- The excluded MCP module contains substantial existing implementation and tests. It imports runtime-oriented packages such as tech.kayys.andalus.tool.executor.AbstractToolExecutor and Gamelan node execution types. Its POM depends on andalus-tool and andalus-error-spi, but does not express the missing runtime/Gamelan dependency boundary. Simply uncommenting the module list would not establish a valid dependency graph.
+- A filename-level scan found only one exact class-name overlap (McpTool) between the MCP module's Java sources and Runtime tool-runtime's Java-content text files. That does not prove semantic separation: both surfaces contain MCP-related execution/registry behavior, so service and endpoint responsibilities still need call-site/API comparison.
+- runtime/andalus-tool-runtime also declares andalus-vault-manager:1.0.0-SNAPSHOT; no matching producer POM was found in the current repository tree. Treat it as an unresolved external/legacy dependency until its source and publication owner are identified.
+- The existing modules/tool comment says its children depend on the removed andalus-tool-execution artifact. The referenced modules/tool/andalus-tool-execution/pom.xml is not present in the current tree. Do not restore the old artifact name or re-enable the children mechanically.
+
+### Ownership direction
+
+1. Keep portable tool contracts and execution semantics in framework/andalus-tool.
+2. Keep concrete CDI, persistence, REST, security, scheduler and runtime executor implementations in Runtime modules.
+3. Keep MCP protocol and server/client behavior as reusable implementation capabilities, but choose one active owner and expose runtime integration through explicit SPIs/adapters rather than coupling the generic tool contract to Gamelan node classes.
+4. Before moving or renaming any source, map every class in the excluded MCP module to its consumers and the existing Runtime implementation. Preserve all existing source and tests during the migration; use compatibility artifacts/adapters where published coordinates or downstream products require them.
+5. Restore compilation of Runtime tool sources only after the .txt source inventory, missing dependency owners, package references and Quarkus 4 compatibility are verified. A bulk extension rename without a compile/test plan is not an acceptable fix.
+
+**Next focused implementation gate:** build a class/package/dependency matrix for framework/andalus-tool, runtime/andalus-tool-runtime and modules/tool/andalus-tool-mcp; resolve the source-extension and missing-artifact blockers; then restore the Runtime module's compilation with tests before deciding whether the excluded MCP module should be integrated or kept as a separate adapter artifact.
