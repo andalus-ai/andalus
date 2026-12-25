@@ -17,7 +17,7 @@ Andalus remains a neutral agent/runtime foundation. It must not absorb product-s
 2. Do not delete or relocate compatibility classes until source consumers, constructor calls, CDI injection points, service-loader declarations, reflection/native-image metadata, configuration keys, serialized forms, Maven coordinates and published artifact usage are mapped.
 3. Keep Framework-owned portable contracts distinct from Runtime implementations and adapters. Change the owning module and validate the root Maven reactor; do not reintroduce a second Framework checkout.
 4. Do not change Aljabr or downstream product repositories in this workstream.
-5. Do not claim a full cross-layer build is green while an artifact, reactor or downstream compatibility gate remains unverified. Run the narrowest relevant validation in each repository and record blocked integration gates separately.
+5. Do not claim a full cross-layer build is green while an artifact, reactor or downstream compatibility gate remains unverified. Run focused module validation and the root Maven reactor; record external artifact and downstream compatibility gates separately.
 6. Prefer small PRs grouped by one architectural concern, with coordinated additive changes where a contract and its implementation must change together, including tests and rollback/migration notes.
 
 ## Workstreams
