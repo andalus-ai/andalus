@@ -189,7 +189,7 @@ def markdown(root_dir: pathlib.Path) -> tuple[str, list[str]]:
         f"- Profile-only reachable POMs: **{counts['profile']}**",
         f"- POMs not reachable from the root reactor: **{counts['orphan']}**",
         f"- Declared module paths without a POM: **{len(missing)}**",
-        f"- Duplicate effective GAVs in the repository: **{len(duplicates)}**",
+        f"- Duplicate literal GAVs in the repository: **{len(duplicates)}**",
         "",
         "## POM inventory",
         "",
@@ -212,7 +212,7 @@ def markdown(root_dir: pathlib.Path) -> tuple[str, list[str]]:
 
     lines.extend(["", "## Missing declared modules", ""])
     lines.extend(f"- `{item}`" for item in missing) if missing else lines.append("- None")
-    lines.extend(["", "## Duplicate GAVs", ""])
+    lines.extend(["", "## Duplicate literal GAVs", ""])
     if duplicates:
         for gav, paths in sorted(duplicates.items()):
             lines.append(f"- `{gav}`: " + ", ".join(f"`{path}`" for path in paths))
