@@ -56,6 +56,9 @@ public abstract class BaseReActAgent implements Agent {
     /** Optional: per-step checkpoint persistence. */
     protected CheckpointBridge checkpointBridge;
 
+    /** Optional cooperative pause gate supplied by the owning Runtime execution. */
+    protected PauseBridge pauseBridge;
+
     /** Execution ID used for checkpoint keys. */
     protected String executionId;
 
@@ -95,6 +98,17 @@ public abstract class BaseReActAgent implements Agent {
     @FunctionalInterface
     public interface CheckpointBridge {
         void save(String executionId, tech.kayys.andalus.agent.AgentContext context);
+    }
+
+    /**
+     * Runtime-owned cooperative pause gate. A provider operation may start only
+     * when tryBeginProviderOperation returns true. onSafePoint is invoked only
+     * after the provider stream (including any tool callback) has completed.
+     */
+    public interface PauseBridge {
+        boolean tryBeginProviderOperation();
+        boolean isPauseRequested();
+        void onSafePoint(int completedModelSteps);
     }
 
     @Override
@@ -259,6 +273,10 @@ public abstract class BaseReActAgent implements Agent {
     public void setCheckpointBridge(CheckpointBridge bridge, String executionId) {
         this.checkpointBridge = bridge;
         this.executionId = executionId;
+    }
+
+    public void setPauseBridge(PauseBridge pauseBridge) {
+        this.pauseBridge = pauseBridge;
     }
 
     public void setListeners(List<AgentListener> listeners) {
