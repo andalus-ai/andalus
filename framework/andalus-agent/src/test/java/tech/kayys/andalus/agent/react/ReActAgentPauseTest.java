@@ -41,7 +41,6 @@ class ReActAgentPauseTest {
                 providerCalls.incrementAndGet();
                 onEvent.accept(new StreamEvent.TextDelta("partial"));
                 pauseRequested.set(true);
-                onEvent.accept(new StreamEvent.MessageStop("end_turn"));
             }
         };
 
@@ -127,6 +126,65 @@ class ReActAgentPauseTest {
         assertEquals(0, providerCalls.get());
         assertEquals(1, safePoints.get());
         assertEquals(0, done.get());
+        assertEquals(0, errors.get());
+    }
+
+    @Test
+    void completedFinalResponseWinsOverLatePauseRequest() {
+        AtomicBoolean pauseRequested = new AtomicBoolean();
+        AtomicInteger safePoints = new AtomicInteger();
+        AtomicInteger completionWins = new AtomicInteger();
+        AtomicInteger done = new AtomicInteger();
+        AtomicInteger errors = new AtomicInteger();
+
+        Provider provider = new Provider() {
+            @Override
+            public String id() {
+                return "pause-completion-race";
+            }
+
+            @Override
+            public void streamChat(List<tech.kayys.andalus.provider.ChatMessage> messages,
+                                   String systemPrompt,
+                                   List<ToolSpec> tools,
+                                   double temperature,
+                                   int maxTokens,
+                                   java.util.function.Consumer<StreamEvent> onEvent) {
+                pauseRequested.set(true);
+                onEvent.accept(new StreamEvent.MessageStop("end_turn"));
+            }
+        };
+
+        ReActAgent agent = new ReActAgent();
+        agent.setProvider(provider);
+        agent.setPauseBridge(new BaseReActAgent.PauseBridge() {
+            @Override
+            public boolean tryBeginProviderOperation() {
+                return !pauseRequested.get();
+            }
+
+            @Override
+            public boolean isPauseRequested() {
+                return pauseRequested.get();
+            }
+
+            @Override
+            public boolean onSafePoint(int completedModelSteps) {
+                safePoints.incrementAndGet();
+                return true;
+            }
+
+            @Override
+            public void onExecutionCompleted() {
+                completionWins.incrementAndGet();
+            }
+        });
+
+        agent.send("hello", listener(done, errors));
+
+        assertEquals(0, safePoints.get());
+        assertEquals(1, completionWins.get());
+        assertEquals(1, done.get());
         assertEquals(0, errors.get());
     }
 
