@@ -229,7 +229,7 @@ public class ReActAgent extends BaseReActAgent {
             ToolResult result = executeToolViaPolicy(matchingTool, invocation);
 
             if (stopIfCancelled(listener)) {
-                return;
+                return false;
             }
 
             listener.onToolResult(toolEnd.id(), toolName, result);
