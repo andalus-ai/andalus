@@ -94,8 +94,17 @@ public class ReActAgent extends BaseReActAgent {
         // --- Pre-model checkpoint ---
         saveCheckpoint();
 
+        // Admission and pause request share the Runtime-owned gate. If a pause
+        // wins before admission, no provider operation is started.
+        if (pauseBridge != null && !pauseBridge.tryBeginProviderOperation()) {
+            pauseBridge.onSafePoint(stepCount);
+            return;
+        }
+
         AtomicReference<String> currentToolId   = new AtomicReference<>();
         AtomicReference<String> currentToolName = new AtomicReference<>();
+        AtomicReference<String> stopReason = new AtomicReference<>();
+        AtomicBoolean toolExecuted = new AtomicBoolean(false);
 
         try {
             ProviderStreamHandle stream = provider.streamChatCancellable(
@@ -112,10 +121,14 @@ public class ReActAgent extends BaseReActAgent {
                     currentToolName.set(toolCall.name());
 
                 } else if (event instanceof StreamEvent.ToolUseEnd toolEnd) {
-                    handleToolEnd(toolEnd, currentToolName.get(), userInput, listener, stepCount);
+                    if (handleToolEnd(toolEnd, currentToolName.get(), userInput, listener, stepCount)) {
+                        toolExecuted.set(true);
+                    }
 
                 } else if (event instanceof StreamEvent.MessageStop stopEvent) {
-                    listener.onDone(stopEvent.reason());
+                    // Defer completion until the stream has fully quiesced. A
+                    // pause request may arrive while the provider is still emitting.
+                    stopReason.set(stopEvent.reason());
                 }
             });
 
@@ -153,7 +166,21 @@ public class ReActAgent extends BaseReActAgent {
                     throw new IOException("Provider stream failed.", cause);
                 }
             }
-            stopIfCancelled(listener);
+            if (stopIfCancelled(listener)) {
+                return;
+            }
+            if (pauseBridge != null && pauseBridge.isPauseRequested()) {
+                pauseBridge.onSafePoint(stepCount + (toolExecuted.get() ? 1 : 0));
+                return;
+            }
+            if (toolExecuted.get()) {
+                executeLoop(userInput, listener, stepCount + 1);
+                return;
+            }
+            String reason = stopReason.get();
+            if (reason != null) {
+                listener.onDone(reason);
+            }
         } catch (IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
@@ -168,7 +195,7 @@ public class ReActAgent extends BaseReActAgent {
     // Tool handling
     // -------------------------------------------------------------------------
 
-    private void handleToolEnd(
+    private boolean handleToolEnd(
             StreamEvent.ToolUseEnd toolEnd,
             String toolName,
             String userInput,
@@ -176,12 +203,12 @@ public class ReActAgent extends BaseReActAgent {
             int stepCount) {
 
         if (stopIfCancelled(listener)) {
-            return;
+            return false;
         }
 
         if (toolName == null) {
             listener.onError("Received ToolUseEnd without a preceding ToolUseStart.");
-            return;
+            return false;
         }
 
         Tool matchingTool = tools.stream()
@@ -191,7 +218,7 @@ public class ReActAgent extends BaseReActAgent {
 
         if (matchingTool == null) {
             listener.onError("Tool not found: " + toolName);
-            return;
+            return false;
         }
 
         Map<String, Object> arguments = toolEnd.input().asStringObjectMap();
@@ -216,16 +243,16 @@ public class ReActAgent extends BaseReActAgent {
                 )));
             }
 
-            // Post-tool checkpoint.
+            // Post-tool checkpoint. The next model step is scheduled only
+            // after the enclosing provider stream has fully completed.
             saveCheckpoint();
-
-            // Re-prompt the model with tool results in history.
-            executeLoop(userInput, listener, stepCount + 1);
+            return true;
 
         } catch (Exception e) {
             if (!stopIfCancelled(listener)) {
                 listener.onError("Tool execution failed [" + toolName + "]: " + e.getMessage());
             }
+            return false;
         }
     }
 
