@@ -133,3 +133,10 @@ The Framework source has been moved into `andalus/framework/`. The accepted targ
 - The first consolidation change updates root and nested Maven parent wiring, adds Framework to the root reactor, removes external Framework bootstrap steps from CI/publish, and updates repository guidance. Full Maven verification is still required before merge.
 
 This consolidation is additive: it does not authorize deleting modules, public APIs, tests, compatibility copies, or product integration points. Module ownership reduction remains a separate source-backed audit and implementation sequence.
+
+
+## Graph adapter ownership correction (2026-12-25)
+
+The Framework already owns the graph contract in `framework/andalus-graph`. The in-memory and Neo4j adapters and the workflow graph telemetry service consume that package, but three POMs referenced the unresolved `andalus-graph-core:1.0.0-SNAPSHOT` coordinate. The implementation aligns those dependencies with `andalus-graph:${project.version}` and adds a targeted CI build for the graph adapter reactor.
+
+This is a dependency-ownership correction, not a new graph API or module consolidation. No modules, source files or public contracts are removed. See `docs/architecture/GRAPH_ADAPTER_SPI_ALIGNMENT.md`.
