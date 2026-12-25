@@ -29,7 +29,7 @@ class RuntimePluginInferenceLifecycleObserverTest {
         Plugin plugin = mock(Plugin.class);
         InferenceProvider provider = mock(InferenceProvider.class);
         when(plugin.id()).thenReturn("plugin-a");
-        when(plugin.extensions()).thenReturn(List.of(provider));
+        when(plugin.extensions()).thenReturn(List.of((tech.kayys.andalus.extension.Extension) provider));
         when(provider.listModels()).thenReturn(Set.of("model-a"));
         when(provider.getModelInfo("model-a")).thenReturn(
                 new ModelInfo("model-a", "Model A", "provider-a", Set.of(), Map.of()));
