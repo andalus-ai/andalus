@@ -170,7 +170,7 @@ public class ReActAgent extends BaseReActAgent {
                 return;
             }
             if (pauseBridge != null && pauseBridge.isPauseRequested()) {
-                pauseBridge.onSafePoint(stepCount + (toolExecuted.get() ? 1 : 0));
+                pauseBridge.onSafePoint(stepCount + 1);
                 return;
             }
             if (toolExecuted.get()) {
