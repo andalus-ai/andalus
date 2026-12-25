@@ -133,3 +133,17 @@ The Framework source has been moved into `andalus/framework/`. The accepted targ
 - The first consolidation change updates root and nested Maven parent wiring, adds Framework to the root reactor, removes external Framework bootstrap steps from CI/publish, and updates repository guidance. Full Maven verification is still required before merge.
 
 This consolidation is additive: it does not authorize deleting modules, public APIs, tests, compatibility copies, or product integration points. Module ownership reduction remains a separate source-backed audit and implementation sequence.
+
+
+## Module ownership and BOM audit (2026-12-25)
+
+The initial source/POM audit is recorded in `docs/architecture/MODULE_OWNERSHIP_AND_BOM_AUDIT.md`. Decision:
+
+- Keep `andalus-parent` as the internal monorepo parent/reactor; do not require downstream products to inherit it.
+- Add a consumer-facing `tech.kayys.andalus:andalus-bom` after the active artifact inventory and version alignment are complete.
+- The neutral BOM manages explicitly supported first-party Andalus library artifacts only. It must not import Quarkus BOM or pull all modules into consumers.
+- Evaluate a separate optional Quarkus alignment artifact only if downstream integration evidence justifies it.
+- Current version overrides (including observed `andalus-schema-core:1.0.0-SNAPSHOT` and graph-core references) block a safe BOM release until producer coordinates are reconciled.
+- No modules, public APIs, compatibility adapters, tests, or product integration points are deleted by this audit.
+
+Next: generate the complete reactor artifact/dependency inventory, classify publishable versus internal/orphaned modules from source and release evidence, then implement the BOM with a clean external-consumer resolution test.
