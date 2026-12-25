@@ -37,3 +37,6 @@ This specifically exercises the Framework graph SPI and its in-memory/Neo4j adap
 - Confirm no remaining POM references to `andalus-graph-core`.
 - Run the targeted graph build and the full Framework + Runtime reactor.
 - Review the Framework graph module's Quarkus dependency separately; the current alignment does not claim that its contract surface is fully deployment-neutral.
+
+
+The same source inspection showed that the Framework graph module's Java types use only JDK classes, while its POM pulled in Quarkus Arc, Jackson Databind and the Jandex plugin. Those runtime/indexing dependencies were removed from the Framework graph contract module. Quarkus/Jandex remain with the concrete in-memory/Neo4j adapter modules where runtime discovery belongs. This keeps the contract artifact usable without inheriting a Quarkus platform dependency.
