@@ -108,7 +108,7 @@ public abstract class BaseReActAgent implements Agent {
     public interface PauseBridge {
         boolean tryBeginProviderOperation();
         boolean isPauseRequested();
-        void onSafePoint(int completedModelSteps);
+        boolean onSafePoint(int completedModelSteps);
     }
 
     @Override
