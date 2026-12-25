@@ -73,11 +73,11 @@
     </dependencies>
 
     <modules>
+        <!-- Framework is a first-class reactor module; keep its portable modules ahead of runtime consumers. -->
+        <module>framework</module>
         <module>api/andalus-api-grpc</module>
         <module>api/andalus-api-rest</module>
         <module>api/andalus-sdk</module>
-        <!-- framework is now a standalone repo: andalus-framework -->
-        <!-- Run `mvn install` in andalus-framework first, then build this repo -->
         <module>runtime/andalus-sandbox</module>
         <module>runtime/andalus-runtime-core</module>
         <module>runtime/andalus-backend-gamelan</module>
