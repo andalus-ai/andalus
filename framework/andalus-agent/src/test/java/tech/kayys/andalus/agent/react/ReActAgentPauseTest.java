@@ -64,6 +64,9 @@ class ReActAgentPauseTest {
                 safePoints.incrementAndGet();
                 return true;
             }
+
+            @Override
+            public void onExecutionCompleted() {}
         });
 
         agent.send("hello", listener(done, errors));
