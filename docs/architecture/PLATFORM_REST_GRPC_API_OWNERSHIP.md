@@ -375,7 +375,7 @@ The implementation's lifecycle is important: `ModelCatalogManager` starts with g
 #### Two different gRPC hosting models currently coexist
 
 1. **Quarkus-managed API:** `AndalusGrpcService` is annotated `@GrpcService`. It is currently blocked by the unresolved legacy platform/command facade imports documented above.
-2. **Manual standalone launcher:** `AndalusServe` builds a raw `io.grpc.Server` with `ServerBuilder`, outside Quarkus CDI. It currently invokes `new GrpcSdkService()`, while `GrpcSdkService` has only an injected constructor requiring `ModelCatalogReader`. This is a direct constructor mismatch, not a missing model-catalog implementation.
+2. **Manual standalone launcher:** `AndalusServe` builds a raw `io.grpc.Server` with `ServerBuilder`, outside Quarkus CDI. The current launcher explicitly creates a `ModelCatalogManager` with an empty source list and passes it to `new GrpcSdkService(modelCatalog)`. The earlier no-argument constructor mismatch is fixed in current source. The standalone catalog is deliberately empty until a standalone host supplies real `ModelDescriptorSource` implementations and refresh lifecycle; it must not be described as a populated provider inventory.
 
 The runtime's `ModelCatalogManager` cannot simply be fetched from CDI in the manual launcher because that launcher does not start a Quarkus CDI container. Nor should the fix add a fake catalog, a static singleton, or an implicit empty reader that hides missing source configuration. The standalone launcher needs an explicit composition contract: either it is retired in favor of the Quarkus-managed host, or it receives a real `ModelCatalogReader` from a documented standalone bootstrap that owns source registration, initial refresh, shutdown and failure reporting. Preserve the gRPC RPC surface until that hosting decision is made.
 
@@ -384,9 +384,9 @@ The manual launcher also imports Jackson 2 packages (`com.fasterxml.jackson.data
 #### Implementation gates now resolved / still open
 
 - **Resolved:** Framework owns the portable model metadata reader/snapshot contract; Runtime Core owns its CDI lifecycle manager; gRPC is a read-only projection.
-- **Resolved:** the `GrpcSdkService` no-argument construction in `AndalusServe` is invalid against the current constructor.
-- **Open:** identify every `ModelDescriptorSource` provider in the actual deployment and confirm who triggers initial and subsequent refresh.
-- **Open:** decide whether `AndalusServe` remains a supported independent host. If yes, implement a real standalone composition root; if no, deprecate/remove it only through an explicit compatibility decision and tests.
+- **Resolved:** the standalone launcher now passes an explicit `ModelCatalogReader` to `GrpcSdkService`; the previous constructor mismatch is no longer present.
+- **Open:** determine whether the standalone launcher's intentionally empty source list is an accepted no-catalog mode or whether this launcher must accept configured `ModelDescriptorSource` providers and own their initial/subsequent refresh lifecycle.
+- **Open:** decide whether `AndalusServe` remains a supported independent host. If yes, document and test its source-registration, refresh, shutdown and failure behavior; if no, deprecate/remove it only through an explicit compatibility decision and tests.
 - **Open:** migrate the legacy platform/command REST, gRPC and CLI consumers together; this catalog fix does not solve those facade imports.
 - **Open:** validate Jackson 3 behavior for the manual launcher and all remaining Jackson 2 imports under Quarkus 4.
 
