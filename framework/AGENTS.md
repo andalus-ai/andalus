@@ -1,6 +1,6 @@
 # Repository guidance for AI coding agents
 
-This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_GUIDELINES.md` before making architectural or public API changes.
+This file applies to modules under `framework/` in the Andalus monorepo. Read `framework/DEVELOPMENT_GUIDELINES.md` before making architectural or public API changes.
 
 ## Repository role
 
@@ -23,8 +23,8 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Use interfaces and immutable value types for stable contracts; document nullability, ownership, thread-safety, cancellation and error semantics.
 - Avoid duplicate concepts across `andalus-core`, `andalus-spi`, `andalus-execution-api`, state, event, workflow and runtime SPI modules. Consolidate ownership through reviewed compatibility paths, not abrupt removals.
 - Keep extension points explicit, typed, discoverable and versionable. Avoid reflection-based magic when a clear SPI or registry is sufficient.
-- Do not let framework modules depend on the runtime repository.
-- Keep cross-project compatibility bridges (for example, the Wayang `AgentSkill` MCP bridge) out of the default portable Framework reactor. Put them behind explicit Maven profiles, depend only on the exact external SPI they use, and document the external build prerequisite. Never leak those dependencies into core Framework contracts.
+- Do not let Framework modules depend on Runtime modules or product-specific modules.
+- Keep product compatibility bridges (for example, the Wayang `AgentSkill` MCP bridge) out of the default portable Framework reactor. Put them behind explicit Maven profiles, depend only on the exact external SPI they use, and document the external build prerequisite. Never leak those dependencies into core Framework contracts.
 
 ## Java and Maven
 
@@ -60,7 +60,7 @@ The deterministic-first Decision Engine and optional AI Decision Model are docum
 - Validate proposals for schema, semantics, capability identifiers, modality compatibility, graph validity, policy, authorization and budget before execution.
 - Never let a Decision Model grant tool permissions, modify tenant/security context, bypass budgets, override pinned-model semantics, or supply secrets/executable code.
 - Avoid duplicate contracts: inspect existing orchestration, inference, provider, workflow, governance, security and schema modules before introducing types.
-- Keep portable contracts in framework; deployment bootstrap, secrets references, concrete provider/model adapters, persistence and operational wiring belong in andalus.
+- Keep portable contracts under `framework/`; deployment bootstrap, secrets references, concrete provider/model adapters, persistence and operational wiring belong in Runtime modules.
 - Do not make DMN or a particular AI model mandatory. Consider DMN as an optional decision-table interchange adapter only when interoperability requires it.
 - Do not select a Decision Model by parameter count alone. Benchmark structured-output adherence, plan validity, capability selection, injection robustness, CPU/GPU latency, memory, throughput and cost.
 - Deterministic fallback or clarification must remain available when model inference is disabled, unavailable, invalid or timed out.
