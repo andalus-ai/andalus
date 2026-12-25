@@ -325,7 +325,7 @@ class node_gamelan,node_mcp,node_llm,node_result toneIndigo
 ```bash
 git clone https://github.com/andalus-ai/andalus.git
 cd andalus
-mvn clean install
+./mvnw -B -ntp -Pci clean verify
 ```
 
 ### Run an Agent
@@ -442,7 +442,7 @@ andalus.observability.otel.endpoint=http://localhost:4317
 
 | Aspect | Framework | Runtime |
 |--------|-----------|---------|
-| **Repository** | [andalus-framework](https://github.com/andalus-ai/andalus) | [andalus](https://github.com/andalus-ai/andalus) (this repo) |
+| **Location** | `framework/` | `runtime/` (this repository) |
 | **Purpose** | Contracts, SPIs, adapters | Execution, orchestration, deployment |
 | **Artifact** | Libraries (JARs) | Application / Service |
 | **Dependencies** | Minimal | Depends on framework modules |
@@ -821,9 +821,9 @@ uses `forgotten` and `not-found`.
 
 ## 🔗 Links
 
-- **Framework Repository:** [github.com/andalus-ai/andalus](https://github.com/andalus-ai/andalus-framework)
+- **Framework Repository:** [github.com/andalus-ai/andalus](https://github.com/andalus-ai/andalus)
 - **Organization:** [kayys.tech](https://kayys.tech)
-- **Issues:** [github.com/bhangun/andalus/issues](https://github.com/andalus-ai/andalus/issues)
+- **Issues:** [github.com/andalus-ai/andalus/issues](https://github.com/andalus-ai/andalus/issues)
 
 ---
 
