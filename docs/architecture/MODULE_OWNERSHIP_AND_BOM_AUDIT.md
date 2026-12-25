@@ -111,3 +111,38 @@ This is illustrative; the exact BOM version and artifact membership are pending 
 - No blanket conversion of all modules into a single starter or mega-dependency.
 - No Quarkus dependency is to be introduced into Framework-only consumers through the neutral BOM.
 - Existing modules and tests must be preserved; consolidation should remove duplicated ownership and complexity, not erase useful capabilities.
+
+
+## Automated Maven reactor inventory and findings (2026-12-25)
+
+A repeatable, standard-library-only inventory tool has been added:
+
+- `scripts/audit_maven_reactor.py` walks the root `pom.xml` module graph recursively.
+- It distinguishes default-reactor, profile-only, and repository POMs not reachable from the root reactor.
+- It reports effective inherited GAVs, packaging, parent coordinates, direct first-party dependencies/scopes/optionality, duplicate GAVs, and declared module paths with no POM.
+- `--output` writes a Markdown report; `--fail-on-missing` is available for a future build gate after current inconsistencies are triaged.
+- `scripts/tests/test_audit_maven_reactor.py` covers default/profile/orphan classification, inherited coordinates, first-party dependency extraction, and missing module detection.
+- CI now runs the unit tests and captures the full reactor inventory as a report-only governance artifact before external AQLI bootstrap. This intentionally does not fail the build for existing orphan modules or unclassified publication candidates.
+
+### Source-backed topology observations
+
+The repository tree snapshot contains 128 paths whose names end in `pom.xml`; this includes the auxiliary `local-pom.xml`, while the inventory script scans standard `pom.xml` project descriptors. The root POM declares 28 direct modules.
+
+- The Framework aggregator declares 57 default child modules and one `wayang-mcp-compat` profile-only module. The latter is explicitly a Wayang compatibility bridge, not a portable default Framework module.
+- `framework/andalus-command` and the `framework/a2ui` aggregator/children are present in the repository but are not declared in the Framework aggregator. Their build/publication status remains unresolved; do not include them in the BOM based only on their presence.
+- `modules/tool` currently comments out its child module declarations because those children depend on a removed tool execution API. Its 12 child POMs are therefore not active root-reactor modules. Several child POMs still declare parent `andalus-tool-parent:1.0.0-SNAPSHOT`, while the current aggregator inherits root version `0.0.1`; reactivation requires a coordinated parent/version and SPI repair.
+- `modules/provider` activates only `andalus-plugin-openai`; the Gollek provider POM exists outside the aggregator, and other provider module declarations remain commented due to stale SPI implementations.
+- `modules/vector` activates eight children; the Tab lestore module is explicitly commented out rather than a missing declared module. The `andalus-vector-core` child currently overrides its group ID to `io.smallrye.reactive`, unlike most Andalus modules. This needs ownership/coordinate review before BOM inclusion.
+- `modules/graph` activates the in-memory and Neo4j children, but its aggregator declares a dependency on `tech.kayys.andalus:andalus-graph-core:1.0.0-SNAPSHOT`; no matching producer POM was found in the repository tree. Resolve whether this is an external/historical artifact or a stale coordinate.
+- `modules/rag` is a root-reactor POM with no child module declarations; the Framework also has a distinct `andalus-rag` module. Their ownership relationship should be checked before publishing either as a curated artifact.
+- Additional repository POMs outside the root module graph include the gRPC contract proof, examples, Hermes module, A2UI modules, command module, and the disabled tool/provider children. Presence is not proof of supported publication.
+
+### First-party dependency coordinate mismatches to resolve
+
+- `runtime/andalus-runtime-core` declares `andalus-skill-management:1.0.0-SNAPSHOT` and `andalus-skill-audit:1.0.0-SNAPSHOT`; the active Framework POMs found are `andalus-skill` and `andalus-audit`, not those artifact IDs. No producer POM for the declared management/audit coordinates was found in the repository tree.
+- The graph aggregator's `andalus-graph-core:1.0.0-SNAPSHOT` dependency has no matching producer POM in the repository tree.
+- `framework/andalus-schema-core` overrides its project version to `1.0.0-SNAPSHOT` while inheriting `andalus-framework-parent:0.0.1`.
+- The REST API pins its `andalus-runtime-core` dependency to literal `0.0.1`, while neighboring first-party dependencies use `${project.version}`. The value currently agrees but should be normalized under the version policy.
+- The current SDK/REST POMs and Runtime core still reference the legacy `tech.kayys.andalus:andalus-aqli-sdk` coordinate. The AQLI bootstrap publishes `tech.kayys.aqli` artifacts; no current Andalus producer POM for the legacy coordinate was identified in this scan.
+
+These are candidate build/ownership defects, not permission to delete or rename the affected modules. First use the generated CI inventory and resolved Maven dependency tree to distinguish inactive declarations, stale coordinates, external artifacts, and genuine build blockers. Add compatibility adapters or repair producer/consumer wiring before considering any removal.
