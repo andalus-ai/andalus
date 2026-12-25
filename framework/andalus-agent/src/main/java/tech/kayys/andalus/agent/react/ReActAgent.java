@@ -173,13 +173,15 @@ public class ReActAgent extends BaseReActAgent {
             if (stopIfCancelled(listener)) {
                 return;
             }
-            if (pauseBridge != null && pauseBridge.isPauseRequested()) {
+            if (pauseBridge != null && pauseBridge.isPauseRequested()
+                    && (toolExecuted.get() || stopReason.get() == null)) {
                 boolean paused = pauseBridge.onSafePoint(stepCount + 1);
                 if (!paused) {
                     // A failed/withdrawn pause must not strand a RUNNING execution.
                     if (toolExecuted.get()) {
                         executeLoop(userInput, listener, stepCount + 1);
                     } else if (stopReason.get() != null) {
+                        pauseBridge.onExecutionCompleted();
                         listener.onDone(stopReason.get());
                     }
                 }
@@ -191,6 +193,11 @@ public class ReActAgent extends BaseReActAgent {
             }
             String reason = stopReason.get();
             if (reason != null) {
+                if (pauseBridge != null) {
+                    // A completed final answer wins over a late pause request;
+                    // never checkpoint PAUSED while dropping the final response.
+                    pauseBridge.onExecutionCompleted();
+                }
                 listener.onDone(reason);
             }
         } catch (IOException | InterruptedException e) {
