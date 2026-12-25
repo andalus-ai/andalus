@@ -51,6 +51,19 @@ class ExecutionPauseCoordinatorTest {
     }
 
     @Test
+    void normalCompletionRejectsPendingAndFuturePauseRequests() {
+        ExecutionPauseCoordinator coordinator = new ExecutionPauseCoordinator();
+        var pending = coordinator.requestPause();
+
+        coordinator.completeExecution();
+
+        assertFalse(coordinator.isPauseRequested());
+        assertFalse(coordinator.tryBeginProviderOperation());
+        assertThrows(CompletionException.class, pending::join);
+        assertThrows(CompletionException.class, coordinator::requestPause);
+    }
+
+    @Test
     void pendingPauseCanBeWithdrawnAfterTimeout() {
         ExecutionPauseCoordinator coordinator = new ExecutionPauseCoordinator();
         var completion = coordinator.requestPause();
