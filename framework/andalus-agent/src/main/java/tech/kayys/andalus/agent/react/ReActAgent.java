@@ -97,7 +97,11 @@ public class ReActAgent extends BaseReActAgent {
         // Admission and pause request share the Runtime-owned gate. If a pause
         // wins before admission, no provider operation is started.
         if (pauseBridge != null && !pauseBridge.tryBeginProviderOperation()) {
-            pauseBridge.onSafePoint(stepCount);
+            if (!pauseBridge.onSafePoint(stepCount)) {
+                // The request timed out or its checkpoint commit failed. Continue
+                // the same loop position; no provider operation was admitted.
+                executeLoop(userInput, listener, stepCount);
+            }
             return;
         }
 
@@ -170,7 +174,15 @@ public class ReActAgent extends BaseReActAgent {
                 return;
             }
             if (pauseBridge != null && pauseBridge.isPauseRequested()) {
-                pauseBridge.onSafePoint(stepCount + 1);
+                boolean paused = pauseBridge.onSafePoint(stepCount + 1);
+                if (!paused) {
+                    // A failed/withdrawn pause must not strand a RUNNING execution.
+                    if (toolExecuted.get()) {
+                        executeLoop(userInput, listener, stepCount + 1);
+                    } else if (stopReason.get() != null) {
+                        listener.onDone(stopReason.get());
+                    }
+                }
                 return;
             }
             if (toolExecuted.get()) {
