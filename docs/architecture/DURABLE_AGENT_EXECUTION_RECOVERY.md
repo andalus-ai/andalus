@@ -477,3 +477,109 @@ The existing schema-v2 `providerModel` and `tools` records are reference-shaped 
 ### PR #369 validation record
 
 PR #369 is merged. Its CI run completed with failure in the full Maven reactor. The Runtime Core dependency-closure verification step succeeded and reported 33 shadow-worker tests passing; that output does not include `AgentContinuationSnapshotTest`, so the new snapshot tests are not confirmed as executed by that step. The full reactor later failed in unrelated agent-registration connection lifecycle, group, PostgreSQL and supervisor tests. Track those failures separately; do not attribute them to the snapshot change or mark the full CI green.
+
+
+## 18. M1.4 safe-pause and continuation-cursor source audit (2026-12-25)
+
+### Current execution behavior
+
+The current DefaultAgentExecution source does not implement a cooperative pause protocol:
+
+- execute() starts runAgentLoop(...) on the shared virtual-thread executor, stores the caller-facing activeFuture, and drives the ReAct agent until its listener reports completion or failure.
+- pause() checks the local status, immediately transitions RUNNING -> PAUSED, updates the local status, writes the lifecycle checkpoint, and then writes the legacy AgentContext checkpoint. It does not request a pause from the running loop, wait for an active model stream/tool call, or wait for activeFuture to quiesce.
+- The ReAct loop checks the cancellation token at selected boundaries. There is no corresponding pause-request signal or pause gate in the inspected loop.
+- The checkpoint bridge persists AgentContext around model steps, but it does not expose a pause handshake, prove that no tool/model operation is active, or capture a resumable ReAct cursor.
+- resume() only changes PAUSED -> RUNNING; it does not restart the loop or schedule continuation from a cursor.
+- cancel() has a separate cooperative cancellation token. Cancellation semantics must not be reused as pause semantics because cancellation terminates the execution rather than suspending it.
+
+Consequently, the current method can report PAUSED while the original ReAct loop is still active. The checkpoint may race with subsequent model/tool mutations, and a later resume still does not continue the original loop. This is a correctness blocker, not merely missing observability.
+
+### Required Runtime-owned pause protocol
+
+M1.4 must remain Runtime-owned and additive; do not introduce a second generic Framework lifecycle or workflow engine API.
+
+1. Request: validate the authoritative lifecycle state and atomically record a pause request for the execution. The request must be visible to the loop and tool-dispatch boundary.
+2. Admission stop: prevent new model/tool operations from being scheduled after the request is observed. A tool call already admitted must be tracked as in-flight.
+3. Safe point: allow the active operation to finish only at an adapter-supported boundary. Initial scope should be between provider/tool operations. Do not claim that an arbitrary active provider stream or external tool process can be suspended.
+4. Quiescence: wait for all admitted work to finish or return a typed timeout/unsupported result. Do not report PAUSED while callbacks or side effects can still mutate the execution.
+5. Snapshot: capture the actual ReAct turn/step cursor and context at that safe point. The cursor must be emitted by the loop and validated by the continuation consumer; the current enum alone is not evidence.
+6. Commit: persist the authoritative checkpoint before committing PAUSED. If persistence fails, keep the execution non-PAUSED and reconcile local state from the authoritative store.
+7. Resume: reauthorize and resolve pinned dependencies, restore the cursor, and start a continuation entry point distinct from normal PENDING execution. A status transition alone is not resume.
+
+A pause deadline must have explicit semantics. If a provider/tool cannot reach a supported safe point within that deadline, return a typed failure and leave the execution in a recoverable non-PAUSED state. Do not silently cancel an operation and call it paused.
+
+### M1.4 acceptance tests
+
+- Pause requested while idle between operations prevents the next operation from being scheduled.
+- Pause requested during a provider stream does not report PAUSED until the stream reaches a supported boundary; timeout/unsupported behavior is typed.
+- Pause requested during a tool call waits for completion and records its outcome before checkpointing.
+- A tool/model callback arriving after PAUSED is rejected or reconciled; it cannot mutate the paused continuation.
+- Checkpoint failure never reports PAUSED.
+- Concurrent pause/resume/cancel/complete requests have one authoritative lifecycle winner and a reconciled local status.
+- Resume restores the same loop cursor and continues exactly at the next safe operation; it does not call the normal PENDING-only execute entry point.
+- A process restart test proves the behavior against the configured durable checkpoint store.
+
+**M1.4 status:** source audit complete; implementation not started. Current pause/resume methods are status-only and are not safe for durable continuation. The next implementation must first introduce a Runtime-owned cooperative pause request/quiescence handshake and a real ReAct continuation cursor. Do not advertise pause as durable suspension until the acceptance tests pass.
+
+## 19. M1.5 tool invocation ledger and side-effect reconciliation source audit (2026-12-25)
+
+### Existing contracts are not a recovery ledger
+
+The Framework ToolExecutionLedger is an append-only audit port with a single record(ToolExecution) method. Its ToolExecution record contains execution/tenant/user/tool identity, normalized input, duration, cache-hit flag and timestamp. It has no stable per-call invocation ID, idempotency key, implementation revision, dispatch-intent state, result/outcome reference, lookup, conditional transition, lease/fencing token or reconciliation operation. The contract's “durable” comment does not establish a durable implementation or crash-recovery semantics.
+
+Runtime DefaultAgentToolExecutor invokes recordToolExecution(...) after a cache hit or after a successful tool completion. It records a hash of normalized arguments and duration; it does not persist intent before dispatch. The optional ledger may be absent, and the execution path does not use it to decide whether a call may be replayed. Failure audit events are separate and do not provide an authoritative per-invocation state machine.
+
+The MCP tool-call history is also not suitable for recovery:
+
+- McpToolCallHistoryStore exposes append/list/count/statistics/prune/clear operations, not conditional invocation-state transitions or reconciliation.
+- The current InMemoryMcpToolCallHistoryStore is process-local, bounded and retention-pruned.
+- MCPToolExecutor calls the external MCP client first, records history afterward, and recovers history-write failure by returning the tool result. This intentionally makes history best-effort; it cannot prove whether a side effect occurred after a crash.
+- The legacy tool-runtime ToolInvocationRecorder records a random UUID and request/result after execution. It is an audit record, not a stable pre-dispatch idempotency identity or replay guard.
+
+Do not repurpose any of these audit/history contracts as the authoritative recovery ledger, and do not change their existing semantics as a shortcut.
+
+### Required invocation state model
+
+The recovery ledger must be separate from ordinary tool history and must support an atomic, tenant-scoped state machine. The eventual Runtime-owned contract should be designed only after the authoritative persistence/transaction boundary is selected.
+
+Minimum record identity and immutable binding:
+
+- stable invocation ID derived from the owning execution and the ReAct-emitted tool-call identity (not a random ID created after dispatch);
+- tenant and execution identity;
+- exact tool ID, implementation/deployment revision, schema digest and adapter compatibility version;
+- stable idempotency key passed unchanged to the adapter;
+- canonical argument digest and protected input reference (never a credential-bearing raw payload in general-purpose logs/checkpoints);
+- attempt/lease/fencing generation and timestamps;
+- terminal result/outcome reference with retention and access policy.
+
+Required transitions:
+
+- PREPARED: validated invocation identity and intent durably committed before external dispatch;
+- DISPATCHING: dispatch admitted under the current execution fencing generation;
+- SUCCEEDED / FAILED: known terminal result committed with a protected outcome reference;
+- UNKNOWN: dispatch may have crossed the external side-effect boundary but no authoritative result was committed.
+
+A stale worker must not transition an invocation after a newer fencing generation owns the execution. Reusing an invocation ID with a different tenant, tool revision or argument digest must fail closed.
+
+### Recovery semantics
+
+- If the durable state proves dispatch never began, the same prepared invocation may be dispatched.
+- If the adapter supports idempotency, retry only with the exact same key and pinned tool revision.
+- If the adapter supports lookup/reconciliation, query the external system before deciding whether to retry.
+- If the side effect may have occurred and the adapter cannot prove the outcome or deduplicate the request, retain UNKNOWN, block automatic replay, and surface an operator/application decision.
+- A recorded success is returned/reused; it is never executed again merely because the agent process restarted.
+- “Exactly once” must not be claimed for arbitrary external tools. The supported guarantee is adapter-specific idempotency/reconciliation plus fail-closed handling of indeterminate outcomes.
+
+### M1.5 exit tests
+
+- Intent is durable before the adapter is called.
+- Crash before dispatch is safely recoverable.
+- Crash after external success but before result commit becomes UNKNOWN and is never blindly replayed.
+- Completed invocation is reused without a second external call.
+- Same idempotency key is reused across retry/recovery for the same invocation.
+- Argument digest, tenant, tool revision or schema mismatch is rejected.
+- Concurrent workers cannot dispatch or commit under stale fencing generations.
+- Non-idempotent, non-reconcilable tools fail closed when recovery encounters an uncertain dispatch boundary.
+- Ledger persistence failure prevents dispatch; audit/history persistence failure remains separately observable and must not be confused with the authoritative ledger.
+
+**M1.5 status:** source audit complete; no recovery-grade invocation ledger or end-to-end reconciliation path was found in the inspected Runtime/Framework execution path. Existing Framework ToolExecutionLedger, MCP history and legacy ToolInvocationRecorder remain audit-oriented. Do not add a duplicate generic Framework ledger SPI until Runtime persistence ownership and adapter contracts are reviewed; do not wire automatic replay.
