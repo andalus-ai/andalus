@@ -1,6 +1,6 @@
 # Repository guidance for AI coding agents
 
-This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_GUIDELINES.md` before making architectural or public API changes.
+This file applies to modules under `framework/` in the Andalus monorepo. Read `framework/DEVELOPMENT_GUIDELINES.md` before making architectural or public API changes.
 
 ## Repository role
 
@@ -23,8 +23,8 @@ This file applies to the entire Andalus Framework repository. Read `DEVELOPMENT_
 - Use interfaces and immutable value types for stable contracts; document nullability, ownership, thread-safety, cancellation and error semantics.
 - Avoid duplicate concepts across `andalus-core`, `andalus-spi`, `andalus-execution-api`, state, event, workflow and runtime SPI modules. Consolidate ownership through reviewed compatibility paths, not abrupt removals.
 - Keep extension points explicit, typed, discoverable and versionable. Avoid reflection-based magic when a clear SPI or registry is sufficient.
-- Do not let framework modules depend on the runtime repository.
-- Keep cross-project compatibility bridges (for example, the Wayang `AgentSkill` MCP bridge) out of the default portable Framework reactor. Put them behind explicit Maven profiles, depend only on the exact external SPI they use, and document the external build prerequisite. Never leak those dependencies into core Framework contracts.
+- Do not let Framework modules depend on Runtime modules or product-specific modules.
+- Keep product compatibility bridges (for example, the Wayang `AgentSkill` MCP bridge) out of the default portable Framework reactor. Put them behind explicit Maven profiles, depend only on the exact external SPI they use, and document the external build prerequisite. Never leak those dependencies into core Framework contracts.
 
 ## Java and Maven
 
@@ -60,7 +60,7 @@ The deterministic-first Decision Engine and optional AI Decision Model are docum
 - Validate proposals for schema, semantics, capability identifiers, modality compatibility, graph validity, policy, authorization and budget before execution.
 - Never let a Decision Model grant tool permissions, modify tenant/security context, bypass budgets, override pinned-model semantics, or supply secrets/executable code.
 - Avoid duplicate contracts: inspect existing orchestration, inference, provider, workflow, governance, security and schema modules before introducing types.
-- Keep portable contracts in framework; deployment bootstrap, secrets references, concrete provider/model adapters, persistence and operational wiring belong in andalus.
+- Keep portable contracts under `framework/`; deployment bootstrap, secrets references, concrete provider/model adapters, persistence and operational wiring belong in Runtime modules.
 - Do not make DMN or a particular AI model mandatory. Consider DMN as an optional decision-table interchange adapter only when interoperability requires it.
 - Do not select a Decision Model by parameter count alone. Benchmark structured-output adherence, plan validity, capability selection, injection robustness, CPU/GPU latency, memory, throughput and cost.
 - Deterministic fallback or clarification must remain available when model inference is disabled, unavailable, invalid or timed out.
@@ -198,11 +198,11 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 
 ## Coordinated Andalus foundation consolidation
 
-The active foundation workstream is coordinated across `andalus-ai/andalus-framework` and `andalus-ai/andalus`; both repositories should progress in parallel.
+The foundation workstream is maintained in one repository with explicit Framework and Runtime layers.
 
 - Framework owns portable contracts, reusable semantics and framework-level implementations. Runtime owns deployment, CDI composition, concrete persistence/provider adapters and operational orchestration.
-- Make each change in its owning repository. When a contract and its runtime implementation must evolve together, use paired PRs with compatible API assumptions and migration notes.
-- Validate Framework and Runtime independently, then run the cross-repository compatibility gate against pinned revisions. Do not claim integration success from a single-repository build.
+- Make each change in its owning module. When a contract and runtime implementation evolve together, update them additively and validate the complete root Maven reactor plus focused compatibility tests.
+- Do not reintroduce a second Framework checkout or Maven bootstrap in CI.
 - Keep Aljabr and downstream products outside this foundation consolidation workstream.
 - Preserve public/binary compatibility and persisted formats. Before removing or relocating a contract, map declarations, implementations, imports, CDI/service-loader wiring, resolved artifact/JAR contents and downstream consumers.
 - Reuse existing contracts and lifecycle/registry abstractions; do not create parallel plugin, capability, checkpoint, execution-context or cancellation APIs merely to bypass an unfinished dependency change.
@@ -250,7 +250,7 @@ See [ADR-0004 — Agent and workflow ownership](docs/architecture/ADR-0004-agent
 - Gamelan owns general workflow semantics and durable orchestration: workflow definitions/compilation, typed graph ports, run lifecycle, scheduling/dispatch, worker coordination, durable history/checkpoints, recovery, generic retry/deadline/cancellation/suspension, joins and dynamic child executions.
 - Andalus MUST remain usable without Gamelan. Gamelan MUST remain usable without Andalus.
 - Integrate through explicit, versioned adapter contracts. Do not add Gamelan dependencies to portable Andalus framework contracts or Andalus agent domain types to Gamelan framework contracts.
-- Before adding an execution, graph, lifecycle, checkpoint, scheduler, retry, cancellation, memory or observability abstraction, inspect both repositories and existing adapters. Extend the authoritative owner's contract instead of creating a parallel implementation.
+- Before adding an execution, graph, lifecycle, checkpoint, scheduler, retry, cancellation, memory or observability abstraction, inspect all relevant Framework and Runtime modules and existing adapters. Extend the authoritative owner's contract instead of creating a parallel implementation.
 - Keep agent invocation lifecycle distinct from workflow run lifecycle; agent memory distinct from workflow state; agent reasoning/provenance graphs distinct from durable executable workflow graphs.
 - Wayang owns business-facing authoring and composition; it must not reimplement either runtime's authoritative execution lifecycle.
 

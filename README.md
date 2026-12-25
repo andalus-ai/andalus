@@ -1,6 +1,8 @@
-# Andalus Runtime
+# Andalus
 
-> **The executable, opinionated runtime for Andalus agents and workflows.**
+> **A modular foundation and runtime for building, composing, governing, and operating intelligent applications.**
+
+> **One foundation, multiple independent products.** Framework and Runtime are logical layers in this repository; products own their domain behavior and extend Andalus through explicit APIs.
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -36,59 +38,32 @@ See [Inference Provider Composition and Lifecycle](docs/architecture/INFERENCE-P
 
 See [Runtime Plugin and Inference Composition Audit](docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md) for the N1.13 composition-root findings, CDI/plugin provider ownership decision, and integration acceptance tests.
 
-## 🏗️ Architecture: Framework + Runtime
+## 🏗️ Architecture: one modular monorepo
 
-The Andalus ecosystem is split into two repositories:
+Framework and Runtime are separate architectural layers built from one Maven reactor.
 
+- **Framework** (`framework/`): portable contracts, SPIs, reusable capabilities, and explicitly optional adapters.
+- **Runtime** (`runtime/`): concrete execution, Quarkus/CDI composition, persistence, infrastructure adapters, and operations.
+- **API and CLI** (`api/`, `cli/`): transport and developer interfaces.
+- **Optional modules** (`modules/`): capability and integration packages.
+- **Products** such as Wayang and Aljabr-based applications own their domain-specific behavior and may extend Andalus independently.
+
+The root `pom.xml` is the only Maven reactor entry point. `framework/pom.xml` remains a nested logical aggregator and parent for Framework modules; it inherits the root parent and shared dependency management. Do not clone, install, or build a second Framework repository.
+
+```text
+Independent products (Wayang, Aljabr applications, enterprise/personal AI)
+                              |
+                              v
+                    Andalus APIs / Runtime
+                              |
+                              v
+                     Andalus Framework
+                              |
+                              v
+                Portable Java contracts and SPIs
+
+Optional adapters: Gamelan, AQLI, providers, databases, brokers, transports
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                           Andalus Runtime                            │
-│                    github.com/bhangun/andalus                        │
-│                                                                     │
-│  ┌─────────────────────────────────────────────────────────────┐    │
-│  │                    Application Layer                         │    │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐   │    │
-│  │  │    CLI      │  │  REST API   │  │  Standalone Runner  │   │    │
-│  │  │  (Picocli)  │  │ (JAX-RS)    │  │  (andalus-runner)    │   │    │
-│  │  └─────────────┘  └─────────────┘  └─────────────────────┘   │    │
-│  └─────────────────────────────────────────────────────────────┘    │
-│                                    │                                │
-│  ┌─────────────────────────────────────────────────────────────┐    │
-│  │                    Orchestration Layer                       │    │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐   │    │
-│  │  │   Agent     │  │ Multi-Agent │  │   Coordination      │   │    │
-│  │  │ Orchestrator│  │    Graph    │  │     Engine          │   │    │
-│  │  └─────────────┘  └─────────────┘  └─────────────────────┘   │    │
-│  └─────────────────────────────────────────────────────────────┘    │
-│                                    │                                │
-│  ┌─────────────────────────────────────────────────────────────┐    │
-│  │                    Execution Layer                           │    │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐   │    │
-│  │  │   Agent     │  │  Execution  │  │   Backend           │   │    │
-│  │  │  Runtime    │  │   Pipeline  │  │   Adapters          │   │    │
-│  │  │             │  │             │  │   (Aqli/Gamelan)  │   │    │
-│  │  └─────────────┘  └─────────────┘  └─────────────────────┘   │    │
-│  └─────────────────────────────────────────────────────────────┘    │
-│                                    │                                │
-│  ┌─────────────────────────────────────────────────────────────┐    │
-│  │                    Runtime Modules                           │    │
-│  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐   │    │
-│  │  │  Guardrails │  │    HITL     │  │   Observability     │   │    │
-│  │  │   Runtime   │  │   Runtime   │  │      Runtime        │   │    │
-│  │  └─────────────┘  └─────────────┘  └─────────────────────┘   │    │
-│  └─────────────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│                       Andalus Framework                              │
-│                github.com/bhangun/andalus-framework                  │
-│                                                                     │
-│  Core Contracts • Protocols • Tools • Knowledge • Security         │
-│  Resilience • Memory • Context • Providers • Plugins               │
-└─────────────────────────────────────────────────────────────────────┘
-```
-
 
 ```mermaid
 
@@ -350,7 +325,7 @@ class node_gamelan,node_mcp,node_llm,node_result toneIndigo
 ```bash
 git clone https://github.com/andalus-ai/andalus.git
 cd andalus
-mvn clean install
+./mvnw -B -ntp -Pci clean verify
 ```
 
 ### Run an Agent
@@ -467,7 +442,7 @@ andalus.observability.otel.endpoint=http://localhost:4317
 
 | Aspect | Framework | Runtime |
 |--------|-----------|---------|
-| **Repository** | [andalus-framework](https://github.com/andalus-ai/andalus-framework) | [andalus](https://github.com/andalus-ai/andalus) (this repo) |
+| **Location** | `framework/` | `runtime/` (this repository) |
 | **Purpose** | Contracts, SPIs, adapters | Execution, orchestration, deployment |
 | **Artifact** | Libraries (JARs) | Application / Service |
 | **Dependencies** | Minimal | Depends on framework modules |
@@ -846,9 +821,9 @@ uses `forgotten` and `not-found`.
 
 ## 🔗 Links
 
-- **Framework Repository:** [github.com/bhangun/andalus-framework](https://github.com/andalus-ai/andalus-framework)
+- **Framework modules:** [framework/](https://github.com/andalus-ai/andalus/tree/main/framework)
 - **Organization:** [kayys.tech](https://kayys.tech)
-- **Issues:** [github.com/bhangun/andalus/issues](https://github.com/andalus-ai/andalus/issues)
+- **Issues:** [github.com/andalus-ai/andalus/issues](https://github.com/andalus-ai/andalus/issues)
 
 ---
 
