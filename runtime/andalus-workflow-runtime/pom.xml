@@ -65,8 +65,8 @@
         <!-- Optional graph telemetry integration -->
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
-            <artifactId>andalus-graph-core</artifactId>
-            <version>1.0.0-SNAPSHOT</version>
+            <artifactId>andalus-graph</artifactId>
+            <version>${project.version}</version>
         </dependency>
 
         <!-- Authenticated HTTP adapter for the workflow capability catalog. -->
