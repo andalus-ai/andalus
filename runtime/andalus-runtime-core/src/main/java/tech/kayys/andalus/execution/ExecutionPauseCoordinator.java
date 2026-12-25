@@ -42,11 +42,11 @@ final class ExecutionPauseCoordinator {
         }
     }
 
-    void reachSafePoint(int completedModelSteps, IntConsumer commit) {
+    boolean reachSafePoint(int completedModelSteps, IntConsumer commit) {
         CompletableFuture<Integer> completion;
         synchronized (monitor) {
             if (!requested || committing || safePoint.isDone()) {
-                return;
+                return false;
             }
             committing = true;
             completion = safePoint;
@@ -55,12 +55,14 @@ final class ExecutionPauseCoordinator {
         try {
             commit.accept(completedModelSteps);
             completion.complete(completedModelSteps);
+            return true;
         } catch (Throwable failure) {
             synchronized (monitor) {
                 requested = false;
                 committing = false;
             }
             completion.completeExceptionally(failure);
+            return false;
         }
     }
 
