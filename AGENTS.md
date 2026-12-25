@@ -527,3 +527,15 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A successful audit/history write after dispatch is not proof that no duplicate side effect can occur; best-effort history must remain distinct from authoritative recovery state.
 - Do not claim exactly-once semantics for arbitrary external tools. Document the guarantee and failure model per adapter.
 - Before introducing a new ledger contract, identify the Runtime-owned transactional persistence boundary and prove whether an existing contract can be extended additively without breaking its audit consumers.
+
+
+## Cooperative ReAct pause implementation guardrails
+
+- Runtime owns the pause request, admission gate, checkpoint commit and lifecycle transition; Framework exposes only the narrow `BaseReActAgent.PauseBridge` needed by the ReAct loop.
+- Do not schedule the next provider operation after a pause request has won admission. Do not report a safe point until the provider stream and any nested tool callback have completed.
+- Keep `onDone` deferred until provider-stream completion so a concurrent pause can win before the execution is reported complete.
+- Persist the intended PAUSED checkpoint before publishing the PAUSED lifecycle status. Secondary event/history or legacy AgentContext checkpoint failures must not invalidate an already committed authoritative checkpoint.
+- Cancellation and pause are distinct. Cancellation withdraws a pending pause request and terminates work; it is not a pause mechanism.
+- `completedModelSteps` is only a safe-point marker, not a resumable cursor. Never restore or replay from it.
+- Keep `resume()` fail-closed until a typed ReAct cursor, exact dependency resolution, continuation entry point and process-restart tests are implemented.
+- A default in-memory checkpoint store is process-local; do not claim crash-durable pause/resume without a configured durable store and restart verification.
