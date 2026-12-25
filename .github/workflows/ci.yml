@@ -35,6 +35,12 @@ jobs:
 
       # AQLI consumes the canonical Aljabr source as a Gradle composite build.
       # Keep the sibling checkout path exactly as expected by _aqli/settings.gradle.kts.
+      - name: Publish Framework schema contracts to Maven Local
+        run: >-
+          ./mvnw -B -ntp
+          -pl framework/andalus-schema-core -am install
+          -DskipTests -q
+
       - name: Checkout Aljabr (AQLI source dependency)
         uses: actions/checkout@v4
         with:
