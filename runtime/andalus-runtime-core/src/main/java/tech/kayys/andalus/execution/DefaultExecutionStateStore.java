@@ -309,6 +309,114 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         return checkpoint;
     }
 
+
+    /**
+     * Commits a PAUSED checkpoint before publishing PAUSED to in-process readers.
+     * The per-execution map computation serializes this operation with lifecycle
+     * transitions in this store instance. A distributed worker lease/fence is
+     * still required to exclude another runtime process owning the same execution.
+     */
+    @Override
+    public ExecutionCheckpoint pauseAndCheckpoint(
+            String executionId, AgentContext context, Map<String, Object> metadata) {
+        java.util.Objects.requireNonNull(context, "context");
+        final ExecutionCheckpoint[] committed = new ExecutionCheckpoint[1];
+        final ExecutionStatus[] previousStatus = new ExecutionStatus[1];
+
+        states.compute(executionId, (id, current) -> {
+            AgentExecutionState actual = current != null ? current : newInitialState(id);
+            ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.PAUSED);
+            if (actual.status() != ExecutionStatus.RUNNING) {
+                throw new InvalidExecutionTransitionException(id, actual.status(), ExecutionStatus.PAUSED);
+            }
+
+            AgentExecutionState paused = copyWithStatus(actual, ExecutionStatus.PAUSED);
+            ExecutionAttemptId attemptId = attemptIds.compute(id, (ignored, existing) -> {
+                if (existing != null) {
+                    return existing;
+                }
+                return executionCheckpointStore.load(id)
+                        .filter(previous -> previous.attempt() == paused.attempt())
+                        .map(ExecutionCheckpoint::attemptId)
+                        .orElseGet(ExecutionAttemptId::create);
+            });
+
+            Map<String, Object> checkpointMetadata = new java.util.LinkedHashMap<>(
+                    metadata != null ? metadata : Map.of());
+            if (checkpointMetadata.containsKey(ExecutionStateSnapshot.METADATA_KEY)) {
+                throw new IllegalArgumentException("Checkpoint metadata key is reserved: "
+                        + ExecutionStateSnapshot.METADATA_KEY);
+            }
+            checkpointMetadata.put(ExecutionStateSnapshot.METADATA_KEY,
+                    ExecutionStateSnapshot.from(paused).toMetadataValue());
+
+            ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
+                    id,
+                    ExecutionStatus.PAUSED,
+                    paused.phase(),
+                    paused.attempt(),
+                    attemptId,
+                    paused.iteration(),
+                    context,
+                    checkpointMetadata);
+
+            // The authoritative store commit happens before PAUSED is visible
+            // through this instance's in-memory state projection.
+            executionCheckpointStore.save(checkpoint);
+            committed[0] = checkpoint;
+            previousStatus[0] = actual.status();
+
+            return new AgentExecutionState(
+                    paused.executionId(),
+                    paused.status(),
+                    paused.phase(),
+                    paused.attempt(),
+                    paused.iteration(),
+                    checkpoint.checkpointId().value(),
+                    paused.lastEventId(),
+                    paused.modelId(),
+                    paused.inputTokens(),
+                    paused.outputTokens(),
+                    paused.startedAt(),
+                    Instant.now(),
+                    paused.deadline(),
+                    paused.lastHeartbeatAt(),
+                    paused.idempotencyKey(),
+                    paused.executionSemantics());
+        });
+
+        try {
+            recordStatusChange(executionId, previousStatus[0], ExecutionStatus.PAUSED);
+        } catch (RuntimeException ledgerFailure) {
+            LOG.log(Level.WARNING,
+                    "Pause checkpoint committed for execution {0}, but status event append failed",
+                    executionId);
+            LOG.log(Level.FINE, "Pause status event-ledger failure", ledgerFailure);
+        }
+        try {
+            eventLedgerRecordCheckpoint(executionId, committed[0]);
+        } catch (RuntimeException ledgerFailure) {
+            LOG.log(Level.WARNING,
+                    "Pause checkpoint committed for execution {0}, but checkpoint event append failed",
+                    executionId);
+            LOG.log(Level.FINE, "Pause checkpoint event-ledger failure", ledgerFailure);
+        }
+        return committed[0];
+    }
+
+    private void eventLedgerRecordCheckpoint(String executionId, ExecutionCheckpoint checkpoint) {
+        if (eventLedger == null || checkpoint == null) {
+            return;
+        }
+        eventLedger.record(ExecutionEvent.of(
+                executionId,
+                eventSeq.getAndIncrement(),
+                ExecutionEventType.CHECKPOINT_CREATED,
+                checkpoint.checkpointId().value(),
+                Map.of("phase", checkpoint.phase().name(), "status", checkpoint.status().name())
+        ));
+    }
+
     @Override
     public void checkpoint(AgentExecutionState state) {
         // Legacy marker method
