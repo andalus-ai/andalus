@@ -200,3 +200,13 @@ The 29 non-reactor POMs are not automatically obsolete. They include intentional
 - Runtime: runtime/andalus-agent-runner, runtime/andalus-backend-gollek, runtime/andalus-guardrails-runtime, runtime/andalus-runtime, runtime/andalus-runtime-kafka, runtime/andalus-runtime-security, and runtime/andalus-skill-runtime.
 
 This classification is the evidence needed for publication policy: the BOM should only include artifacts with an explicit support/publication decision, not every POM found in the repository. For each non-reactor module, decide whether it is intentionally external/profile-only, temporarily disabled pending a repair, a compatibility bridge, or an abandoned artifact. Do not delete any of them as part of this pass.
+
+
+### Resolved dependency-tree warning confirmation
+
+The report-only Maven dependency-tree artifact confirms two unresolved first-party coordinates in the current reactor:
+
+- `tech.kayys.andalus:andalus-vault-manager:1.0.0-SNAPSHOT` is missing a POM while resolving `andalus-tool-runtime`.
+- `tech.kayys.andalus:andalus-graph-core:1.0.0-SNAPSHOT` is missing a POM while resolving graph runtime/adapter dependencies.
+
+The tool-runtime dependency-tree goal itself completed, but this does not validate Java compilation: its implementation and test sources are stored as `.txt` and are not picked up by Maven's standard source roots. The full reactor `clean verify` was skipped after the external AQLI bootstrap failure, so the missing-coordinate warnings remain unresolved build risks.
