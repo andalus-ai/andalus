@@ -119,7 +119,7 @@ A repeatable, standard-library-only inventory tool has been added:
 
 - `scripts/audit_maven_reactor.py` walks the root `pom.xml` module graph recursively.
 - It distinguishes default-reactor, profile-only, and repository POMs not reachable from the root reactor.
-- It reports effective inherited GAVs, packaging, parent coordinates, direct first-party dependencies/scopes/optionality, duplicate GAVs, and declared module paths with no POM.
+- It reports declared GAVs (inheriting parent group/version when omitted), packaging, parent coordinates, direct first-party dependencies/scopes/optionality, duplicate literal GAVs, and declared module paths with no POM. Property expressions remain literal; this is a POM-source inventory, not Maven's interpolated effective model.
 - `--output` writes a Markdown report; `--fail-on-missing` is available for a future build gate after current inconsistencies are triaged.
 - `scripts/tests/test_audit_maven_reactor.py` covers default/profile/orphan classification, inherited coordinates, first-party dependency extraction, and missing module detection.
 - CI now runs the unit tests and captures the full reactor inventory as a report-only governance artifact before external AQLI bootstrap. This intentionally does not fail the build for existing orphan modules or unclassified publication candidates.
