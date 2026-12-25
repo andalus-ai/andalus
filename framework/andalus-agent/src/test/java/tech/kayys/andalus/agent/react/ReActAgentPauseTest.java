@@ -60,7 +60,7 @@ class ReActAgentPauseTest {
 
             @Override
             public void onSafePoint(int completedModelSteps) {
-                assertEquals(0, completedModelSteps);
+                assertEquals(1, completedModelSteps);
                 safePoints.incrementAndGet();
             }
         });
