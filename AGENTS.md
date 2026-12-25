@@ -514,3 +514,16 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A tool schema digest does not identify the implementation artifact. Pin implementation/deployment revision and adapter compatibility as well.
 - Missing, revoked, incompatible or digest-mismatched provider/tool revisions fail closed before dispatch. Revalidate current tenant authorization and revocation policy.
 - Do not wire continuation into the ReAct resume path until definition, provider, tool, skill, side-effect ledger and cursor restoration are all resolvable and covered by restart tests.
+
+
+## Durable tool invocation recovery guardrails
+
+- Read the M1.4/M1.5 source audit in docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md before changing pause, resume or tool dispatch.
+- Do not treat pause() changing RUNNING to PAUSED as a safe point. The ReAct loop must observe a cooperative pause request, stop admitting new work, quiesce in-flight work, capture a real continuation cursor and commit the authoritative checkpoint before PAUSED.
+- Do not reuse cancellation as pause. Cancellation terminates work; pause must preserve a resumable continuation.
+- Do not treat Framework ToolExecutionLedger, MCP McpToolCallHistoryStore, or legacy ToolInvocationRecorder as a recovery ledger. They currently lack the pre-dispatch intent, stable idempotency identity, conditional state transitions, reconciliation and fencing required for safe replay.
+- Persist a stable invocation intent before external dispatch. Bind tenant/execution, ReAct tool-call identity, pinned tool implementation revision, schema digest, canonical argument digest and idempotency key.
+- If dispatch may have occurred but its outcome is not authoritative, mark/retain UNKNOWN and do not blindly replay. Require adapter idempotency or external reconciliation; otherwise block automatic recovery.
+- A successful audit/history write after dispatch is not proof that no duplicate side effect can occur; best-effort history must remain distinct from authoritative recovery state.
+- Do not claim exactly-once semantics for arbitrary external tools. Document the guarantee and failure model per adapter.
+- Before introducing a new ledger contract, identify the Runtime-owned transactional persistence boundary and prove whether an existing contract can be extended additively without breaking its audit consumers.
