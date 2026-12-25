@@ -208,7 +208,7 @@ The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and gove
 
 ## Checkpoint API ownership and migration guardrails
 
-Before changing execution checkpoint or recovery code, review the cross-repository consumer map in
+Before changing execution checkpoint or recovery code, review the cross-layer consumer map in
 `framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` and ADR-0002 in the
 Framework layer.
 
