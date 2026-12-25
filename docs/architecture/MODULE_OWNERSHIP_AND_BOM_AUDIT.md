@@ -168,7 +168,7 @@ The tool area is a useful example of why repository presence, reactor membership
 - The excluded MCP module contains substantial existing implementation and tests. It imports runtime-oriented packages such as tech.kayys.andalus.tool.executor.AbstractToolExecutor and Gamelan node execution types. Its POM depends on andalus-tool and andalus-error-spi, but does not express the missing runtime/Gamelan dependency boundary. Simply uncommenting the module list would not establish a valid dependency graph.
 - A filename-level scan found only one exact class-name overlap (McpTool) between the MCP module's Java sources and Runtime tool-runtime's Java-content text files. That does not prove semantic separation: both surfaces contain MCP-related execution/registry behavior, so service and endpoint responsibilities still need call-site/API comparison.
 - runtime/andalus-tool-runtime also declares andalus-vault-manager:1.0.0-SNAPSHOT; no matching producer POM was found in the current repository tree. Treat it as an unresolved external/legacy dependency until its source and publication owner are identified.
-- The existing modules/tool comment says its children depend on the removed andalus-tool-execution artifact. The referenced modules/tool/andalus-tool-execution/pom.xml is not present in the current tree. Do not restore the old artifact name or re-enable the children mechanically.
+- The existing modules/tool comment says its children depend on the removed andalus-tool-execution artifact. Eleven child POMs exist; the referenced modules/tool/andalus-tool-execution/pom.xml is not present in the current tree. Do not restore the old artifact name or re-enable the children mechanically.
 
 ### Ownership direction
 
@@ -196,7 +196,7 @@ The 29 non-reactor POMs are not automatically obsolete. They include intentional
 
 - API/CLI/examples: api/andalus-grpc-contract-generation-proof, cli/agent-cli, examples/agent-examples.
 - Framework: framework/a2ui and its two children, framework/andalus-audit, framework/andalus-command, framework/andalus-guardrails.
-- Feature modules: modules/andalus-hermes, modules/provider/andalus-plugin-gollek, and all 12 modules/tool child POMs.
+- Feature modules: modules/andalus-hermes, modules/provider/andalus-plugin-gollek, and all 11 existing modules/tool child POMs.
 - Runtime: runtime/andalus-agent-runner, runtime/andalus-backend-gollek, runtime/andalus-guardrails-runtime, runtime/andalus-runtime, runtime/andalus-runtime-kafka, runtime/andalus-runtime-security, and runtime/andalus-skill-runtime.
 
 This classification is the evidence needed for publication policy: the BOM should only include artifacts with an explicit support/publication decision, not every POM found in the repository. For each non-reactor module, decide whether it is intentionally external/profile-only, temporarily disabled pending a repair, a compatibility bridge, or an abandoned artifact. Do not delete any of them as part of this pass.
