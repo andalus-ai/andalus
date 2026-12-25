@@ -33,7 +33,7 @@ The current REST source tree contains no dedicated `PlatformResourceTest` or `Co
 
 `AndalusGrpcService` uses the same missing legacy facade family. The protobuf contract in `api/andalus-api-grpc/src/main/proto/andalus_api.proto` remains the source of RPC/message/field identity and must remain unchanged during the service migration. The separate `GrpcSdkService` is a real model-catalog projection over injected `ModelCatalogReader`; it is not the implementation for platform status, product metadata or commands.
 
-The standalone `AndalusServe` construction path must also be handled deliberately: `GrpcSdkService` requires `ModelCatalogReader`, while the previously inspected launcher constructs it without that dependency. Quarkus CDI composition and the manual standalone server are distinct hosting models; neither should be silently assumed to supply the other one's lifecycle.
+The standalone `AndalusServe` path now passes an explicit `ModelCatalogManager` to `GrpcSdkService`; the earlier constructor mismatch is fixed. It currently creates the manager with no `ModelDescriptorSource` providers, so its catalog is intentionally empty until standalone source registration and refresh ownership are defined. Quarkus CDI composition and the manual standalone server remain distinct hosting models; neither supplies the other's lifecycle implicitly.
 
 ### CLI
 
