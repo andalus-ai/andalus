@@ -499,6 +499,11 @@ public class DefaultAgentExecution implements AgentExecution {
                             completedModelSteps,
                             DefaultAgentExecution.this::commitPauseAtSafePoint);
                 }
+
+                @Override
+                public void onExecutionCompleted() {
+                    pauseCoordinator.completeExecution();
+                }
             });
         }
 
