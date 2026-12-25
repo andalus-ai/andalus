@@ -41,6 +41,9 @@ jobs:
           -pl framework/andalus-schema-core -am install
           -DskipTests -q
 
+      - name: Verify graph adapters against the Framework graph SPI
+        run: ./mvnw -B -ntp -Pci -pl modules/graph -am test -q
+
       - name: Checkout Aljabr (AQLI source dependency)
         uses: actions/checkout@v4
         with:
