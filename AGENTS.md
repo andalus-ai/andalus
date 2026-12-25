@@ -67,7 +67,7 @@ The Runtime repository itself also has no `andalus-aqli-sdk` reactor module or s
 
 - Update the affected module README and examples when public behavior or configuration changes.
 - Document new configuration, permissions, external dependencies, operational implications and migration steps.
-- In the final change summary, list changed modules, tests actually run, known limitations and any required framework repository change.
+- In the final change summary, list changed modules, tests actually run, known limitations and any cross-layer migration required.
 
 
 ## Model orchestration ownership
@@ -196,10 +196,10 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Treat `api/andalus-api-grpc/src/main/proto/andalus_api.proto` as a compatibility-sensitive wire contract. Preserve field numbers and existing RPCs; use additive/versioned migrations and generated-code compatibility tests.
 ## Andalus-only consolidation workstream
 
-The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and covers both `andalus-ai/andalus` and `andalus-ai/andalus-framework`.
+The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and governs the Framework and Runtime layers in this monorepo.
 
-- Work in Runtime and Framework proceeds in parallel. Framework owns portable contracts and reusable framework implementations; Runtime owns deployment, CDI, persistence, provider adapters and runtime orchestration.
-- Make changes in the repository that owns the concern. For cross-boundary changes, create paired, compatible PRs and validate each repository independently before claiming integration success.
+- Framework owns portable contracts and reusable domain-neutral capabilities; Runtime owns deployment, CDI, persistence, provider adapters and operational orchestration.
+- Make changes in the module that owns the concern. For cross-layer changes, validate the root Maven reactor and relevant module-level compatibility tests before claiming integration success.
 - Do not edit Aljabr or downstream product repositories as part of this workstream.
 - Preserve public compatibility: map imports, CDI wiring, service loaders, reflection/native-image metadata, configuration, serialization and published artifact exposure before removing or relocating a type.
 - Prioritize duplicate-contract ownership, plugin/capability lifecycle correctness, then checkpoint/recovery authority. Avoid broad package moves or artifact-coordinate changes without consumer evidence.
@@ -209,8 +209,8 @@ The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and cove
 ## Checkpoint API ownership and migration guardrails
 
 Before changing execution checkpoint or recovery code, review the cross-repository consumer map in
-`andalus-framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` and ADR-0002 in the
-Framework repository.
+`framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` and ADR-0002 in the
+Framework layer.
 
 - The current `tech.kayys.andalus.execution.CheckpointStore` used by `AgentExecutionService`
   is the Framework `andalus-runtime-spi` contract carrying `String executionId ↔ AgentContext`.
@@ -246,7 +246,7 @@ Framework repository.
 ## Quarkus platform compatibility
 
 - The runtime currently targets Quarkus 4.0.2 via the root `quarkus.platform.version` property. Keep the Quarkus BOM and `quarkus-maven-plugin` on the exact same version.
-- Quarkus is a runtime implementation detail. Keep `andalus-framework` contracts and SPIs independent of Quarkus, CDI, RESTEasy/Quarkus REST, Vert.x, and persistence implementations.
+- Quarkus is a runtime implementation detail. Keep Framework contracts and SPIs independent of Quarkus, CDI, RESTEasy/Quarkus REST, Vert.x, and persistence implementations.
 - Do not pin individual Quarkus extension or platform component versions when the platform BOM manages them. Do not work around major-version migration failures by independently downgrading managed components.
 - For Quarkus major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md` and the official Quarkus migration guide. Validate build-time augmentation, configuration, CDI, REST/gRPC, tests, packaging and native-image paths as applicable.
 - Preserve the Java 25 release target unless a separately reviewed compatibility decision changes it. A platform version bump alone is not proof of migration completion.
@@ -254,7 +254,7 @@ Framework repository.
 
 ## Tool provider discovery and execution ownership
 
-The canonical tool contracts are owned by `andalus-framework` (`andalus-tool` and `andalus-runtime-spi`). Before changing tool discovery or execution, inspect:
+The canonical tool contracts are owned under `framework/` (`andalus-tool` and `andalus-runtime-spi`). Before changing tool discovery or execution, inspect:
 - `Tool`, `ToolDescriptor`, `ToolInvocation`, `ToolContext`, `ToolExecutionContext`
 - `ToolProvider`, `ToolRegistry`, and `ToolCatalog`
 - `AgentToolExecutor` and `AgentToolExecutionContext`
@@ -351,7 +351,7 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Publish invocation adapters only after successful provider/plugin startup; withdraw them only after successful stop and request drain. Failed optional providers must not block unrelated providers or a zero-provider deployment.
 - Provider health is provider-wide and time-bounded in the current contract. Do not present it as per-instance or per-model health.
 - `GrpcSdkService.ListProviders` is a projection of providers represented in the published model catalog, not an installed-provider inventory. Keep this distinction explicit in API names and documentation.
-- Before changing these boundaries, read `docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md` and trace CDI, ServiceLoader, plugin and direct-construction consumers in both repositories.
+- Before changing these boundaries, read `docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md` and trace CDI, ServiceLoader, plugin and direct-construction consumers across Framework and Runtime modules.
 
 
 ## Runtime provider registration path guardrails
