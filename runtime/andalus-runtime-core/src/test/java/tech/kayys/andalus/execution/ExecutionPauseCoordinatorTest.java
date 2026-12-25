@@ -60,7 +60,7 @@ class ExecutionPauseCoordinatorTest {
         assertFalse(coordinator.isPauseRequested());
         assertFalse(coordinator.tryBeginProviderOperation());
         assertThrows(CompletionException.class, pending::join);
-        assertThrows(CompletionException.class, coordinator::requestPause);
+        assertThrows(CompletionException.class, () -> coordinator.requestPause().join());
     }
 
     @Test
