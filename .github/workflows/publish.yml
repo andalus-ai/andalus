@@ -42,16 +42,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libopenblas-dev
 
-      - name: Checkout Andalus Framework
-        uses: actions/checkout@v4
-        with:
-          repository: andalus-ai/andalus-framework
-          path: _andalus-framework
-          ref: main
-
       - name: Publish Framework schema contracts to Maven Local
-        working-directory: _andalus-framework
-        run: ./mvnw -B -pl framework/andalus-schema-core -am install -DskipTests -q
+        run: >-
+          ./mvnw -B -ntp
+          -pl framework/andalus-schema-core -am install
+          -DskipTests -q
 
       # ── AQLI + Aljabr composite-build bootstrap ────────────────────────────
       - name: Checkout AQLI (SPI/SDK bootstrap)
@@ -144,24 +139,6 @@ jobs:
             -Pgamelan.publish.enabled=true \
             -Pgamelan.version=1.0.0-SNAPSHOT
 
-      - name: Publish Framework provider dependencies to Maven Local
-        working-directory: _andalus-framework
-        run: >-
-          ./mvnw -B -ntp
-          -f framework/pom.xml
-          -pl andalus-embedding,andalus-provider
-          -am install
-          -Dmaven.test.skip=true
-
-      - name: Install Runtime Core Framework dependency closure
-        working-directory: _andalus-framework
-        run: >-
-          ./mvnw -B -ntp
-          -f framework/pom.xml
-          -pl andalus-core,andalus-knowledge,andalus-agent,andalus-orchestration,andalus-project,andalus-hitl,andalus-tool,andalus-execution-api,andalus-runtime-spi,andalus-observability,andalus-resilience,andalus-engine,andalus-anp,andalus-harness,andalus-a2a,andalus-memory
-          -am install
-          -Dmaven.test.skip=true
-
       # ── Optional: Set a release version if triggered manually ──────────────
       - name: Set Release Version
         if: ${{ inputs.release_version != '' }}
@@ -169,7 +146,7 @@ jobs:
           echo "Setting release version to ${{ inputs.release_version }}"
           ./mvnw versions:set -DnewVersion=${{ inputs.release_version }} -DgenerateBackupPoms=false -q
 
-      # ── Build all modules (skip tests for speed; CI already tested) ────────
+      # ── Build Framework and Runtime from the unified root reactor ───────────
       - name: Build all modules
         run: ./mvnw clean package -DskipTests -Pci -q
 

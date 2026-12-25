@@ -1,13 +1,13 @@
 # Andalus Foundation Consolidation Plan
 
 Status: active implementation plan
-Scope: coordinated changes across `andalus-ai/andalus` and `andalus-ai/andalus-framework`; Aljabr and downstream products excluded
+Scope: Framework and Runtime layers within `andalus-ai/andalus`; Aljabr and downstream products excluded
 Baseline: `main` at `8a29d6aba2b5023716f63fcd4aeb7ccbdea7bac0`
-Date: 2026-11-30
+Date: 2026-12-25
 
 ## Objective
 
-Consolidate Andalus as a coordinated two-repository foundation. Work in `andalus-ai/andalus` and `andalus-ai/andalus-framework` proceeds in parallel: Framework owns portable contracts and reusable framework implementations; Runtime owns deployment, CDI, persistence, provider adapters and runtime orchestration. Neither repository waits for the other to finish before progressing. Aljabr and downstream product repositories are outside this workstream.
+Consolidate Andalus as one modular foundation in a single repository. Framework owns portable contracts and reusable domain-neutral capabilities under `framework/`; Runtime owns deployment, CDI, persistence, provider adapters and operational orchestration under the corresponding Runtime modules. The repository is unified, while logical module boundaries, dependency direction and independently consumable Maven artifacts remain explicit. Aljabr and downstream product repositories are outside this workstream.
 
 Andalus remains a neutral agent/runtime foundation. It must not absorb product-specific workflows or become coupled to Cifr, Farabi, Dalang, Kabayan, AQLI, or Aljabr as mandatory dependencies.
 
@@ -15,10 +15,10 @@ Andalus remains a neutral agent/runtime foundation. It must not absorb product-s
 
 1. Keep public API changes additive wherever possible.
 2. Do not delete or relocate compatibility classes until source consumers, constructor calls, CDI injection points, service-loader declarations, reflection/native-image metadata, configuration keys, serialized forms, Maven coordinates and published artifact usage are mapped.
-3. Keep Framework-owned portable contracts distinct from Runtime implementations and adapters. Change the owning repository directly; coordinate cross-repository changes through paired PRs and compatible branch/release targets.
+3. Keep Framework-owned portable contracts distinct from Runtime implementations and adapters. Change the owning module and validate the root Maven reactor; do not reintroduce a second Framework checkout.
 4. Do not change Aljabr or downstream product repositories in this workstream.
-5. Do not claim a full cross-repository build is green while an artifact, reactor or downstream compatibility gate remains unverified. Run the narrowest relevant validation in each repository and record blocked integration gates separately.
-6. Prefer small PRs grouped by one architectural concern, with paired PRs where a contract and its implementation must change together, including tests and rollback/migration notes.
+5. Do not claim a full cross-layer build is green while an artifact, reactor or downstream compatibility gate remains unverified. Run focused module validation and the root Maven reactor; record external artifact and downstream compatibility gates separately.
+6. Prefer small PRs grouped by one architectural concern, with coordinated additive changes where a contract and its implementation must change together, including tests and rollback/migration notes.
 
 ## Workstreams
 
@@ -47,7 +47,7 @@ Acceptance: install cannot report success while declared capabilities remain und
 - Read `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_DESIGN.md` and the Framework execution-recovery consumer map before changing pause/resume behavior.
 - Keep execution phase telemetry distinct from lifecycle status; a status transition alone is not execution recovery.
 - Map all checkpoint stores, codecs, writers, readers and legacy fallbacks. Select one authoritative recovery record without silently removing compatibility paths.
-- Identify the authoritative agent-definition revision store, provider/model configuration identity, tool manifest/version source, ReAct continuation state and transaction boundaries. Framework R1 contract reconciliation is documented in `andalus-ai/andalus-framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12; it found no need for a new generic Framework SPI.
+- Identify the authoritative agent-definition revision store, provider/model configuration identity, tool manifest/version source, ReAct continuation state and transaction boundaries. Framework R1 contract reconciliation is documented in `framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12; it found no need for a new generic Framework SPI.
 - Persist a versioned immutable execution descriptor and committed continuation cursor; resolve exact revisions on recovery and reject incompatible or unavailable capabilities.
 - Implement cooperative pause safe points, current-claim authorization revalidation, tool invocation intent/outcome reconciliation, lease-generation fencing and crash-window handling.
 - Reuse Framework `ExecutionCheckpoint`/`CheckpointStore` as the portable envelope/store; do not add a second generic checkpoint or recovery SPI. Preserve checkpoint serialization and Runtime API compatibility through versioned readers/migrations.
@@ -119,3 +119,17 @@ This is an architecture decision and implementation contract, not a claim that t
 ### Framework health abstraction audit (2026-12-19)
 
 Framework already contains initial HealthCheck, HealthRegistry, HealthResult, HealthStatus, ReadinessCheck and LivenessCheck contracts in andalus-observability. The repository-wide search found no HealthRegistry implementation and no in-repository consumer of that registry. Its current name/isEnabled model and four result states do not express stable component IDs, capability activation/policy, unavailable/not-applicable states or freshness. The module POM also declares Quarkus Arc directly. Therefore the readiness contract must evolve from this existing surface (or be separated only after a dependency-boundary review); do not create a parallel registry or assume the existing registry is already wired. Public contract signatures must remain free of MicroProfile Health and Quarkus types. Preserve existing raw MicroProfile Health endpoints while the adapter is introduced.
+
+
+## Monorepo consolidation decision (2026-12-25)
+
+The Framework source has been moved into `andalus/framework/`. The accepted target is one modular Maven monorepo, not one giant module:
+
+- Root `pom.xml` is the only Maven reactor entry point and includes `framework/` before Runtime/API consumers.
+- `framework/pom.xml` remains a nested aggregator and Framework child-module parent. It inherits the root `andalus-parent:0.0.1`; its child artifacts retain the existing Framework parent coordinates for this migration.
+- Shared dependency management and Java/Quarkus version policy live at the root. Framework must remain portable; inheriting dependency management does not mean Framework modules should declare Quarkus dependencies.
+- CI and publish workflows must build Framework modules from the root reactor and must not checkout/install a second Framework repository.
+- Public artifact coordinates and existing module directories are preserved in this phase. Do not rename parent/artifact IDs or collapse modules until consumer, publication and compatibility evidence is available.
+- The first consolidation change updates root and nested Maven parent wiring, adds Framework to the root reactor, removes external Framework bootstrap steps from CI/publish, and updates repository guidance. Full Maven verification is still required before merge.
+
+This consolidation is additive: it does not authorize deleting modules, public APIs, tests, compatibility copies, or product integration points. Module ownership reduction remains a separate source-backed audit and implementation sequence.

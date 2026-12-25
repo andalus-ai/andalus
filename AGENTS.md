@@ -1,17 +1,17 @@
 # Repository guidance for AI coding agents
 
-This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GUIDELINES.md` before making architectural or cross-module changes.
+This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GUIDELINES.md` before making Framework contract or cross-layer architectural changes.
 
 ## Repository role
 
-- This repository contains the deployable/runtime side of Andalus: concrete execution, adapters, integrations, APIs, CLI, deployment and operational wiring.
-- Reusable contracts and implementation-neutral abstractions belong in `andalus-framework` unless an existing, documented boundary says otherwise.
-- Do not create a second public contract in the runtime when the framework already owns that concept. If a contract is missing, propose and review the framework change first.
+- This repository contains both the reusable Framework and deployable Runtime as logically separated Maven layers.
+- Portable contracts and reusable domain-neutral capabilities belong under `framework/`; concrete execution, adapters, integrations, APIs, CLI, deployment and operational wiring belong in their corresponding repository modules.
+- Do not create a second public contract in Runtime when Framework already owns that concept. If a contract is missing, review the Framework change first.
 
 ## Before changing code
 
 1. Inspect the target module's `pom.xml`, README, source packages and tests.
-2. Trace callers and implementations across both repositories for public API or lifecycle changes.
+2. Trace callers and implementations across Framework and Runtime modules for public API or lifecycle changes.
 3. Check whether the target module is part of the root Maven reactor. Some modules may be intentionally excluded; do not silently enable them.
 4. Prefer the smallest change that fixes the problem. Avoid unrelated refactors and broad dependency upgrades.
 5. Never assume a dependency, service, database, broker or external provider is available in every deployment.
@@ -44,8 +44,8 @@ This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GU
 - Use the Maven Wrapper (`./mvnw`) rather than relying on a locally installed Maven version.
 - Keep dependency versions in parent dependency management/BOMs where practical. Do not add an ad-hoc version if the project already manages it.
 - Avoid adding direct dependencies to Quarkus or infrastructure libraries in modules that should remain framework-neutral.
-- Do not change artifact coordinates, publishing destinations, module membership or release versions without checking both repositories and documenting the migration.
-- Runtime CI, publishing and Javadoc workflows must install the complete direct Framework dependency closure before building the Runtime reactor. The gRPC API consumes `andalus-project`, `andalus-orchestration` and `andalus-hitl`; update all three bootstrap lists when that closure changes. Do not add new `tech.kayys.andalus:andalus-aqli-sdk` dependencies. The gRPC module does not need it; remaining legacy API/CLI consumers must be migrated separately. New AQLI integrations use canonical `tech.kayys.aqli` coordinates. The Framework A2UI module's `tech.kayys.andalus:andalus-aqli-sdk` dependency is a separate, currently unverified artifact (different group, artifact, package namespace, and build from AQLI's Gradle `tech.kayys.aqli` SDK); do not use it as evidence that AQLI publishes the legacy platform facade or as a dependency to restore.
+- Do not change artifact coordinates, publishing destinations, module membership or release versions without checking all affected modules and documenting the migration.
+- CI, publishing and Javadoc workflows must build Framework and Runtime through the root reactor; do not clone or install a second Framework repository. When an external consumer needs Framework artifacts, publish them from this repository's Framework modules using the shared version and release policy. Do not add new `tech.kayys.andalus:andalus-aqli-sdk` dependencies. The gRPC module does not need it; remaining legacy API/CLI consumers must be migrated separately. New AQLI integrations use canonical `tech.kayys.aqli` coordinates. The Framework A2UI module's `tech.kayys.andalus:andalus-aqli-sdk` dependency is a separate, currently unverified artifact (different group, artifact, package namespace, and build from AQLI's Gradle `tech.kayys.aqli` SDK); do not use it as evidence that AQLI publishes the legacy platform facade or as a dependency to restore.
 The Runtime repository itself also has no `andalus-aqli-sdk` reactor module or source producer, despite declarations in `api/andalus-sdk`, REST and CLI. Its historical package publication owner changed from `workkayys/andalus` to `andalus-ai/andalus`; the former source repository is unavailable for verification. Treat the 1.0.0-SNAPSHOT binary as externally sourced/unverified until an authenticated package inventory or original producer workflow is inspected. Do not remove remaining consumers or recreate the artifact based only on source-tree absence.
 
 ## Tests and quality
@@ -67,7 +67,7 @@ The Runtime repository itself also has no `andalus-aqli-sdk` reactor module or s
 
 - Update the affected module README and examples when public behavior or configuration changes.
 - Document new configuration, permissions, external dependencies, operational implications and migration steps.
-- In the final change summary, list changed modules, tests actually run, known limitations and any required framework repository change.
+- In the final change summary, list changed modules, tests actually run, known limitations and any cross-layer migration required.
 
 
 ## Model orchestration ownership
@@ -81,7 +81,7 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - Separate model capability, runtime capability, application requirement, and operational constraint. Capability claims must be backed by provider/runtime declarations and versioned metadata.
 - Keep provider credentials in a secrets facility; model/provider configuration stores references only. Do not log prompts, credentials, tokens, private content, or full tool payloads by default.
 - AQLI is an optional execution backend. It owns its local model inventory/lifecycle, inference execution, admission, scheduling, batching, hardware/device operations, and runtime telemetry. Aljabr owns reusable ML/compute primitives. Do not make Andalus depend on AQLI or Aljabr for all model invocation.
-- Before adding or changing public model contracts, inspect `andalus-framework` for the canonical contract owner. Runtime transport/CDI/provider implementations belong here; reusable transport-neutral contracts belong in the framework.
+- Before adding or changing public model contracts, inspect `framework/` for the canonical contract owner. Runtime transport/CDI/provider implementations belong here; reusable transport-neutral contracts belong in the framework.
 - Model workflow nodes may invoke authorized application tools, retrieval, deterministic computation, validation, and human approval. Model routing must not grant tool permissions.
 - Track requested and resolved provider/model/version, routing mode, policy decision, fallback reason, estimated and actual usage, and cost with tenant-aware privacy controls.
 - Keep implementation phased: contracts/taxonomy, registries, gateway/routing, policy/budgets, workflow DAG, adaptive orchestration, then ecosystem adoption. Do not claim a phase is implemented based on documentation alone.
@@ -196,10 +196,10 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 - Treat `api/andalus-api-grpc/src/main/proto/andalus_api.proto` as a compatibility-sensitive wire contract. Preserve field numbers and existing RPCs; use additive/versioned migrations and generated-code compatibility tests.
 ## Andalus-only consolidation workstream
 
-The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and covers both `andalus-ai/andalus` and `andalus-ai/andalus-framework`.
+The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and governs the Framework and Runtime layers in this monorepo.
 
-- Work in Runtime and Framework proceeds in parallel. Framework owns portable contracts and reusable framework implementations; Runtime owns deployment, CDI, persistence, provider adapters and runtime orchestration.
-- Make changes in the repository that owns the concern. For cross-boundary changes, create paired, compatible PRs and validate each repository independently before claiming integration success.
+- Framework owns portable contracts and reusable domain-neutral capabilities; Runtime owns deployment, CDI, persistence, provider adapters and operational orchestration.
+- Make changes in the module that owns the concern. For cross-layer changes, validate the root Maven reactor and relevant module-level compatibility tests before claiming integration success.
 - Do not edit Aljabr or downstream product repositories as part of this workstream.
 - Preserve public compatibility: map imports, CDI wiring, service loaders, reflection/native-image metadata, configuration, serialization and published artifact exposure before removing or relocating a type.
 - Prioritize duplicate-contract ownership, plugin/capability lifecycle correctness, then checkpoint/recovery authority. Avoid broad package moves or artifact-coordinate changes without consumer evidence.
@@ -208,9 +208,9 @@ The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and cove
 
 ## Checkpoint API ownership and migration guardrails
 
-Before changing execution checkpoint or recovery code, review the cross-repository consumer map in
-`andalus-framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` and ADR-0002 in the
-Framework repository.
+Before changing execution checkpoint or recovery code, review the cross-layer consumer map in
+`framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` and ADR-0002 in the
+Framework layer.
 
 - The current `tech.kayys.andalus.execution.CheckpointStore` used by `AgentExecutionService`
   is the Framework `andalus-runtime-spi` contract carrying `String executionId ↔ AgentContext`.
@@ -246,7 +246,7 @@ Framework repository.
 ## Quarkus platform compatibility
 
 - The runtime currently targets Quarkus 4.0.2 via the root `quarkus.platform.version` property. Keep the Quarkus BOM and `quarkus-maven-plugin` on the exact same version.
-- Quarkus is a runtime implementation detail. Keep `andalus-framework` contracts and SPIs independent of Quarkus, CDI, RESTEasy/Quarkus REST, Vert.x, and persistence implementations.
+- Quarkus is a runtime implementation detail. Keep Framework contracts and SPIs independent of Quarkus, CDI, RESTEasy/Quarkus REST, Vert.x, and persistence implementations.
 - Do not pin individual Quarkus extension or platform component versions when the platform BOM manages them. Do not work around major-version migration failures by independently downgrading managed components.
 - For Quarkus major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md` and the official Quarkus migration guide. Validate build-time augmentation, configuration, CDI, REST/gRPC, tests, packaging and native-image paths as applicable.
 - Preserve the Java 25 release target unless a separately reviewed compatibility decision changes it. A platform version bump alone is not proof of migration completion.
@@ -254,7 +254,7 @@ Framework repository.
 
 ## Tool provider discovery and execution ownership
 
-The canonical tool contracts are owned by `andalus-framework` (`andalus-tool` and `andalus-runtime-spi`). Before changing tool discovery or execution, inspect:
+The canonical tool contracts are owned under `framework/` (`andalus-tool` and `andalus-runtime-spi`). Before changing tool discovery or execution, inspect:
 - `Tool`, `ToolDescriptor`, `ToolInvocation`, `ToolContext`, `ToolExecutionContext`
 - `ToolProvider`, `ToolRegistry`, and `ToolCatalog`
 - `AgentToolExecutor` and `AgentToolExecutionContext`
@@ -351,7 +351,7 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Publish invocation adapters only after successful provider/plugin startup; withdraw them only after successful stop and request drain. Failed optional providers must not block unrelated providers or a zero-provider deployment.
 - Provider health is provider-wide and time-bounded in the current contract. Do not present it as per-instance or per-model health.
 - `GrpcSdkService.ListProviders` is a projection of providers represented in the published model catalog, not an installed-provider inventory. Keep this distinction explicit in API names and documentation.
-- Before changing these boundaries, read `docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md` and trace CDI, ServiceLoader, plugin and direct-construction consumers in both repositories.
+- Before changing these boundaries, read `docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md` and trace CDI, ServiceLoader, plugin and direct-construction consumers across Framework and Runtime modules.
 
 
 ## Runtime provider registration path guardrails
