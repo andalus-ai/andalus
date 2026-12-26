@@ -724,3 +724,8 @@ The Runtime integration slice is implemented on branch `feat/m1-4-runtime-persis
 - Runtime integration pauses an active execution and verifies that the authoritative PAUSED checkpoint contains the exact ordered user/assistant transcript while the active execution future remains pending.
 
 **M1.4 status:** the transcript is now present in the pause checkpoint for supported text/tool content. Image artifact resolution, schema integration with the broader continuation snapshot, typed cursor capture/restore, dependency resolution, tool invocation reconciliation, and durable process-restart recovery remain open.
+
+
+### CI dependency blocker observed before this slice
+
+The merged PR #398 workflow run `51904304887` failed before the Runtime Core module was reached. Maven stopped in `andalus-inference-provider-bridge-quarkus` because `AndalusInferenceRuntimeProducer` passes the `InferenceRuntime` interface where `DefaultInferenceRuntime` is required (source lines 47 and 68 in that run); Runtime Core and its tests were skipped. This is an existing reactor compile blocker outside the transcript changes. Do not interpret that workflow as validating or rejecting this slice; rerun targeted Framework Agent and Runtime Core tests after the bridge compilation issue is corrected.
