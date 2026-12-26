@@ -1,6 +1,7 @@
 package tech.kayys.andalus.execution;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -207,7 +208,7 @@ public record ConversationSnapshot(int schemaVersion, List<Message> messages) {
             }
             copy.put(text, value);
         });
-        return Map.copyOf(copy);
+        return Collections.unmodifiableMap(copy);
     }
 
     private static String requireText(String value, String path) {
