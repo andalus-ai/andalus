@@ -569,6 +569,8 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Use Framework `ConversationSnapshot` as the explicit transcript value contract; do not create a second competing message/memory snapshot SPI.
 - Encode only its schema-versioned primitive/map/list representation through Runtime `CheckpointValueCodec`. Never serialize ChatMessage, ContentPart or Artifact objects directly.
 - Keep message and content ordering, roles, metadata, ToolUse IDs, ToolResult IDs and input values intact. Reject unsupported content/metadata rather than silently dropping it.
+- Recursively reject credential-like map keys in tool inputs and content metadata (password/passphrase, secret, credential, authorization, private/API/access keys, access/refresh/ID/bearer tokens, session cookies, signing/encryption keys). Do not reject benign accounting fields such as max_tokens or token_count.
+- Treat this as a structural key guard, not comprehensive redaction. Hosts must classify/redact free-form message and tool-result text before checkpointing; never claim the snapshot is secret-free.
 - Resolve image artifacts through a host-owned, tenant-authorized immutable artifact reference containing an ID and content digest. Never embed artifact bytes or resolve against an unpinned mutable artifact.
 - This DTO is not a ReAct cursor and does not prove the live ReAct memory includes assistant ToolUse events. Do not wire it into resume until the loop records and restores the exact transcript and cursor.
 - Keep resume() fail-closed until Runtime checkpoint integration, dependency pinning, continuation entry point and process-restart tests are complete.

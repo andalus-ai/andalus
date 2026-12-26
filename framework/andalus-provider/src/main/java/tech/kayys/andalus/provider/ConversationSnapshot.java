@@ -234,6 +234,9 @@ public record ConversationSnapshot(int schemaVersion, List<Message> messages) {
                 Map<String, Object> copy = new LinkedHashMap<>();
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
                     if (!(entry.getKey() instanceof String key)) throw new IllegalArgumentException("Metadata map key is not a string at " + path);
+                    if (isSensitiveKey(key)) {
+                        throw new IllegalArgumentException("Credential-like key is not permitted in conversation snapshots at " + path + "." + key);
+                    }
                     copy.put(key, safeValue(entry.getValue(), path + "." + key, depth + 1, visiting));
                 }
                 return Collections.unmodifiableMap(copy);
@@ -247,6 +250,33 @@ public record ConversationSnapshot(int schemaVersion, List<Message> messages) {
         } finally {
             visiting.remove(value);
         }
+    }
+
+    /**
+     * Rejects credential-bearing field names without treating ordinary token
+     * accounting fields (for example max_tokens) as credentials.
+     *
+     * <p>This is a structural guard, not content redaction: free-form text and
+     * tool-result strings still require host-side classification/redaction.</p>
+     */
+    private static boolean isSensitiveKey(String key) {
+        String normalized = key.replaceAll("[^A-Za-z0-9]", "").toLowerCase(java.util.Locale.ROOT);
+        return normalized.contains("password")
+                || normalized.contains("passwd")
+                || normalized.contains("passphrase")
+                || normalized.contains("secret")
+                || normalized.contains("credential")
+                || normalized.contains("authorization")
+                || normalized.contains("privatekey")
+                || normalized.contains("apikey")
+                || normalized.contains("accesskey")
+                || normalized.contains("accesstoken")
+                || normalized.contains("refreshtoken")
+                || normalized.contains("idtoken")
+                || normalized.contains("bearertoken")
+                || normalized.contains("sessioncookie")
+                || normalized.contains("signingkey")
+                || normalized.contains("encryptionkey");
     }
 
     private static Map<String, Object> objectMap(Object value, String path) {
