@@ -31,7 +31,6 @@ Create inputs are copied into an immutable map before crossing the SPI boundary.
 
 Andalus owns the application-facing workflow contract and in-process graph execution. Gamelan remains an optional durable/distributed workflow backend. This facade does not introduce a second workflow engine, persistence layer, scheduler, or Gamelan-specific behavior.
 
-
 ## Graph telemetry migration
 
 `WorkflowGraphService` now accepts the Andalus-owned `WorkflowTypes.RunResponse` contract as an additive overload. Its existing Gamelan SDK overload remains available and retains Gamelan-specific node-count fields for compatibility. Both overloads share the same graph-recording implementation.
