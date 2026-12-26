@@ -10,13 +10,16 @@ import tech.kayys.gamelan.engine.run.RunResponse;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
 import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowService;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId;
 
 import java.time.Instant;
 import java.util.*;
 
 /**
- * Bridge service connecting Gamelan workflow orchestration with Andalus-Aqli agents.
+ * Legacy compatibility bridge connecting Gamelan workflow orchestration with Andalus agents.
+ *
+ * <p>New application code should use {@code AgentWorkflowService} and Andalus-owned
+ * workflow contracts. This bridge retains SDK-typed methods and agent-memory
+ * enrichment for existing integrations.</p>
  *
  * Enables agents to:
  * - Create and execute workflows as part of reasoning
