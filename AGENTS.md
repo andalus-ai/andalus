@@ -562,3 +562,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Keep non-plugin CDI providers in the global composition. Do not package one provider instance as both a global CDI provider and plugin-owned extension unless it is present in the authoritative registry before inference composition.
 - The in-memory plugin registry is not a durable installation catalog. Do not claim restart-safe plugin installation without a trusted persistent inventory, artifact verification, and restoration path.
 - Read `docs/architecture/RUNTIME-PLUGIN-COMPOSITION.md` and `docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md` before changing this composition.
+
+
+## Conversation snapshot contract guardrails
+
+- Use Framework `ConversationSnapshot` as the explicit transcript value contract; do not create a second competing message/memory snapshot SPI.
+- Encode only its schema-versioned primitive/map/list representation through Runtime `CheckpointValueCodec`. Never serialize ChatMessage, ContentPart or Artifact objects directly.
+- Keep message and content ordering, roles, metadata, ToolUse IDs, ToolResult IDs and input values intact. Reject unsupported content/metadata rather than silently dropping it.
+- Resolve image artifacts through a host-owned, tenant-authorized immutable artifact reference containing an ID and content digest. Never embed artifact bytes or resolve against an unpinned mutable artifact.
+- This DTO is not a ReAct cursor and does not prove the live ReAct memory includes assistant ToolUse events. Do not wire it into resume until the loop records and restores the exact transcript and cursor.
+- Keep resume() fail-closed until Runtime checkpoint integration, dependency pinning, continuation entry point and process-restart tests are complete.
