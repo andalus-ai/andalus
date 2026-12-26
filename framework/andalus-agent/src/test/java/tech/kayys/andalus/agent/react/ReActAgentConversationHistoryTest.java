@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.agent.AndalusAgentListener;
 import tech.kayys.andalus.agent.memory.InMemoryChatMessageMemory;
 import tech.kayys.andalus.json.JsonValue;
+import tech.kayys.andalus.extension.Metadata;
 import tech.kayys.andalus.provider.ChatMessage;
 import tech.kayys.andalus.provider.Provider;
 import tech.kayys.andalus.provider.StreamEvent;
@@ -55,6 +56,9 @@ class ReActAgentConversationHistoryTest {
                 @Override public String name() { return "lookup"; }
                 @Override public String description() { return "Test lookup"; }
                 @Override public String version() { return "1"; }
+                @Override public Metadata metadata() {
+                    return Metadata.builder().name(name()).description(description()).version(version()).build();
+                }
                 @Override public Map<String, Object> inputSchema() { return Map.of("type", "object"); }
             };
 
