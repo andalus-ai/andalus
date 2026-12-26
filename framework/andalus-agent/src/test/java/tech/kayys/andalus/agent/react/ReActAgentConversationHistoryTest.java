@@ -95,6 +95,78 @@ class ReActAgentConversationHistoryTest {
         assertEquals(1, done.get());
     }
 
+
+    @Test
+    void correlatesInterleavedToolCallsByProviderCallId() {
+        AtomicInteger providerCalls = new AtomicInteger();
+        Provider provider = new Provider() {
+            @Override public String id() { return "interleaved-tool-call-history-test"; }
+
+            @Override
+            public void streamChat(List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
+                    double temperature, int maxTokens, Consumer<StreamEvent> onEvent) throws IOException, InterruptedException {
+                if (providerCalls.getAndIncrement() == 0) {
+                    onEvent.accept(new StreamEvent.ToolUseStart("call-one", "lookup-one"));
+                    onEvent.accept(new StreamEvent.ToolUseStart("call-two", "lookup-two"));
+                    onEvent.accept(new StreamEvent.ToolUseEnd("call-one",
+                            JsonValue.object().put("query", "first")));
+                    onEvent.accept(new StreamEvent.ToolUseEnd("call-two",
+                            JsonValue.object().put("query", "second")));
+                    onEvent.accept(new StreamEvent.MessageStop("tool_use"));
+                } else {
+                    onEvent.accept(new StreamEvent.MessageStop("end_turn"));
+                }
+            }
+        };
+
+        Tool first = namedTool("lookup-one");
+        Tool second = namedTool("lookup-two");
+        InMemoryChatMessageMemory memory = new InMemoryChatMessageMemory();
+        ReActAgent agent = new ReActAgent();
+        agent.setProvider(provider);
+        agent.setMemory(memory);
+        agent.setTools(List.of(first, second));
+
+        agent.send("run both lookups", listener(new AtomicInteger()));
+
+        List<ChatMessage> history = memory.getHistory();
+        assertEquals(5, history.size());
+        ContentPart.ToolUse firstUse = assertInstanceOf(ContentPart.ToolUse.class, history.get(1).content.get(0));
+        assertEquals("call-one", firstUse.id());
+        assertEquals("lookup-one", firstUse.name());
+        ContentPart.ToolResult firstResult = assertInstanceOf(ContentPart.ToolResult.class,
+                history.get(2).content.get(0));
+        assertEquals("call-one", firstResult.toolUseId());
+        ContentPart.ToolUse secondUse = assertInstanceOf(ContentPart.ToolUse.class, history.get(3).content.get(0));
+        assertEquals("call-two", secondUse.id());
+        assertEquals("lookup-two", secondUse.name());
+        ContentPart.ToolResult secondResult = assertInstanceOf(ContentPart.ToolResult.class,
+                history.get(4).content.get(0));
+        assertEquals("call-two", secondResult.toolUseId());
+    }
+
+    private static Tool namedTool(String name) {
+        return new Tool() {
+            private final ToolDescriptor descriptor = new ToolDescriptor() {
+                @Override public String name() { return name; }
+                @Override public String description() { return "Test " + name; }
+                @Override public String version() { return "1"; }
+                @Override public Metadata metadata() {
+                    return Metadata.builder().name(name()).description(description()).version(version()).build();
+                }
+                @Override public Map<String, Object> inputSchema() { return Map.of("type", "object"); }
+            };
+
+            @Override public ToolDescriptor descriptor() { return descriptor; }
+
+            @Override
+            public CompletableFuture<ToolResult> execute(ToolInvocation invocation, ToolContext context) {
+                return CompletableFuture.completedFuture(ToolResult.success(
+                        ToolInvocationId.generate(), Map.of("tool", name), Duration.ZERO, "test"));
+            }
+        };
+    }
+
     @Test
     void recordsAssistantTextEvenWhenNoToolIsRequested() {
         Provider provider = new Provider() {
