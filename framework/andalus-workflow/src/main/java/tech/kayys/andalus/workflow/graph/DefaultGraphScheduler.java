@@ -14,9 +14,13 @@ public class DefaultGraphScheduler implements GraphScheduler {
     @Override
     public ReadySet computeReadySet(ExecutionGraph graph, Map<NodeId, NodeState> nodeStates) {
         Objects.requireNonNull(graph, "ExecutionGraph cannot be null");
-        Map<NodeId, NodeState> states = nodeStates != null ? nodeStates : Map.of();
+        Set<ExecutionNode> nodes = graph.nodes();
+        if (nodes.isEmpty()) {
+            return ReadySet.empty();
+        }
 
-        Map<NodeId, List<ExecutionEdge>> incomingByNode = new HashMap<>(graph.nodes().size());
+        Map<NodeId, NodeState> states = nodeStates != null ? nodeStates : Map.of();
+        Map<NodeId, List<ExecutionEdge>> incomingByNode = new HashMap<>(nodes.size());
         for (ExecutionEdge edge : graph.edges()) {
             incomingByNode.computeIfAbsent(edge.to(), ignored -> new ArrayList<>()).add(edge);
         }
@@ -24,7 +28,7 @@ public class DefaultGraphScheduler implements GraphScheduler {
         Set<ExecutionNode> ready = new LinkedHashSet<>();
         Set<NodeId> blocked = new LinkedHashSet<>();
 
-        for (ExecutionNode node : graph.nodes()) {
+        for (ExecutionNode node : nodes) {
             NodeState currentState = states.getOrDefault(node.id(), NodeState.PENDING);
             if (currentState != NodeState.PENDING) {
                 continue;

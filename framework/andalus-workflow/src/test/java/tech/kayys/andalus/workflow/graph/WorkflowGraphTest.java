@@ -43,6 +43,18 @@ class WorkflowGraphTest {
     }
 
     @Test
+    void testGraphSchedulerReturnsEmptyForEmptyGraph() {
+        ExecutionGraph graph = DefaultExecutionGraph.builder()
+                .id(ExecutionGraphId.of("empty-graph"))
+                .build();
+
+        ReadySet ready = new DefaultGraphScheduler().computeReadySet(graph, Map.of());
+
+        assertFalse(ready.hasReadyNodes());
+        assertTrue(ready.blockedNodeIds().isEmpty());
+    }
+
+    @Test
     void testGraphSchedulerReadySet() {
         NodeId n1 = NodeId.of("n1");
         NodeId n2 = NodeId.of("n2");
