@@ -694,7 +694,7 @@ The first additive Framework contract is implemented on branch `feat/m1-4-conver
 - Rejection of unsupported metadata and unknown schema/content variants.
 - Numeric metadata preservation.
 
-**M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity, Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
+**M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity is addressed by section 23. Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
 
 
 ## 23. M1.4 ReAct tool transcript fidelity (2026-12-26)
