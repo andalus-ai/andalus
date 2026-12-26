@@ -542,6 +542,16 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A default in-memory checkpoint store is process-local; do not claim crash-durable pause/resume without a configured durable store and restart verification.
 
 
+## ReAct continuation cursor and transcript guardrails
+
+- Read sections 20–21 of `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md` before changing the continuation cursor or resume path.
+- AgentContext is not the ReAct transcript. Capture the exact ordered `Memory<ChatMessage>` history explicitly; do not claim AgentContext checkpointing alone preserves conversation state.
+- Do not pass ChatMessage, ContentPart, Artifact or arbitrary framework objects directly to CheckpointValueCodec. Define an explicit, versioned DTO algebra and encode only allow-listed primitive/map/list values.
+- Preserve text, ToolUse, ToolResult, metadata and durable artifact references. Never silently flatten, omit or replace unsupported content; fail closed when a durable authorized artifact reference cannot be established.
+- Preserve the provider-emitted tool-call ID and append the assistant ToolUse event before the corresponding ToolResult. Do not use nanoTime/random post-dispatch invocation IDs as recovery identity.
+- A safe-point cursor must identify the exact post-operation transcript and next model step. Never replay the original user prompt, completed tool calls or completed results.
+- Restore memory before a dedicated continuation entry point. Do not implement resume by calling send() or the normal PENDING execution path.
+- Keep resume() fail-closed until transcript round-trip, tool-call/result pairing, artifact handling, no-replay, dependency resolution and process-restart tests pass.
 ## Runtime Core plugin composition
 
 - Use `runtime/andalus-runtime-core` as the only CDI composition root for the current plugin installation path.

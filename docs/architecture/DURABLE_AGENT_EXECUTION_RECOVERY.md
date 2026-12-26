@@ -621,4 +621,46 @@ The first code slice introduces a Runtime-owned pause admission gate and a Frame
 - Add Runtime integration tests proving checkpoint-before-status ordering, tool completion before pause, timeout behavior and cancel/pause races.
 - Run the Framework and Runtime module test suites and process-restart tests against the configured durable store.
 
-**Status:** cooperative safe-point barrier implemented in the branch above; continuation restoration remains blocked. `resume()` intentionally remains disabled until that contract exists.
+**Status:** cooperative safe-point barrier merged in PR #394; continuation restoration remains blocked. `resume()` intentionally remains disabled until that contract exists.
+
+
+## 21. M1.4 ReAct continuation cursor source audit (2026-12-26)
+
+This audit inspects the current Framework message/memory contracts and the merged cooperative-pause implementation before introducing a cursor codec. It is a source audit, not an executable continuation implementation.
+
+### Current conversation state is separate from AgentContext
+
+- `Agent` exposes `Memory<ChatMessage>`; the SPI supports only `addMessage`, `getHistory` and `clear`. The current history is the actual ordered input consumed by `ReActAgent.executeLoop`.
+- `AgentContext` has variables, attributes, artifacts and context history, but no typed field for the active `Memory<ChatMessage>` transcript. Saving AgentContext alone therefore does not prove that the ReAct conversation can be reconstructed.
+- `DefaultAgentExecution.commitPauseAtSafePoint` currently checkpoints AgentContext plus a model-step marker. It does not serialize `agent.getMemory().getHistory()`. A PAUSED checkpoint can consequently lack the exact provider message history required to continue.
+
+### Message payload is richer than the existing checkpoint value algebra
+
+- `ChatMessage` is a final class with `Role.USER/ASSISTANT` and a list of `ContentPart`; it is not itself an allow-listed checkpoint value.
+- `ContentPart` is sealed and currently includes `Text`, `Image(Artifact)`, `ToolUse(id,name,input)` and `ToolResult(toolUseId,content,isError)`, each with metadata.
+- The existing `CheckpointValueCodec` accepts primitives, numbers, strings, instants, UUIDs, bytes, lists and string-key maps. It rejects arbitrary record/object instances such as ChatMessage, ContentPart and Artifact. Do not serialize these objects by Java serialization or reflective field walking.
+- A future cursor codec must explicitly map message roles and each supported content variant into a versioned primitive/map/list representation. Image content must use a durable, tenant-authorized artifact reference; if no such reference exists, checkpoint creation must fail closed rather than drop or inline an arbitrary Artifact object.
+
+### Tool-call transcript and identity gaps
+
+- `ReActAgent` currently keeps the active tool ID/name in callback-local AtomicReferences. The tool ID is not carried into a typed loop cursor.
+- The current handler appends a `ToolResult` message after execution, but does not append the corresponding assistant `ToolUse` content to memory. A restored transcript may therefore omit the model's tool request even though it contains the result.
+- `buildInvocation` creates an anonymous `ToolInvocation` whose default `invocationId()` is based on `System.nanoTime()`; this is not a stable recovery identity. The provider's `toolEnd.id()` is the stable tool-call identity available at this boundary and must be preserved explicitly.
+- The current safe point is reached after the provider stream and nested tool callback complete. The cursor must represent the exact post-tool-result history and next model-step position; it must not replay the original user prompt, a completed tool, or a result append.
+
+### Required additive implementation sequence
+
+1. Define a Framework-owned, provider-neutral conversation snapshot DTO (or equivalent existing contract if found) with explicit variants for text, tool-use, tool-result and durable artifact references. Keep Runtime-specific checkpoint metadata and codec orchestration in Runtime.
+2. Add a ReAct loop snapshot/restore seam that captures the exact ordered memory history, turn index, model-step index, last completed provider operation, and pending operation identity (empty at the current between-provider-operations safe point). Do not infer the cursor solely from `completedModelSteps`.
+3. Record the assistant tool-use event in the conversation history before its result, using the provider-emitted tool-call ID. Preserve existing history semantics and add compatibility tests for provider adapters.
+4. Encode only the explicit DTO algebra through `CheckpointValueCodec`; version the cursor independently or through a documented continuation schema migration. Validate tenant/execution binding, history ordering, tool-call/result pairing, content limits, artifact authorization and dependency revisions on restore.
+5. Restore the memory before entering a dedicated continuation method. That method must resume from the saved cursor and must not call `send(originalUserInput)` or normal PENDING-only execution.
+6. Add round-trip, legacy schema, tool-use/result pairing, image artifact reference, malformed/oversized transcript, no-replay and process-restart tests before enabling `resume()`.
+
+Do not make the cursor codec silently flatten unsupported content to text, discard metadata, or substitute a current artifact/provider/tool revision. Keep `resume()` fail-closed until the complete restore path is tested.
+
+### PR #394 validation record
+
+PR #394 is merged. Its CI run failed at the separately checked-out Aljabr dependency task `:aljabr:plugins:ml:aljabr-tensor:compileJava` with unresolved symbols; the workflow skipped the Framework/Runtime reactor build and produced no Surefire reports. The failure does not establish a regression in the pause code, but it also does not validate the newly added pause tests. Track dependency-build repair separately and rerun targeted Framework and Runtime tests before treating this slice as validated.
+
+**M1.4 cursor status:** source audit complete; no typed conversation cursor or continuation restoration implemented. The next code change should begin with the explicit message snapshot contract and history fidelity, not a guessed cursor field added to Runtime metadata.
