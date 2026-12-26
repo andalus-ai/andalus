@@ -43,6 +43,18 @@ class WorkflowGraphTest {
     }
 
     @Test
+    void testGraphSchedulerReturnsEmptyForEmptyGraph() {
+        ExecutionGraph graph = DefaultExecutionGraph.builder()
+                .id(ExecutionGraphId.of("empty-graph"))
+                .build();
+
+        ReadySet ready = new DefaultGraphScheduler().computeReadySet(graph, Map.of());
+
+        assertFalse(ready.hasReadyNodes());
+        assertTrue(ready.blockedNodeIds().isEmpty());
+    }
+
+    @Test
     void testGraphSchedulerReadySet() {
         NodeId n1 = NodeId.of("n1");
         NodeId n2 = NodeId.of("n2");
@@ -66,26 +78,61 @@ class WorkflowGraphTest {
 
         GraphScheduler scheduler = new DefaultGraphScheduler();
 
-        // Initially, node1 has no incoming edges, so it should be ready
         ReadySet ready = scheduler.computeReadySet(graph, Map.of());
         assertEquals(Set.of(node1), ready.readyNodes());
         assertTrue(ready.hasReadyNodes());
 
-        // When node1 completed, node2 should be ready
         ready = scheduler.computeReadySet(graph, Map.of(n1, NodeState.COMPLETED));
         assertEquals(Set.of(node2), ready.readyNodes());
 
-        // When node1 and node2 completed, node3 should be ready
         ready = scheduler.computeReadySet(graph, Map.of(n1, NodeState.COMPLETED, n2, NodeState.COMPLETED));
         assertEquals(Set.of(node3), ready.readyNodes());
 
-        // When all completed, ready should be empty
         ready = scheduler.computeReadySet(graph, Map.of(n1, NodeState.COMPLETED, n2, NodeState.COMPLETED, n3, NodeState.COMPLETED));
         assertFalse(ready.hasReadyNodes());
 
-        // Check if graph finished
         assertTrue(scheduler.isGraphFinished(graph, Map.of(n1, NodeState.COMPLETED, n2, NodeState.COMPLETED, n3, NodeState.COMPLETED)));
         assertEquals(GraphState.COMPLETED, scheduler.deriveGraphState(graph, Map.of(n1, NodeState.COMPLETED, n2, NodeState.COMPLETED, n3, NodeState.COMPLETED)));
+    }
+
+    @Test
+    void testGraphSchedulerPreservesDependencySemantics() {
+        NodeId hardSource = NodeId.of("hard-source");
+        NodeId hardTarget = NodeId.of("hard-target");
+        NodeId softSource = NodeId.of("soft-source");
+        NodeId softTarget = NodeId.of("soft-target");
+        NodeId optionalSource = NodeId.of("optional-source");
+        NodeId optionalTarget = NodeId.of("optional-target");
+        NodeId exclusiveSource = NodeId.of("exclusive-source");
+        NodeId exclusiveTarget = NodeId.of("exclusive-target");
+        NodeId independent = NodeId.of("independent");
+
+        ExecutionGraph graph = DefaultExecutionGraph.builder()
+                .id(ExecutionGraphId.of("graph-dependency-semantics"))
+                .addNode(DefaultExecutionNode.of(hardSource, NodeType.OPERATION))
+                .addNode(DefaultExecutionNode.of(hardTarget, NodeType.OPERATION))
+                .addNode(DefaultExecutionNode.of(softSource, NodeType.OPERATION))
+                .addNode(DefaultExecutionNode.of(softTarget, NodeType.OPERATION))
+                .addNode(DefaultExecutionNode.of(optionalSource, NodeType.OPERATION))
+                .addNode(DefaultExecutionNode.of(optionalTarget, NodeType.OPERATION))
+                .addNode(DefaultExecutionNode.of(exclusiveSource, NodeType.OPERATION))
+                .addNode(DefaultExecutionNode.of(exclusiveTarget, NodeType.OPERATION))
+                .addNode(DefaultExecutionNode.of(independent, NodeType.OPERATION))
+                .addEdge(DefaultExecutionEdge.dependsOn(hardSource, hardTarget, DependencySemantics.HARD))
+                .addEdge(DefaultExecutionEdge.dependsOn(softSource, softTarget, DependencySemantics.SOFT))
+                .addEdge(DefaultExecutionEdge.dependsOn(optionalSource, optionalTarget, DependencySemantics.OPTIONAL))
+                .addEdge(DefaultExecutionEdge.dependsOn(exclusiveSource, exclusiveTarget, DependencySemantics.EXCLUSIVE))
+                .build();
+
+        ReadySet ready = new DefaultGraphScheduler().computeReadySet(graph, Map.of(
+                hardSource, NodeState.FAILED,
+                softSource, NodeState.SKIPPED,
+                optionalSource, NodeState.FAILED,
+                exclusiveSource, NodeState.SKIPPED
+        ));
+
+        assertEquals(Set.of(softTarget, optionalTarget, independent), ready.readyNodes());
+        assertEquals(Set.of(hardTarget, exclusiveTarget), ready.blockedNodeIds());
     }
 
     @Test

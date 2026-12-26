@@ -4,26 +4,38 @@ import java.util.*;
 
 /**
  * Standard implementation of {@link GraphScheduler}.
+ *
+ * <p>Readiness is computed from one adjacency pass over the graph edges. This keeps
+ * scheduling linear in the graph size instead of repeatedly asking the graph for
+ * each node's incoming edges.</p>
  */
 public class DefaultGraphScheduler implements GraphScheduler {
 
     @Override
     public ReadySet computeReadySet(ExecutionGraph graph, Map<NodeId, NodeState> nodeStates) {
         Objects.requireNonNull(graph, "ExecutionGraph cannot be null");
+        Set<ExecutionNode> nodes = graph.nodes();
+        if (nodes.isEmpty()) {
+            return ReadySet.empty();
+        }
+
         Map<NodeId, NodeState> states = nodeStates != null ? nodeStates : Map.of();
+        Map<NodeId, List<ExecutionEdge>> incomingByNode = new HashMap<>(nodes.size());
+        for (ExecutionEdge edge : graph.edges()) {
+            incomingByNode.computeIfAbsent(edge.to(), ignored -> new ArrayList<>()).add(edge);
+        }
 
         Set<ExecutionNode> ready = new LinkedHashSet<>();
         Set<NodeId> blocked = new LinkedHashSet<>();
 
-        for (ExecutionNode node : graph.nodes()) {
+        for (ExecutionNode node : nodes) {
             NodeState currentState = states.getOrDefault(node.id(), NodeState.PENDING);
             if (currentState != NodeState.PENDING) {
-                // Already started or terminal
                 continue;
             }
 
             boolean dependenciesSatisfied = true;
-            for (ExecutionEdge edge : graph.incomingEdges(node.id())) {
+            for (ExecutionEdge edge : incomingByNode.getOrDefault(node.id(), List.of())) {
                 NodeState fromState = states.getOrDefault(edge.from(), NodeState.PENDING);
                 boolean satisfied = switch (edge.semantics()) {
                     case HARD -> fromState == NodeState.COMPLETED;
