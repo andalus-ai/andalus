@@ -681,7 +681,7 @@ The first additive Framework contract is implemented on branch `feat/m1-4-conver
 ### Deliberate limits
 
 - This is a transcript value contract only. It is not yet written into `ExecutionCheckpoint`, wired to `DefaultAgentExecution`, or attached to the ReAct pause callback.
-- It does not fix the existing ReAct behavior that fails to append the assistant ToolUse message before the ToolResult. The DTO preserves supplied history faithfully; it does not invent missing history.
+- ReAct history fidelity is addressed by the follow-up implementation recorded in section 23: the assistant ToolUse is appended before tool dispatch, followed by its matching ToolResult when the outcome is known. This remains dependent on the provider emitting a valid ToolUseStart/ToolUseEnd pair.
 - It is not a loop cursor: it has no step/turn position, pending-operation identity, pinned dependencies, execution/tenant binding or restore entry point.
 - The Framework module tests were added but have not yet been run in CI. PR #394's earlier workflow failed before Framework/Runtime tests because the external Aljabr dependency did not compile.
 - Do not enable `resume()` or claim process-restart recovery based on this contract alone.
@@ -694,4 +694,26 @@ The first additive Framework contract is implemented on branch `feat/m1-4-conver
 - Rejection of unsupported metadata and unknown schema/content variants.
 - Numeric metadata preservation.
 
-**M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity, Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
+**M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity is addressed by section 23. Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
+
+
+## 23. M1.4 ReAct tool transcript fidelity (2026-12-26)
+
+The additive ReAct history slice is implemented on branch `fix/react-tool-transcript-fidelity-20261226`.
+
+### Behavior
+
+- Track tool names by provider-emitted call ID rather than one callback-wide “current tool” slot. This prevents an interleaved or multi-call stream from accidentally associating a ToolUseEnd with the most recently started, unrelated tool.
+- When a valid ToolUseEnd is received and the tool is resolved, append an assistant message containing `ContentPart.ToolUse` with the exact provider call ID, tool name and parsed input before dispatching the tool.
+- Append the existing user-role ToolResult message only after the tool returns a known result. Its `toolUseId` is the same provider-emitted ID.
+- If dispatch throws or is cancelled before an outcome is known, retain the ToolUse without fabricating a result. This is intentionally an unresolved invocation, not evidence of a failed external side effect.
+- Preserve existing ToolResult role and payload behavior; no provider adapter, Memory SPI, or public DTO contract is changed.
+
+### Validation added
+
+- Framework ReAct test exercises a provider tool-call cycle, verifies assistant ToolUse precedes the matching ToolResult, verifies exact ID/name/input preservation, and checks the next provider request receives that complete history.
+- The test has been added but has not yet been executed. Existing external Aljabr build failures have prevented reliable Framework/Runtime CI validation in the preceding recovery slices.
+
+### Limits
+
+This repairs transcript fidelity for the existing synchronous tool-dispatch path. It does not add a durable invocation ledger, guarantee exactly-once side effects, model parallel tool execution as one grouped assistant message, or enable resume. The typed cursor, dependency pinning, authoritative durable checkpoint adapter and restart tests remain required.

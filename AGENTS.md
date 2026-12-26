@@ -570,5 +570,5 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Encode only its schema-versioned primitive/map/list representation through Runtime `CheckpointValueCodec`. Never serialize ChatMessage, ContentPart or Artifact objects directly.
 - Keep message and content ordering, roles, metadata, ToolUse IDs, ToolResult IDs and input values intact. Reject unsupported content/metadata rather than silently dropping it.
 - Resolve image artifacts through a host-owned, tenant-authorized immutable artifact reference containing an ID and content digest. Never embed artifact bytes or resolve against an unpinned mutable artifact.
-- This DTO is not a ReAct cursor and does not prove the live ReAct memory includes assistant ToolUse events. Do not wire it into resume until the loop records and restores the exact transcript and cursor.
+- This DTO is not a ReAct cursor. The ReAct loop now records assistant ToolUse before dispatch and the matching ToolResult after a known outcome, preserving the provider call ID; retain regression tests for ordering and IDs. Do not wire it into resume until the loop restores the exact transcript and typed cursor.
 - Keep resume() fail-closed until Runtime checkpoint integration, dependency pinning, continuation entry point and process-restart tests are complete.
