@@ -695,3 +695,15 @@ The first additive Framework contract is implemented on branch `feat/m1-4-conver
 - Numeric metadata preservation.
 
 **M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity, Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
+
+
+## 23. M1.4 conversation snapshot credential-field guard (2026-12-26)
+
+The schema-v1 snapshot now rejects credential-like field names recursively in every map copied into the snapshot value algebra, including tool inputs and per-content metadata.
+
+- Key matching normalizes case and separators, then rejects password/passphrase, secret, credential, authorization, private-key, API-key, access-key, access-token, refresh-token, ID-token, bearer-token, session-cookie, signing-key and encryption-key field names.
+- Ordinary accounting fields such as `max_tokens` and `token_count` remain valid; a generic `token` substring is not treated as a credential.
+- The same recursive validator is used when constructing snapshot part records, capturing live messages and decoding the persisted value representation, so a malicious persisted value cannot bypass the guard.
+- Tests cover nested tool input, nested metadata, and non-credential token accounting fields.
+
+This is a structural field-name guard only. It is not secret detection or redaction of free-form message text, tool-result content, or secrets embedded in arbitrary strings. Hosts must classify/redact transcript content before checkpointing according to their data-handling policy. Do not claim that the snapshot contract guarantees all secrets are removed.
