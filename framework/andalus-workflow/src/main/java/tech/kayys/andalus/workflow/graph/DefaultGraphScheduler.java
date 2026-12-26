@@ -2,13 +2,13 @@ package tech.kayys.andalus.workflow.graph;
 
 import java.util.*;
 
- /**
-  * Standard implementation of {@link GraphScheduler}.
-  *
-  * <p>Readiness is computed from one adjacency pass over the graph edges. This keeps
-  * scheduling linear in the graph size instead of repeatedly asking the graph for
-  * each node's incoming edges.</p>
-  */
+/**
+ * Standard implementation of {@link GraphScheduler}.
+ *
+ * <p>Readiness is computed from one adjacency pass over the graph edges. This keeps
+ * scheduling linear in the graph size instead of repeatedly asking the graph for
+ * each node's incoming edges.</p>
+ */
 public class DefaultGraphScheduler implements GraphScheduler {
 
     @Override
