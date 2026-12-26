@@ -17,6 +17,8 @@ import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRun;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -282,7 +284,29 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 request.tenantId(),
                 response.getCreatedAt(),
                 toRunStatus(response),
-                request.metadata());
+                toMetadata(response, request));
+    }
+
+    /**
+     * Preserves backend labels in the backend-neutral run metadata. Labels are
+     * used for attribution (for example, {@code agentId}) and must not be lost
+     * when a run is returned from a list query, where the original create request
+     * is no longer available.
+     */
+    private Map<String, Object> toMetadata(RunResponse response, CreateRunRequest request) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        if (request.metadata() != null) {
+            metadata.putAll(request.metadata());
+        }
+        Map<String, String> labels = response.getLabels();
+        if (labels != null) {
+            labels.forEach((key, value) -> {
+                if (key != null && value != null) {
+                    metadata.put(key, value);
+                }
+            });
+        }
+        return Collections.unmodifiableMap(metadata);
     }
 
     private tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse toRunResponse(RunResponse response) {
