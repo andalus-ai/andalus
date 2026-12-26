@@ -60,7 +60,7 @@ class ReActAgentConversationHistoryTest {
 
         Tool tool = (Tool) Proxy.newProxyInstance(Tool.class.getClassLoader(), new Class<?>[] { Tool.class },
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "descriptor" -> SimpleToolDescriptor.of("lookup", "Lookup", "Test lookup", Map.of());
+                    case "descriptor" -> SimpleToolDescriptor.of("lookup", "Test lookup", Map.of());
                     case "execute" -> CompletableFuture.completedFuture(ToolResult.success(
                             ToolInvocationId.generate(), Map.of("answer", "42"), Duration.ZERO, "test"));
                     case "toString" -> "lookup-test-tool";
