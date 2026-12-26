@@ -695,3 +695,37 @@ The first additive Framework contract is implemented on branch `feat/m1-4-conver
 - Numeric metadata preservation.
 
 **M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity, Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
+
+
+## 23. M1.4 Runtime transcript capture at the cooperative pause barrier (2026-12-26)
+
+The Runtime integration slice is implemented on branch `feat/m1-4-runtime-persist-conversation-on-pause-20261226`.
+
+### Implemented behavior
+
+- Added Framework `InMemoryChatMessageMemory`, a synchronized per-execution `Memory<ChatMessage>` implementation that preserves ordered history and never silently windows or evicts old messages.
+- Runtime now supplies this memory to the ReAct agent it builds. Previously the builder left memory unset, so the agent retained no ordered transcript across provider/tool turns.
+- ReAct now appends assistant text output to memory after provider-stream quiescence. Before dispatching a tool, it appends the assistant message containing any preceding text and the provider-emitted `ToolUse(id,name,input)`; the matching `ToolResult(toolUseId,...)` remains appended after tool completion.
+- At the cooperative safe point, Runtime captures the exact current `Memory<ChatMessage>` history using Framework `ConversationSnapshot` and stores its primitive value representation under `andalus.runtime.conversation-snapshot` in the authoritative PAUSED `ExecutionCheckpoint`.
+- Snapshot capture happens before the PAUSED checkpoint is saved and before the live RUNNING-to-PAUSED lifecycle transition. If capture fails, the PAUSED checkpoint is not published.
+
+### Deliberate limits
+
+- Runtime currently supplies no image-artifact resolver. If the transcript contains image content, `ConversationSnapshot.capture(..., null)` rejects it and the pause commit fails closed; it does not drop the image or store artifact bytes.
+- The transcript is captured from per-execution in-memory history. It is not a replacement for the configured durable `ExecutionCheckpointStore`; the configured store must persist the checkpoint metadata.
+- The new memory implementation is not an eviction/windowing policy. Very long conversations may exceed the snapshot contract's configured bounds and then pause fails rather than truncating history.
+- The snapshot is stored as a separate checkpoint metadata value. It is not yet folded into `AgentContinuationSnapshot` schema evolution, and it does not include a typed ReAct turn/step cursor or exact pinned dependency handles.
+- `resume()` remains fail-closed. No continuation restore entry point, side-effect reconciliation, or process-restart resume test is implemented by this slice.
+
+### Tests added
+
+- Framework memory preserves order and does not evict history.
+- ReAct stores assistant text and the assistant ToolUse event before its matching ToolResult.
+- Runtime integration pauses an active execution and verifies that the authoritative PAUSED checkpoint contains the exact ordered user/assistant transcript while the active execution future remains pending.
+
+**M1.4 status:** the transcript is now present in the pause checkpoint for supported text/tool content. Image artifact resolution, schema integration with the broader continuation snapshot, typed cursor capture/restore, dependency resolution, tool invocation reconciliation, and durable process-restart recovery remain open.
+
+
+### CI dependency blocker observed before this slice
+
+The merged PR #398 workflow run `51904304887` failed before the Runtime Core module was reached. Maven stopped in `andalus-inference-provider-bridge-quarkus` because `AndalusInferenceRuntimeProducer` passes the `InferenceRuntime` interface where `DefaultInferenceRuntime` is required (source lines 47 and 68 in that run); Runtime Core and its tests were skipped. This is an existing reactor compile blocker outside the transcript changes. Do not interpret that workflow as validating or rejecting this slice; rerun targeted Framework Agent and Runtime Core tests after the bridge compilation issue is corrected.

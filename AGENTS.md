@@ -572,3 +572,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Resolve image artifacts through a host-owned, tenant-authorized immutable artifact reference containing an ID and content digest. Never embed artifact bytes or resolve against an unpinned mutable artifact.
 - This DTO is not a ReAct cursor and does not prove the live ReAct memory includes assistant ToolUse events. Do not wire it into resume until the loop records and restores the exact transcript and cursor.
 - Keep resume() fail-closed until Runtime checkpoint integration, dependency pinning, continuation entry point and process-restart tests are complete.
+
+
+## Runtime ReAct transcript capture guardrails
+
+- Runtime-created ReAct agents must receive an explicit per-execution `Memory<ChatMessage>`; do not leave the builder's memory unset when checkpoint recovery is required.
+- Use the non-windowing Framework `InMemoryChatMessageMemory` for the current per-execution transcript. Do not silently evict/truncate history before snapshot capture; fail closed if the snapshot bounds are exceeded.
+- Append assistant text and the provider-emitted assistant `ToolUse(id,name,input)` before the matching `ToolResult`. Preserve the exact provider tool-call ID.
+- Capture `ConversationSnapshot` only after provider-stream and nested tool callback quiescence. Persist its primitive value representation in the authoritative PAUSED checkpoint before publishing PAUSED.
+- Until Runtime has an authorized immutable artifact resolver, image-containing transcripts must fail pause capture; never omit image content or embed arbitrary Artifact objects/bytes.
+- Do not treat transcript persistence as a typed ReAct cursor or a complete resume implementation. Keep `resume()` fail-closed until cursor, exact dependency resolution, side-effect reconciliation, continuation entry point and process-restart tests are complete.
