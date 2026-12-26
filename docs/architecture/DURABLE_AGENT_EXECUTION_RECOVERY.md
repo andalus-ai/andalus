@@ -664,3 +664,34 @@ Do not make the cursor codec silently flatten unsupported content to text, disca
 PR #394 is merged. Its CI run failed at the separately checked-out Aljabr dependency task `:aljabr:plugins:ml:aljabr-tensor:compileJava` with unresolved symbols; the workflow skipped the Framework/Runtime reactor build and produced no Surefire reports. The failure does not establish a regression in the pause code, but it also does not validate the newly added pause tests. Track dependency-build repair separately and rerun targeted Framework and Runtime tests before treating this slice as validated.
 
 **M1.4 cursor status:** source audit complete; no typed conversation cursor or continuation restoration implemented. The next code change should begin with the explicit message snapshot contract and history fidelity, not a guessed cursor field added to Runtime metadata.
+
+
+## 22. M1.4 versioned conversation snapshot contract (2026-12-26)
+
+The first additive Framework contract is implemented on branch `feat/m1-4-conversation-snapshot-contract-20261226` in `andalus-provider` as `ConversationSnapshot` (schema v1).
+
+### Contract behavior
+
+- Captures ordered USER/ASSISTANT messages and ordered content variants: text, image, tool-use and tool-result. It retains per-part metadata and tool input values.
+- Converts to/from an explicit primitive/map/list representation accepted by Runtime `CheckpointValueCodec`; it does not use Java serialization or reflective object traversal.
+- Rejects unknown schema versions, unknown content variants, missing/extra fields, unsupported metadata object types, cyclic metadata, non-finite numeric metadata, and configured message/part/text/depth overflows.
+- Image payload bytes and Artifact objects are never embedded. Image capture requires a host-supplied resolver that returns a tenant-scoped artifact ID, SHA-256 digest and media type. Restore requires a host-supplied resolver; that host must enforce tenant authorization and verify the referenced immutable artifact.
+- The snapshot constructor and parser are explicit schema-v1 contracts. Any future change to the encoded field names or variant shapes requires a schema migration; do not silently reinterpret schema v1.
+
+### Deliberate limits
+
+- This is a transcript value contract only. It is not yet written into `ExecutionCheckpoint`, wired to `DefaultAgentExecution`, or attached to the ReAct pause callback.
+- It does not fix the existing ReAct behavior that fails to append the assistant ToolUse message before the ToolResult. The DTO preserves supplied history faithfully; it does not invent missing history.
+- It is not a loop cursor: it has no step/turn position, pending-operation identity, pinned dependencies, execution/tenant binding or restore entry point.
+- The Framework module tests were added but have not yet been run in CI. PR #394's earlier workflow failed before Framework/Runtime tests because the external Aljabr dependency did not compile.
+- Do not enable `resume()` or claim process-restart recovery based on this contract alone.
+
+### Tests added
+
+- Ordered text/tool-use/tool-result transcript round-trip through the primitive value algebra.
+- Tenant-scoped artifact reference round-trip and explicit host resolver behavior.
+- Rejection of image capture without a durable reference resolver.
+- Rejection of unsupported metadata and unknown schema/content variants.
+- Numeric metadata preservation.
+
+**M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity, Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.

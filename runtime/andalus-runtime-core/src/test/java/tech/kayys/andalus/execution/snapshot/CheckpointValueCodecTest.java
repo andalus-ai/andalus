@@ -11,6 +11,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.execution.resource.model.ResourceId;
+import tech.kayys.andalus.provider.ChatMessage;
+import tech.kayys.andalus.provider.ConversationSnapshot;
+import tech.kayys.andalus.resource.ContentPart;
 
 class CheckpointValueCodecTest {
     private final CheckpointValueCodec codec = new CheckpointValueCodec();
@@ -37,6 +40,27 @@ class CheckpointValueCodecTest {
         assertThrows(UnsupportedOperationException.class, () -> restored.put("x", 1));
     }
 
+
+    @Test
+    void conversationSnapshotUsesTheRuntimeCheckpointValueCodecWithoutObjectSerialization() {
+        ConversationSnapshot snapshot = ConversationSnapshot.capture(List.of(
+                ChatMessage.userText("question"),
+                ChatMessage.assistant(List.of(
+                        new ContentPart.ToolUse("tool-call-1", "search", Map.of("query", "status"),
+                                Map.of("source", "provider")))),
+                ChatMessage.toolResults(List.of(
+                        new ContentPart.ToolResult("tool-call-1", "ready", false, Map.of()))),
+                ChatMessage.assistantText("done")), null);
+
+        Object checkpointValue = codec.decode(codec.encode(snapshot.toValue()));
+        ConversationSnapshot restored = ConversationSnapshot.fromValue(checkpointValue);
+
+        assertEquals(snapshot, restored);
+        assertEquals("tool-call-1",
+                ((ConversationSnapshot.ToolUsePart) restored.messages().get(1).parts().get(0)).id());
+        assertEquals("tool-call-1",
+                ((ConversationSnapshot.ToolResultPart) restored.messages().get(2).parts().get(0)).toolUseId());
+    }
 
     @Test
     void resourceIdsRoundTripWithoutLosingTheirLogicalValue() {
