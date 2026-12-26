@@ -5,11 +5,11 @@ import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
-import tech.kayys.gamelan.engine.run.RunResponse;
-import tech.kayys.andalus.agent.integration.gamelan.AgentGamelanService;
+import tech.kayys.andalus.agent.spi.WorkflowTypes;
 import tech.kayys.andalus.graph.GraphStore;
 import tech.kayys.andalus.graph.Node;
 import tech.kayys.andalus.graph.Relationship;
+import tech.kayys.gamelan.engine.run.RunResponse;
 
 import java.time.Instant;
 import java.util.*;
@@ -37,9 +37,6 @@ public class WorkflowGraphService {
     @Inject
     GraphStore graphStore;
 
-    @Inject
-    AgentGamelanService gamelanService;
-
     /**
      * Records a workflow execution run in the graph.
      * Creates ExecutionRun node and links to workflow definition.
@@ -49,36 +46,77 @@ public class WorkflowGraphService {
      * @return node ID of the execution run
      */
     public Uni<String> recordExecutionRun(String agentId, RunResponse runResponse) {
+        Objects.requireNonNull(runResponse, "runResponse");
+        return recordExecutionRun(
+            agentId,
+            runResponse.getRunId(),
+            runResponse.getWorkflowId(),
+            runResponse.getStatus(),
+            runResponse.getStartedAt(),
+            runResponse.getCompletedAt(),
+            runResponse.getDurationMs() != null ? runResponse.getDurationMs() : 0L,
+            runResponse.getNodesExecuted(),
+            runResponse.getNodesTotal());
+    }
+
+    /**
+     * Records an execution using Andalus-owned workflow contracts.
+     *
+     * <p>This overload allows graph consumers to work with any configured
+     * {@link tech.kayys.andalus.agent.spi.WorkflowBackend}, without depending
+     * on Gamelan SDK response types.</p>
+     */
+    public Uni<String> recordExecutionRun(
+            String agentId,
+            WorkflowTypes.RunResponse runResponse) {
+        Objects.requireNonNull(runResponse, "runResponse");
+        WorkflowTypes.RunStatus status = runResponse.status();
+        return recordExecutionRun(
+            agentId,
+            runResponse.runId() == null ? null : runResponse.runId().toString(),
+            runResponse.workflowId(),
+            status == null ? null : status.state(),
+            status == null ? null : status.startedAt(),
+            status == null ? null : status.completedAt(),
+            runResponse.durationMs(),
+            null,
+            null);
+    }
+
+    private Uni<String> recordExecutionRun(
+            String agentId,
+            String runId,
+            String workflowId,
+            String status,
+            Instant startedAt,
+            Instant completedAt,
+            long durationMs,
+            Integer nodesExecuted,
+            Integer nodesTotal) {
         logger.infof("Recording execution run %s for workflow %s by agent %s",
-            runResponse.getRunId(), runResponse.getWorkflowId(), agentId);
+            runId, workflowId, agentId);
 
         return Uni.createFrom().item(() -> {
-            // Create ExecutionRun node
             Node executionRunNode = Node.builder()
                 .label("ExecutionRun")
-                .property("runId", runResponse.getRunId())
-                .property("workflowId", runResponse.getWorkflowId())
+                .property("runId", runId)
+                .property("workflowId", workflowId)
                 .property("agentId", agentId)
-                .property("status", runResponse.getStatus())
-                .property("startTime", runResponse.getStartedAt() != null
-                    ? runResponse.getStartedAt().toString() : Instant.now().toString())
-                .property("endTime", runResponse.getCompletedAt() != null
-                    ? runResponse.getCompletedAt().toString() : null)
-                .property("durationMs", runResponse.getDurationMs() != null
-                    ? runResponse.getDurationMs() : 0L)
-                .property("nodesExecuted", runResponse.getNodesExecuted() != null
-                    ? runResponse.getNodesExecuted() : 0)
-                .property("nodesTotal", runResponse.getNodesTotal() != null
-                    ? runResponse.getNodesTotal() : 0)
+                .property("status", status)
+                .property("startTime", startedAt != null
+                    ? startedAt.toString() : Instant.now().toString())
+                .property("endTime", completedAt != null
+                    ? completedAt.toString() : null)
+                .property("durationMs", durationMs)
+                .property("nodesExecuted", nodesExecuted != null ? nodesExecuted : 0)
+                .property("nodesTotal", nodesTotal != null ? nodesTotal : 0)
                 .property("recordedAt", Instant.now().toString())
                 .build();
 
             String runNodeId = graphStore.addNode(executionRunNode);
-
-            // Create relationship from Workflow to ExecutionRun
             Optional<Node> workflowNode = graphStore.findNodesByLabel("Workflow")
                 .stream()
-                .filter(n -> runResponse.getWorkflowId().equals(n.getProperty("workflowId")))
+                .filter(n -> workflowId.equals(n.getProperty("workflowId")))
                 .findFirst();
 
             if (workflowNode.isPresent()) {
@@ -88,12 +126,9 @@ public class WorkflowGraphService {
                     .type("EXECUTED_RUN")
                     .property("timestamp", Instant.now().toString())
                     .build();
-
                 graphStore.addRelationship(executedRunRel);
-                logger.debugf("Linked workflow %s to execution run %s",
-                    runResponse.getWorkflowId(), runNodeId);
+                logger.debugf("Linked workflow %s to execution run %s", workflowId, runNodeId);
             }
-
             return runNodeId;
         });
     }

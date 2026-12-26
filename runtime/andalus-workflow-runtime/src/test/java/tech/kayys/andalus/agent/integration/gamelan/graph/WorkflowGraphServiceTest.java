@@ -3,6 +3,7 @@ package tech.kayys.andalus.agent.integration.gamelan.graph;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
 import tech.kayys.gamelan.engine.run.RunResponse;
+import tech.kayys.andalus.agent.spi.WorkflowTypes;
 import tech.kayys.andalus.graph.GraphStatistics;
 import tech.kayys.andalus.graph.GraphStore;
 import tech.kayys.andalus.graph.Node;
@@ -69,6 +70,35 @@ class WorkflowGraphServiceTest {
         assertThat(runNode.getProperty("startTime")).isEqualTo(startedAt.toString());
         assertThat(runNode.getProperty("nodesExecuted")).isEqualTo(2);
         assertThat(runNode.getProperty("nodesTotal")).isEqualTo(3);
+        assertThat(graphStore.relationships)
+                .extracting(Relationship::getType)
+                .contains("EXECUTED_RUN");
+    }
+
+    @Test
+    void recordsExecutionRunUsingAndalusWorkflowContracts() {
+        FakeGraphStore graphStore = new FakeGraphStore();
+        WorkflowGraphService service = service(graphStore);
+        graphStore.addNode(Node.builder()
+                .label("Workflow")
+                .property("workflowId", "workflow.beta")
+                .build());
+        Instant startedAt = Instant.parse("2026-12-26T01:02:03Z");
+        WorkflowTypes.WorkflowRunId runId = new WorkflowTypes.WorkflowRunId("run-neutral");
+        WorkflowTypes.RunStatus status = new WorkflowTypes.RunStatus(
+                runId, "COMPLETED", 2, 2, 17L, startedAt, startedAt.plusMillis(17));
+        WorkflowTypes.RunResponse response = new WorkflowTypes.RunResponse(
+                runId, "workflow.beta", status, Map.of("result", "ok"), null, 17L, startedAt.plusMillis(17));
+
+        String runNodeId = service.recordExecutionRun("agent-b", response).await().indefinitely();
+
+        Node runNode = graphStore.nodes.get(runNodeId);
+        assertThat(runNode.getProperty("runId")).isEqualTo("run-neutral");
+        assertThat(runNode.getProperty("workflowId")).isEqualTo("workflow.beta");
+        assertThat(runNode.getProperty("agentId")).isEqualTo("agent-b");
+        assertThat(runNode.getProperty("status")).isEqualTo("COMPLETED");
+        assertThat(runNode.getProperty("startTime")).isEqualTo(startedAt.toString());
+        assertThat(runNode.getProperty("durationMs")).isEqualTo(17L);
         assertThat(graphStore.relationships)
                 .extracting(Relationship::getType)
                 .contains("EXECUTED_RUN");
