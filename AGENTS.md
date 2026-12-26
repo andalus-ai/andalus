@@ -8,6 +8,13 @@ This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GU
 - Portable contracts and reusable domain-neutral capabilities belong under `framework/`; concrete execution, adapters, integrations, APIs, CLI, deployment and operational wiring belong in their corresponding repository modules.
 - Do not create a second public contract in Runtime when Framework already owns that concept. If a contract is missing, review the Framework change first.
 
+## Maven publication ownership
+
+- `andalus-ai/andalus` is the canonical source, Maven reactor, and publisher for Framework and Runtime artifacts. Do not publish new artifacts from the archived `andalus-ai/andalus-framework` repository.
+- Keep release and snapshot distribution endpoints aligned with the active root publisher (`https://maven.pkg.github.com/andalus-ai/andalus`) and Maven server id `github`.
+- Before changing artifact coordinates, package endpoints, or release workflows, inspect internal and external consumers and document a compatibility/migration plan. Never delete legacy package versions as a cleanup shortcut.
+- Run `python3 scripts/verify-canonical-publication.py` after changes to the root POM or Maven publish workflow.
+
 ## Before changing code
 
 1. Inspect the target module's `pom.xml`, README, source packages and tests.
