@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -105,8 +106,8 @@ public class ReActAgent extends BaseReActAgent {
             return;
         }
 
-        AtomicReference<String> currentToolId   = new AtomicReference<>();
-        AtomicReference<String> currentToolName = new AtomicReference<>();
+        // Correlate interleaved provider tool events by their exact call IDs.
+        Map<String, String> toolNamesById = new ConcurrentHashMap<>();
         AtomicReference<String> stopReason = new AtomicReference<>();
         AtomicBoolean toolExecuted = new AtomicBoolean(false);
         StringBuilder assistantText = new StringBuilder();
@@ -125,11 +126,11 @@ public class ReActAgent extends BaseReActAgent {
 
                 } else if (event instanceof StreamEvent.ToolUseStart toolCall) {
                     listener.onToolCallStart(toolCall.id(), toolCall.name());
-                    currentToolId.set(toolCall.id());
-                    currentToolName.set(toolCall.name());
+                    toolNamesById.put(toolCall.id(), toolCall.name());
 
                 } else if (event instanceof StreamEvent.ToolUseEnd toolEnd) {
-                    if (handleToolEnd(toolEnd, currentToolName.get(), userInput, listener, stepCount, assistantText)) {
+                    String toolName = toolNamesById.remove(toolEnd.id());
+                    if (handleToolEnd(toolEnd, toolName, userInput, listener, stepCount, assistantText)) {
                         toolExecuted.set(true);
                     }
 
