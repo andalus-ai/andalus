@@ -191,6 +191,11 @@ public class ReActAgent extends BaseReActAgent {
                     } else if (stopReason.get() != null) {
                         pauseBridge.onExecutionCompleted();
                         listener.onDone(stopReason.get());
+                    } else {
+                        // The provider operation has quiesced but did not emit a
+                        // terminal event. A failed/withdrawn pause must still
+                        // advance the loop instead of stranding RUNNING execution.
+                        executeLoop(userInput, listener, stepCount + 1);
                     }
                 }
                 return;
