@@ -18,6 +18,7 @@ import tech.kayys.andalus.agent.AndalusAgentListener;
 import tech.kayys.andalus.agent.PermissionDecision;
 import tech.kayys.andalus.json.JsonValue;
 import tech.kayys.andalus.provider.ChatMessage;
+import tech.kayys.andalus.provider.ConversationSnapshot;
 import tech.kayys.andalus.provider.Provider;
 import tech.kayys.andalus.provider.StreamEvent;
 import tech.kayys.andalus.provider.ToolSpec;
@@ -86,6 +87,12 @@ class ReActAgentConversationHistoryTest {
         ContentPartAssertions.assertToolUse(secondRequestHistory.get().get(1),
                 "provider-call-42", "lookup", "weather");
         ContentPartAssertions.assertToolResult(secondRequestHistory.get().get(2), "provider-call-42");
+
+        ConversationSnapshot snapshot = ConversationSnapshot.capture(storedHistory, null);
+        List<ChatMessage> restored = ConversationSnapshot.fromValue(snapshot.toValue()).restore(null);
+        assertEquals(3, restored.size());
+        ContentPartAssertions.assertToolUse(restored.get(1), "provider-call-42", "lookup", "weather");
+        ContentPartAssertions.assertToolResult(restored.get(2), "provider-call-42");
     }
 
     private static final class ContentPartAssertions {
