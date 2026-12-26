@@ -643,8 +643,7 @@ This audit inspects the current Framework message/memory contracts and the merge
 
 ### Tool-call transcript and identity gaps
 
-- `ReActAgent` currently keeps the active tool ID/name in callback-local AtomicReferences. The tool ID is not carried into a typed loop cursor.
-- The current handler appends a `ToolResult` message after execution, but does not append the corresponding assistant `ToolUse` content to memory. A restored transcript may therefore omit the model's tool request even though it contains the result.
+- This was the source-audit state before the transcript-capture implementation merged in PR #402. The current loop now records assistant `ToolUse` before dispatch and matching `ToolResult` after the known outcome (see section 23). The active tool-name correlation still needs to be keyed by provider-emitted call ID rather than a single mutable callback-local slot; see section 24.
 - `buildInvocation` creates an anonymous `ToolInvocation` whose default `invocationId()` is based on `System.nanoTime()`; this is not a stable recovery identity. The provider's `toolEnd.id()` is the stable tool-call identity available at this boundary and must be preserved explicitly.
 - The current safe point is reached after the provider stream and nested tool callback complete. The cursor must represent the exact post-tool-result history and next model-step position; it must not replay the original user prompt, a completed tool, or a result append.
 
@@ -729,3 +728,12 @@ The Runtime integration slice is implemented on branch `feat/m1-4-runtime-persis
 ### CI dependency blocker observed before this slice
 
 The merged PR #398 workflow run `51904304887` failed before the Runtime Core module was reached. Maven stopped in `andalus-inference-provider-bridge-quarkus` because `AndalusInferenceRuntimeProducer` passes the `InferenceRuntime` interface where `DefaultInferenceRuntime` is required (source lines 47 and 68 in that run); Runtime Core and its tests were skipped. This is an existing reactor compile blocker outside the transcript changes. Do not interpret that workflow as validating or rejecting this slice; rerun targeted Framework Agent and Runtime Core tests after the bridge compilation issue is corrected.
+
+
+## 24. M1.4 provider tool-call ID correlation hardening (2026-12-27)
+
+The transcript-capture implementation in PR #402 preserves the provider-emitted ID in each assistant `ToolUse` and corresponding `ToolResult`. A follow-up source review found a separate interleaving defect: `ReActAgent` retained only one mutable current tool name while consuming provider events. If a provider emits multiple `ToolUseStart` events before their corresponding `ToolUseEnd` events, an earlier end event could be dispatched using the most recently observed tool name.
+
+The correction associates each start event's tool name with its exact provider call ID and removes that mapping when the matching end event arrives. A regression test emits two starts before either end and verifies that both ToolUse names, tool dispatches and ToolResult IDs remain paired.
+
+This hardening is not a durable tool invocation ledger and does not establish exactly-once execution. It also does not implement grouped parallel tool-call message semantics: the current callback path still handles each completed tool event synchronously. The typed continuation cursor, pending-call semantics, side-effect reconciliation and resume gates remain unchanged.
