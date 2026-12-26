@@ -117,6 +117,20 @@ class ConversationSnapshotTest {
     }
 
     @Test
+    void rejectsCredentialLikeKeysWhenDecodingPersistedSnapshotValues() {
+        Map<String, Object> toolUse = Map.of(
+                "type", "tool_use",
+                "id", "call-19",
+                "name", "lookup",
+                "input", Map.of("nested", Map.of("client_secret", "must-not-be-restored")),
+                "metadata", Map.of());
+        Map<String, Object> message = Map.of("role", "ASSISTANT", "parts", List.of(toolUse));
+        Map<String, Object> snapshot = Map.of("schemaVersion", 1, "messages", List.of(message));
+
+        assertThrows(IllegalArgumentException.class, () -> ConversationSnapshot.fromValue(snapshot));
+    }
+
+    @Test
     void allowsNonCredentialTokenAccountingKeys() {
         ChatMessage message = new ChatMessage(ChatMessage.Role.ASSISTANT,
                 List.of(new ContentPart.Text("completed",
