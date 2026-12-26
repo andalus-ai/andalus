@@ -552,3 +552,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A safe-point cursor must identify the exact post-operation transcript and next model step. Never replay the original user prompt, completed tool calls or completed results.
 - Restore memory before a dedicated continuation entry point. Do not implement resume by calling send() or the normal PENDING execution path.
 - Keep resume() fail-closed until transcript round-trip, tool-call/result pairing, artifact handling, no-replay, dependency resolution and process-restart tests pass.
+## Runtime Core plugin composition
+
+- Use `runtime/andalus-runtime-core` as the only CDI composition root for the current plugin installation path.
+- Reuse the Framework `DefaultPluginRegistry`, `DefaultPluginLifecycleManager`, `PluginLifecycleCoordinator`, `RuntimePluginLoader`, and `RuntimePluginManager`; do not add parallel registry or lifecycle implementations.
+- The source-aware inference producer and `RuntimePluginManager` must resolve the same authoritative `PluginRegistry` bean.
+- Publish plugin-owned inference providers only after activation and only from exact `Plugin.extensions()` membership. Do not infer ownership from class name, package, ServiceLoader, bean name, or logical provider ID.
+- Before stopping a plugin dependency closure, close admission on every owned inference adapter, unregister exact wrapper instances, and drain in-flight calls before plugin teardown. A timeout/interruption vetoes shutdown; retain ownership until confirmed stop.
+- Keep non-plugin CDI providers in the global composition. Do not package one provider instance as both a global CDI provider and plugin-owned extension unless it is present in the authoritative registry before inference composition.
+- The in-memory plugin registry is not a durable installation catalog. Do not claim restart-safe plugin installation without a trusted persistent inventory, artifact verification, and restoration path.
+- Read `docs/architecture/RUNTIME-PLUGIN-COMPOSITION.md` and `docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md` before changing this composition.

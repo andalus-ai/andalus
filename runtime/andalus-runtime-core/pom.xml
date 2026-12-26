@@ -260,6 +260,12 @@
       <artifactId>andalus-plugin-spi</artifactId>
       <version>${project.version}</version>
     </dependency>
+    <!-- Runtime-owned lifecycle integration for dynamically managed inference providers. -->
+    <dependency>
+      <groupId>tech.kayys.andalus</groupId>
+      <artifactId>andalus-inference-provider-bridge-quarkus</artifactId>
+      <version>${project.version}</version>
+    </dependency>
 
     <!-- Aqli SDK facade — discovers local or remote implementation at runtime - optional -->
     <dependency>
