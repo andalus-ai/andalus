@@ -116,6 +116,51 @@ class ReActAgentConversationHistoryTest {
         assertEquals("hello", memory.getHistory().get(1).textOnly());
     }
 
+    @Test
+    void failedPauseCommitDoesNotStrandTheRunningReActLoop() {
+        AtomicInteger providerCalls = new AtomicInteger();
+        Provider provider = new Provider() {
+            @Override public String id() { return "failed-pause-commit-test"; }
+
+            @Override
+            public void streamChat(List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
+                    double temperature, int maxTokens, Consumer<StreamEvent> onEvent) throws IOException, InterruptedException {
+                if (providerCalls.getAndIncrement() == 0) {
+                    onEvent.accept(new StreamEvent.TextDelta("partial"));
+                } else {
+                    onEvent.accept(new StreamEvent.TextDelta("continued"));
+                    onEvent.accept(new StreamEvent.MessageStop("end_turn"));
+                }
+            }
+        };
+
+        AtomicInteger safePointAttempts = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicBoolean pauseRequested = new java.util.concurrent.atomic.AtomicBoolean(true);
+        InMemoryChatMessageMemory memory = new InMemoryChatMessageMemory();
+        ReActAgent agent = new ReActAgent();
+        agent.setProvider(provider);
+        agent.setMemory(memory);
+        agent.setPauseBridge(new BaseReActAgent.PauseBridge() {
+            @Override public boolean tryBeginProviderOperation() { return true; }
+            @Override public boolean isPauseRequested() { return pauseRequested.get(); }
+            @Override public boolean onSafePoint(int completedModelSteps) {
+                safePointAttempts.incrementAndGet();
+                pauseRequested.set(false);
+                return false;
+            }
+            @Override public void onExecutionCompleted() {}
+        });
+
+        AtomicInteger done = new AtomicInteger();
+        agent.send("start", listener(done));
+
+        assertEquals(2, providerCalls.get());
+        assertEquals(1, safePointAttempts.get());
+        assertEquals(1, done.get());
+        assertEquals(List.of("start", "partial", "continued"),
+                memory.getHistory().stream().map(ChatMessage::textOnly).toList());
+    }
+
     private static AndalusAgentListener listener(AtomicInteger done) {
         return new AndalusAgentListener() {
             @Override public void onTextDelta(String value) {}
