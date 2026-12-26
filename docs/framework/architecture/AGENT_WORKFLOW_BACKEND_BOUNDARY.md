@@ -1,0 +1,32 @@
+# Agent workflow backend boundary
+
+Date: 2026-12-26
+Status: Additive migration step
+Scope: agent workflow application facade
+
+## Finding
+
+The repository already defines the backend-neutral `WorkflowBackend` SPI and a Gamelan adapter. However, the legacy `AgentGamelanService` still injects and calls `GamelanClient` directly for most run operations. This leaves application orchestration coupled to Gamelan even though the backend abstraction exists.
+
+## Decision
+
+Introduce `AgentWorkflowService` as the backend-neutral application-facing facade. It depends only on `WorkflowBackend` and Andalus `WorkflowTypes`. New agent-facing workflow operations should use this service, not a vendor SDK client.
+
+The facade supports create, create-and-start, start, suspend, resume, cancel, signal, status, history, tenant-scoped listing, and active-run counting. Create-and-start is deliberately sequential: the backend's created run identifier is used for the subsequent start call.
+
+## Compatibility
+
+- Keep `AgentGamelanService` and its existing public methods unchanged during this migration.
+- Do not remove Gamelan SDK dependencies while the legacy service and public SDK-typed methods still require them.
+- Do not silently convert or discard Gamelan-specific fields in legacy response types.
+- Migrate consumers to `AgentWorkflowService` incrementally; only consider removing the legacy service and direct SDK dependency after repository-wide usage and compatibility review.
+
+## Tenant and input handling
+
+Every create and list operation requires an explicit non-blank tenant identifier. Listing validates page and size before delegating. Tenant authorization and enforcement remain responsibilities of the configured backend/transport; this facade does not fetch unscoped data and filter it locally.
+
+Create inputs are copied into an immutable map before crossing the SPI boundary. Null input maps become empty maps.
+
+## Ownership
+
+Andalus owns the application-facing workflow contract and in-process graph execution. Gamelan remains an optional durable/distributed workflow backend. This facade does not introduce a second workflow engine, persistence layer, scheduler, or Gamelan-specific behavior.
