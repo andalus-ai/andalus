@@ -204,6 +204,43 @@ class GamelanBackendAdapterTest {
     }
 
     @Test
+    void preservesRunLabelsAsBackendNeutralMetadataWhenListingRuns() {
+        GamelanClient client = mock(GamelanClient.class);
+        WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
+        QueryRunsBuilder query = mock(QueryRunsBuilder.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        RunResponse sdkResponse = mock(RunResponse.class);
+
+        when(sdkResponse.getRunId()).thenReturn("run-agent");
+        when(sdkResponse.getWorkflowId()).thenReturn("workflow.agent");
+        when(sdkResponse.getStatus()).thenReturn("COMPLETED");
+        when(sdkResponse.getLabels()).thenReturn(Map.of(
+                "agentId", "agent-a",
+                "initiatedBy", "agent-runtime"));
+
+        when(client.config()).thenReturn(config);
+        when(client.runs()).thenReturn(runs);
+        when(runs.query()).thenReturn(query);
+        when(query.page(0)).thenReturn(query);
+        when(query.size(25)).thenReturn(query);
+        when(query.execute()).thenReturn(Uni.createFrom().item(List.of(sdkResponse)));
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        var result = adapter.listRuns("tenant-a", 25).await().indefinitely();
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).metadata())
+                .containsEntry("agentId", "agent-a")
+                .containsEntry("initiatedBy", "agent-runtime");
+
+        adapter.shutdown();
+    }
+
+    @Test
     void listsRequestedPageUsingTenantScopedSdkQuery() {
         GamelanClient client = mock(GamelanClient.class);
         WorkflowRunOperations runs = mock(WorkflowRunOperations.class);
