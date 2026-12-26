@@ -354,7 +354,12 @@ public record ConversationSnapshot(int schemaVersion, List<Message> messages) {
         }
     }
 
-    private static void validateText(String value, String name) {\n        Objects.requireNonNull(value, name);\n        if (value.length() > MAX_TEXT_CHARS) throw new IllegalArgumentException(name + " exceeds snapshot limit");\n    }\n\n    private static void requireNonBlank(String value, String name) {
+    private static void validateText(String value, String name) {
+        Objects.requireNonNull(value, name);
+        if (value.length() > MAX_TEXT_CHARS) throw new IllegalArgumentException(name + " exceeds snapshot limit");
+    }
+
+    private static void requireNonBlank(String value, String name) {
         Objects.requireNonNull(value, name);
         if (value.isBlank()) throw new IllegalArgumentException(name + " cannot be blank");
         if (value.length() > MAX_TEXT_CHARS) throw new IllegalArgumentException(name + " exceeds snapshot limit");
