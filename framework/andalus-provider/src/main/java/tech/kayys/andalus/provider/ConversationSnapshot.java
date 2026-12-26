@@ -49,6 +49,8 @@ public record ConversationSnapshot(int schemaVersion, List<Message> messages) {
         List<Message> messages = new ArrayList<>(history.size());
         for (ChatMessage message : history) {
             Objects.requireNonNull(message, "history contains a null message");
+            Objects.requireNonNull(message.role, "message role");
+            Objects.requireNonNull(message.content, "message content");
             List<Part> parts = new ArrayList<>(message.content.size());
             for (ContentPart part : message.content) {
                 parts.add(capturePart(Objects.requireNonNull(part, "history contains a null content part"),
@@ -239,7 +241,7 @@ public record ConversationSnapshot(int schemaVersion, List<Message> messages) {
             if (value instanceof List<?> list) {
                 List<Object> copy = new ArrayList<>(list.size());
                 for (int i = 0; i < list.size(); i++) copy.add(safeValue(list.get(i), path + "[" + i + "]", depth + 1, visiting));
-                return List.copyOf(copy);
+                return Collections.unmodifiableList(copy);
             }
             throw new IllegalArgumentException("Unsupported metadata value at " + path + ": " + value.getClass().getName());
         } finally {
@@ -308,7 +310,7 @@ public record ConversationSnapshot(int schemaVersion, List<Message> messages) {
 
     public record TextPart(String text, Map<String, Object> metadata) implements Part {
         public TextPart {
-            Objects.requireNonNull(text, "text");
+            validateText(text, "text");
             metadata = safeMap(metadata, "text.metadata");
         }
     }
@@ -334,7 +336,7 @@ public record ConversationSnapshot(int schemaVersion, List<Message> messages) {
             Map<String, Object> metadata) implements Part {
         public ToolResultPart {
             requireNonBlank(toolUseId, "toolUseId");
-            Objects.requireNonNull(content, "content");
+            validateText(content, "toolResult.content");
             metadata = safeMap(metadata, "toolResult.metadata");
         }
     }
