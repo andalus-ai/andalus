@@ -3,11 +3,11 @@ package tech.kayys.andalus.agent.integration.gamelan.graph;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
 import tech.kayys.gamelan.engine.run.RunResponse;
+import tech.kayys.andalus.agent.spi.WorkflowTypes;
 import tech.kayys.andalus.graph.GraphStatistics;
 import tech.kayys.andalus.graph.GraphStore;
 import tech.kayys.andalus.graph.Node;
 import tech.kayys.andalus.graph.Relationship;
-import tech.kayys.andalus.agent.spi.WorkflowTypes;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -74,7 +74,6 @@ class WorkflowGraphServiceTest {
                 .extracting(Relationship::getType)
                 .contains("EXECUTED_RUN");
     }
-
 
     @Test
     void recordsExecutionRunUsingAndalusWorkflowContracts() {

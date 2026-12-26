@@ -5,11 +5,11 @@ import io.smallrye.mutiny.Uni;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
-import tech.kayys.gamelan.engine.run.RunResponse;
+import tech.kayys.andalus.agent.spi.WorkflowTypes;
 import tech.kayys.andalus.graph.GraphStore;
 import tech.kayys.andalus.graph.Node;
 import tech.kayys.andalus.graph.Relationship;
-import tech.kayys.andalus.agent.spi.WorkflowTypes;
+import tech.kayys.gamelan.engine.run.RunResponse;
 
 import java.time.Instant;
 import java.util.*;
