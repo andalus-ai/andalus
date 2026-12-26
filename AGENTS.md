@@ -549,6 +549,7 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not pass ChatMessage, ContentPart, Artifact or arbitrary framework objects directly to CheckpointValueCodec. Define an explicit, versioned DTO algebra and encode only allow-listed primitive/map/list values.
 - Preserve text, ToolUse, ToolResult, metadata and durable artifact references. Never silently flatten, omit or replace unsupported content; fail closed when a durable authorized artifact reference cannot be established.
 - Preserve the provider-emitted tool-call ID and append the assistant ToolUse event before the corresponding ToolResult. Do not use nanoTime/random post-dispatch invocation IDs as recovery identity.
+- Correlate every `ToolUseStart` and `ToolUseEnd` by the exact provider-emitted call ID; never keep only one mutable current tool name when a provider can interleave calls.
 - A safe-point cursor must identify the exact post-operation transcript and next model step. Never replay the original user prompt, completed tool calls or completed results.
 - Restore memory before a dedicated continuation entry point. Do not implement resume by calling send() or the normal PENDING execution path.
 - Keep resume() fail-closed until transcript round-trip, tool-call/result pairing, artifact handling, no-replay, dependency resolution and process-restart tests pass.
