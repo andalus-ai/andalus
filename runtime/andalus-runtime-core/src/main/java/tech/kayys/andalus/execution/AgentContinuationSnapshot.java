@@ -96,6 +96,37 @@ public record AgentContinuationSnapshot(
             throw new IllegalArgumentException(
                     "Agent continuation executionId does not match lifecycle checkpoint");
         }
+
+        // A continuation snapshot is executable only when its tenant and
+        // principal binding match the lifecycle checkpoint. These checks do
+        // not replace fresh authorization at resume time.
+        requireCheckpointIdentity(checkpoint, "tenantId", tenantId);
+        requireCheckpointIdentity(checkpoint, "agentId", agentId);
+        requireCheckpointIdentity(checkpoint, "principalType", principalType);
+        requireCheckpointIdentity(checkpoint, "principalId", ownerSubject);
+
+        Object rawCursor = checkpoint.metadata().get(REACT_CURSOR_METADATA_KEY);
+        if (rawCursor == null) {
+            throw new IllegalArgumentException("Lifecycle checkpoint is missing its typed ReAct cursor");
+        }
+        ReactCursor checkpointCursor = ReactCursor.fromMetadataValue(rawCursor);
+        if (!cursor.equals(checkpointCursor)) {
+            throw new IllegalArgumentException(
+                    "Agent continuation cursor does not match lifecycle checkpoint cursor");
+        }
+    }
+
+    private static void requireCheckpointIdentity(
+            ExecutionCheckpoint checkpoint, String metadataKey, String expected) {
+        Object rawValue = checkpoint.metadata().get(metadataKey);
+        if (!(rawValue instanceof String actual) || actual.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Lifecycle checkpoint is missing required identity metadata: " + metadataKey);
+        }
+        if (!expected.equals(actual)) {
+            throw new IllegalArgumentException(
+                    "Agent continuation " + metadataKey + " does not match lifecycle checkpoint");
+        }
     }
 
     public Map<String, Object> toMetadataValue() {

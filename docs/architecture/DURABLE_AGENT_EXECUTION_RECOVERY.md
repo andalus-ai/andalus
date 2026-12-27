@@ -810,3 +810,13 @@ The cursor has its own schema version and strict decoder. Unknown cursor version
 This is an incremental continuation-position contract, not a complete recovery payload. It does not prove that dependencies can be resolved after restart, authorize replay, reconcile tool side effects, or restore the ReAct loop. `resume()` remains fail-closed.
 
 A Runtime integration regression test asserts the cursor's transcript boundary, completed-step count, safe-point kind and absence of a pending operation in the PAUSED checkpoint.
+
+
+
+## M1.5 continuation-to-checkpoint identity binding (2026-12-27)
+
+`AgentContinuationSnapshot.validateAgainst` now checks more than execution ID. It requires the lifecycle checkpoint to carry matching tenant ID, agent ID, principal type and principal subject metadata, and requires its separately persisted typed ReAct cursor to exactly equal the continuation snapshot cursor.
+
+This is an integrity/binding check, not an authorization decision. A future resume path must still re-authorize the current principal, verify current tenant access, resolve immutable host/agent/provider/tool revisions, and reconcile side effects. Missing identity or cursor evidence fails closed; the method does not fill gaps from defaults or infer identity from the serialized transcript.
+
+Regression tests cover matching identity, a different principal, a different cursor, and missing checkpoint identity evidence. Legacy continuation schemas remain decodable; they cannot pass this stricter lifecycle binding check unless the corresponding checkpoint evidence exists.

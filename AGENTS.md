@@ -636,3 +636,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Use `BETWEEN_PROVIDER_OPERATIONS` only when the provider stream and nested tool callbacks have terminated and the next loop action is a model operation.
 - Keep pending operation identity null unless a real durable operation ledger supplies it. Never infer pending tool IDs from transcript shape.
 - Treat the cursor as descriptive continuation state, not proof of resumability. Keep `resume()` fail-closed until immutable dependency resolution, side-effect reconciliation, a restoration entry point, and process-restart tests are complete.
+
+
+
+## Continuation checkpoint binding guardrails
+
+- Before considering any continuation payload, bind it to the lifecycle checkpoint's execution ID, tenant ID, agent ID, principal type and principal subject.
+- Require the typed ReAct cursor stored on the lifecycle checkpoint to match the cursor embedded in the continuation snapshot exactly.
+- Missing or mismatched identity/cursor evidence must fail closed; never reconstruct it from transcript content or defaults.
+- These checks establish checkpoint integrity only. Always re-authorize the current caller and re-resolve immutable definitions and dependencies before any resumed execution.
