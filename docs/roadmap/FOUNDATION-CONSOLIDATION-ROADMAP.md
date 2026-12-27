@@ -587,3 +587,35 @@ The root monorepo is the single publishing authority. Framework and Runtime rema
 - CI rejects a root publisher missing GitHub Packages write permission, Maven server credentials or the deploy invocation.
 - New releases have one authoritative source and publisher.
 - Legacy packages remain available until consumer migration is demonstrated.
+
+
+### FND-013 — Explicit Maven child project-version declarations need evidence-led classification
+
+**Status:** Report-only source-POM audit added; effective-model and consumer validation remain open  
+**Priority:** P1 — publication and compatibility governance
+
+**Evidence and implementation**
+
+- Added `scripts/audit_maven_project_versions.py`, a standard-library source-POM scanner.
+- Added focused unit tests for inherited versions, exact redundant declarations, literal overrides, differing property expressions, standalone roots, and malformed POMs.
+- CI runs the scanner and emits JSON/Markdown governance reports. Findings do not fail the build.
+- Classifications distinguish root/standalone baselines, inherited versions, exact repeated parent expressions, literal overrides, expression divergence, unresolved parent versions, and invalid POMs.
+
+**Decision**
+
+Do not bulk-normalize child POM versions. A child version may represent a deliberate publication boundary; property expressions cannot be reliably compared from raw XML alone. Preserve all coordinates and declarations until effective-POM output, package publication history, and downstream consumer requirements are reviewed.
+
+**Remaining work**
+
+- [ ] Review the generated report and classify every literal override and expression divergence with owner and rationale.
+- [ ] Generate effective POMs for the full supported reactor and compare resolved child/parent versions.
+- [ ] Inventory published coordinates and external consumers before any coordinate/version normalization.
+- [ ] Add an explicit, reviewed exception manifest only after the initial classifications are understood.
+- [ ] Promote selected invariants to blocking CI only when false positives and legitimate independent versions are accounted for.
+
+**Acceptance criteria**
+
+- Every intentional child version override has a documented reason and consumer/publication boundary.
+- Every redundant declaration is removed only after compatibility review and build evidence.
+- No artifact coordinate or published version changes without a migration plan.
+- CI report accurately distinguishes source declarations from Maven's resolved effective model.
