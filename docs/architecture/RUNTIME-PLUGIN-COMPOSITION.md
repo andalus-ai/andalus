@@ -37,9 +37,12 @@ that activation. Logical provider IDs remain distinct from plugin IDs.
 
 Before a dependency closure is stopped, the observer closes admission for every affected
 adapter, unregisters each exact wrapper (so a stale callback cannot remove a replacement),
-and waits for in-flight calls to drain. The default drain deadline is 30 seconds. A timeout
-or interruption vetoes plugin shutdown; it does not close the underlying provider. Handles
-remain owned until the coordinator reports successful plugin stop through `afterStopped`.
+and waits for in-flight calls to drain. The default drain deadline is 30 seconds for the entire dependency shutdown closure, not
+per provider. A timeout or interruption vetoes plugin shutdown; it does not close the
+underlying provider. Partial registration rollback follows the same rule: adapters that
+cannot be drained remain owned so the coordinator's pre-stop callback can retry the drain.
+Handles remain owned until the coordinator reports successful plugin stop through
+`afterStopped`.
 
 ## Source policy and limitations
 
@@ -63,8 +66,9 @@ sources and follow the plugin-owned path.
 The Runtime Core observer tests cover activation publication, shutdown withdrawal/drain,
 and plugins without inference extensions. The Runtime Core Quarkus component test verifies
 that PluginRegistry and MutablePluginRegistry resolve to the same instance, that plugin
-management receives the coordinated lifecycle manager, and that DefaultInferenceRuntime
-and InferenceRuntime resolve to the same dispatch instance. The Framework producer tests
+management receives the coordinated lifecycle manager, that DefaultInferenceRuntime
+and InferenceRuntime resolve to the same dispatch instance, and that activating/disabling
+a plugin publishes and withdraws its owned inference provider through the composed lifecycle. The Framework producer tests
 cover exact-instance exclusion and preservation of non-plugin CDI providers.
 
 The component test is committed but has not yet been observed passing in CI. A successful
