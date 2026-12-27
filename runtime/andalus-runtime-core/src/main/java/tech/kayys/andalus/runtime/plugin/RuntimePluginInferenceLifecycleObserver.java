@@ -30,7 +30,6 @@ public class RuntimePluginInferenceLifecycleObserver
 
     private final DefaultInferenceRuntime inferenceRuntime;
     private final PluginInferenceProviderResolver resolver;
-    private final Duration drainTimeout;
     private final long drainTimeoutNanos;
     private final ReentrantLock ownershipLock = new ReentrantLock();
     private final ConcurrentMap<String, List<RegisteredAdapter>> adaptersByPlugin =
@@ -47,11 +46,11 @@ public class RuntimePluginInferenceLifecycleObserver
             Duration drainTimeout) {
         this.inferenceRuntime = java.util.Objects.requireNonNull(inferenceRuntime);
         this.resolver = java.util.Objects.requireNonNull(resolver);
-        this.drainTimeout = java.util.Objects.requireNonNull(drainTimeout);
-        if (drainTimeout.isNegative() || drainTimeout.isZero()) {
+        Duration requiredTimeout = java.util.Objects.requireNonNull(drainTimeout);
+        if (requiredTimeout.isNegative() || requiredTimeout.isZero()) {
             throw new IllegalArgumentException("drainTimeout must be positive");
         }
-        this.drainTimeoutNanos = drainTimeout.toNanos();
+        this.drainTimeoutNanos = requiredTimeout.toNanos();
     }
 
     @Override
