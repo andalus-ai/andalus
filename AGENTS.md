@@ -681,6 +681,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A stable logical ID is not tenant authorization. Keep tenant-scoped resolution and current-caller authorization at the host boundary.
 
 
+## Durable execution identity metadata
+
+- Preserve the existing `agentId` lifecycle metadata contract; it is currently supplied by `AgentToolExecutionContext` and may feed application-owned workspace resolution.
+- Persist the stable logical agent key separately as `andalus.runtime.logical-agent-id` from `AgentDefinition.identity().id()`.
+- Persist the generated definition resource instance ID separately as `andalus.runtime.agent-definition-resource-id` from `AgentDefinition.id()`; never treat it as a restart-stable key or immutable revision.
+- Do not use a logical agent ID as tenant authorization. Resume must re-resolve within the tenant and re-authorize the current caller.
+- These metadata additions do not make a paused checkpoint executable. Keep continuation restoration fail-closed until dependency pinning, authorization, fencing and side-effect reconciliation are complete.
 ## Embedding consumer compatibility guardrails
 
 - Treat `framework/andalus-knowledge:VectorKnowledgeSource` and `runtime/andalus-rag-runtime:EmbeddingServiceRagEmbedder` as confirmed internal consumers of the current embedding API.
