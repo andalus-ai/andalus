@@ -1,6 +1,7 @@
 package tech.kayys.andalus.model.catalog;
 
 import tech.kayys.andalus.inference.catalog.ModelCatalogSnapshot;
+import tech.kayys.andalus.inference.catalog.ModelCatalogReader;
 import tech.kayys.andalus.inference.catalog.ModelDescriptor;
 import tech.kayys.andalus.inference.catalog.ModelDescriptorBatch;
 import tech.kayys.andalus.inference.catalog.ModelDescriptorSource;
@@ -43,7 +44,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * and provider-availability concerns.</p>
  */
 @ApplicationScoped
-public class ModelCatalogManager {
+public class ModelCatalogManager implements ModelCatalogReader {
 
     private final List<RegisteredSource> sources;
     private final Duration sourceTimeout;
@@ -92,6 +93,7 @@ public class ModelCatalogManager {
     }
 
     /** Returns the currently published immutable snapshot without blocking. */
+    @Override
     public ModelCatalogSnapshot snapshot() {
         return current.get();
     }

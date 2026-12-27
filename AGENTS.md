@@ -1,17 +1,24 @@
 # Repository guidance for AI coding agents
 
-This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GUIDELINES.md` before making architectural or cross-module changes.
+This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GUIDELINES.md` before making Framework contract or cross-layer architectural changes.
 
 ## Repository role
 
-- This repository contains the deployable/runtime side of Andalus: concrete execution, adapters, integrations, APIs, CLI, deployment and operational wiring.
-- Reusable contracts and implementation-neutral abstractions belong in `andalus-framework` unless an existing, documented boundary says otherwise.
-- Do not create a second public contract in the runtime when the framework already owns that concept. If a contract is missing, propose and review the framework change first.
+- This repository contains both the reusable Framework and deployable Runtime as logically separated Maven layers.
+- Portable contracts and reusable domain-neutral capabilities belong under `framework/`; concrete execution, adapters, integrations, APIs, CLI, deployment and operational wiring belong in their corresponding repository modules.
+- Do not create a second public contract in Runtime when Framework already owns that concept. If a contract is missing, review the Framework change first.
+
+## Maven publication ownership
+
+- `andalus-ai/andalus` is the canonical source, Maven reactor, and publisher for Framework and Runtime artifacts. Do not publish new artifacts from the archived `andalus-ai/andalus-framework` repository.
+- Keep release and snapshot distribution endpoints aligned with the active root publisher (`https://maven.pkg.github.com/andalus-ai/andalus`) and Maven server id `github`.
+- Before changing artifact coordinates, package endpoints, or release workflows, inspect internal and external consumers and document a compatibility/migration plan. Never delete legacy package versions as a cleanup shortcut.
+- Run `python3 scripts/verify-canonical-publication.py` after changes to the root POM or Maven publish workflow.
 
 ## Before changing code
 
 1. Inspect the target module's `pom.xml`, README, source packages and tests.
-2. Trace callers and implementations across both repositories for public API or lifecycle changes.
+2. Trace callers and implementations across Framework and Runtime modules for public API or lifecycle changes.
 3. Check whether the target module is part of the root Maven reactor. Some modules may be intentionally excluded; do not silently enable them.
 4. Prefer the smallest change that fixes the problem. Avoid unrelated refactors and broad dependency upgrades.
 5. Never assume a dependency, service, database, broker or external provider is available in every deployment.
@@ -26,13 +33,27 @@ This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GU
 - Treat checkpoints, retries, cancellation, approval and resumption as durable lifecycle concerns; document their consistency and idempotency behavior.
 - Do not log prompts, secrets, credentials, tokens, personal data or full tool payloads by default.
 
+## Neutral platform and optional integration rules
+
+- Andalus is a neutral agentic platform. Do not make Framework or the default Runtime distribution depend on a particular application/product, inference engine, workflow engine, database, broker, vector store, identity provider, or local developer tool.
+- AQLI, Gamelan, MCP, storage engines, provider implementations, and other infrastructure integrations remain optional adapters. Keep their types and dependency graphs out of generic contracts and the base SDK unless the contract is genuinely backend-neutral.
+- Generic discovery must use registered runtime services and declared descriptors. Never scan a developer's workspace, assume a source checkout layout, invoke a provider-specific CLI, or fabricate a default provider/model in a generic API.
+- Treat no provider configured as a valid minimal deployment. Distinguish empty, unavailable, stale, and failed catalog states; do not hide backend failure behind a synthetic provider.
+- Keep product catalogs, product-shell navigation, vertical workflows, tenant business rules, and domain persistence in consuming applications or clearly optional integration modules unless multiple unrelated consumers prove the abstraction belongs in Andalus.
+- Optional modules must be removable without startup-time network/process side effects, missing CDI beans, classpath linkage failures, or accidental transitive dependencies.
+- Anonymous/local-development invocation must be an explicit deployment policy. Production tenant-scoped operations fail closed when authenticated subject or tenant context is missing.
+- Pin external source bootstraps to immutable tags/commit SHAs for CI and release. Keep toolchain versions and dependency manifests consistent across CI, publish, release, and documentation workflows.
+- Before extracting or moving product/backend-specific code, trace public API consumers, dependency trees, persisted formats, and tests; provide a compatibility/deprecation plan.
+
 ## Java and Maven
 
 - Follow the Java version and Maven configuration declared by the repository; currently the parent POM targets Java 25.
 - Use the Maven Wrapper (`./mvnw`) rather than relying on a locally installed Maven version.
 - Keep dependency versions in parent dependency management/BOMs where practical. Do not add an ad-hoc version if the project already manages it.
 - Avoid adding direct dependencies to Quarkus or infrastructure libraries in modules that should remain framework-neutral.
-- Do not change artifact coordinates, publishing destinations, module membership or release versions without checking both repositories and documenting the migration.
+- Do not change artifact coordinates, publishing destinations, module membership or release versions without checking all affected modules and documenting the migration.
+- CI, publishing and Javadoc workflows must build Framework and Runtime through the root reactor; do not clone or install a second Framework repository. When an external consumer needs Framework artifacts, publish them from this repository's Framework modules using the shared version and release policy. Do not add new `tech.kayys.andalus:andalus-aqli-sdk` dependencies. The gRPC module does not need it; remaining legacy API/CLI consumers must be migrated separately. New AQLI integrations use canonical `tech.kayys.aqli` coordinates. The Framework A2UI module's `tech.kayys.andalus:andalus-aqli-sdk` dependency is a separate, currently unverified artifact (different group, artifact, package namespace, and build from AQLI's Gradle `tech.kayys.aqli` SDK); do not use it as evidence that AQLI publishes the legacy platform facade or as a dependency to restore.
+The Runtime repository itself also has no `andalus-aqli-sdk` reactor module or source producer, despite declarations in `api/andalus-sdk`, REST and CLI. Its historical package publication owner changed from `workkayys/andalus` to `andalus-ai/andalus`; the former source repository is unavailable for verification. Treat the 1.0.0-SNAPSHOT binary as externally sourced/unverified until an authenticated package inventory or original producer workflow is inspected. Do not remove remaining consumers or recreate the artifact based only on source-tree absence.
 
 ## Tests and quality
 
@@ -53,7 +74,7 @@ This file applies to the entire Andalus Runtime repository. Read `DEVELOPMENT_GU
 
 - Update the affected module README and examples when public behavior or configuration changes.
 - Document new configuration, permissions, external dependencies, operational implications and migration steps.
-- In the final change summary, list changed modules, tests actually run, known limitations and any required framework repository change.
+- In the final change summary, list changed modules, tests actually run, known limitations and any cross-layer migration required.
 
 
 ## Model orchestration ownership
@@ -67,7 +88,7 @@ The approved target architecture is documented in `docs/architecture/MODEL_ORCHE
 - Separate model capability, runtime capability, application requirement, and operational constraint. Capability claims must be backed by provider/runtime declarations and versioned metadata.
 - Keep provider credentials in a secrets facility; model/provider configuration stores references only. Do not log prompts, credentials, tokens, private content, or full tool payloads by default.
 - AQLI is an optional execution backend. It owns its local model inventory/lifecycle, inference execution, admission, scheduling, batching, hardware/device operations, and runtime telemetry. Aljabr owns reusable ML/compute primitives. Do not make Andalus depend on AQLI or Aljabr for all model invocation.
-- Before adding or changing public model contracts, inspect `andalus-framework` for the canonical contract owner. Runtime transport/CDI/provider implementations belong here; reusable transport-neutral contracts belong in the framework.
+- Before adding or changing public model contracts, inspect `framework/` for the canonical contract owner. Runtime transport/CDI/provider implementations belong here; reusable transport-neutral contracts belong in the framework.
 - Model workflow nodes may invoke authorized application tools, retrieval, deterministic computation, validation, and human approval. Model routing must not grant tool permissions.
 - Track requested and resolved provider/model/version, routing mode, policy decision, fallback reason, estimated and actual usage, and cost with tenant-aware privacy controls.
 - Keep implementation phased: contracts/taxonomy, registries, gateway/routing, policy/budgets, workflow DAG, adaptive orchestration, then ecosystem adoption. Do not claim a phase is implemented based on documentation alone.
@@ -160,16 +181,32 @@ Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for publ
 ## Coordinated Andalus foundation consolidation
 ## API and dependency governance
 
+## Platform REST and gRPC API ownership
+
+- The REST POM still declares `andalus-aqli-sdk`; the gRPC POM removed that dependency on 2026-12-10 while `AndalusGrpcService` retained its legacy AQLI/client/command/workbench imports. Do not infer that the remaining REST dependency is a verified owner of all those types: inspect the artifact/source before using it as a migration shortcut.
+- The Framework `andalus-command` module's exclusion from the default reactor and its parent mismatch predate the Wayang-to-Andalus rename; the same orphaned module existed as `wayang-command` before the rename.
+
+- Follow `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` before changing platform status/readiness, product catalog/profile, SDK-boundary, or command/workbench APIs.
+- REST `PlatformResource`/`CommandResource` and gRPC `AndalusGrpcService` currently share legacy `tech.kayys.andalus.client` / command / workbench facade types that are absent from the current Runtime source tree. Framework's `andalus-command` contains a legacy AQLI-bound facade and filtering helpers, not an authoritative host command registry. It is also absent from the default Framework Maven reactor; its child POM parent version is inconsistent with the inspected parent POM, and its imports have no declared dependencies in that POM. Do not consume it until its intended publication/build status and missing type ownership are resolved.
+- The current `tech.kayys.andalus.sdk.client.AndalusClient` is a different agent/provider/project/session SDK; it is not a replacement for platform status, readiness, product-profile, or command-discovery semantics.
+- Migrate REST and gRPC together over shared application services/ports owned by the domain/runtime layer. Keep transport adapters thin; Runtime Core must not depend on REST, gRPC, or the client SDK.
+- Establish authoritative status/readiness contributors, product-catalog ownership, SDK-boundary metadata source, command registry, authorization and tenant-scope behavior before implementing adapters.
+- Before defining aggregate readiness, inventory every current MicroProfile `@Readiness` and `@Liveness` contributor across runtime modules, including exact response names, registration gates, optional-capability semantics and failure-data redaction. Do not treat diagnostic-only health checks as mandatory capability gates or maintain a parallel hand-written registry; see the complete source inventory in `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md`. Do not fabricate fallback catalogs, profiles, commands, or readiness values.
+- Keep readiness component identity, host capability enablement, requirement policy and observed MicroProfile Health status as separate dimensions. Apply `docs/architecture/READINESS_COMPONENT_IDENTITY_AND_POLICY.md` before introducing aggregate readiness DTOs, registries or REST/gRPC/CLI adapters. Its proposed IDs are provisional; do not adopt them as public API until host capability ownership and native-health migration are verified.
+- Preserve existing REST paths and protobuf service/method/message/field identities. Any deprecation or wire change requires a consumer inventory, compatibility tests, and a migration window.
+- Do not add `andalus-aqli-sdk` to gRPC as a compile workaround; use canonical optional `tech.kayys.aqli` integrations only when an actual AQLI adapter is required.
+
+
 - Follow `docs/governance/API_COMPATIBILITY_AND_DEPENDENCY_GOVERNANCE.md` for public API, wire-schema, configuration and dependency changes.
 - Review `docs/governance/DEPENDENCY_OWNERSHIP_REVIEW.md` before changing REST/gRPC transport boundaries, the Runtime SDK dependency set, or Framework contract dependencies.
 - Keep server composition separate from independently consumable protocol contracts. Do not extract modules or remove dependencies without tracing public signatures, resolved Maven dependencies and consumers.
 - Treat `api/andalus-api-grpc/src/main/proto/andalus_api.proto` as a compatibility-sensitive wire contract. Preserve field numbers and existing RPCs; use additive/versioned migrations and generated-code compatibility tests.
 ## Andalus-only consolidation workstream
 
-The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and covers both `andalus-ai/andalus` and `andalus-ai/andalus-framework`.
+The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and governs the Framework and Runtime layers in this monorepo.
 
-- Work in Runtime and Framework proceeds in parallel. Framework owns portable contracts and reusable framework implementations; Runtime owns deployment, CDI, persistence, provider adapters and runtime orchestration.
-- Make changes in the repository that owns the concern. For cross-boundary changes, create paired, compatible PRs and validate each repository independently before claiming integration success.
+- Framework owns portable contracts and reusable domain-neutral capabilities; Runtime owns deployment, CDI, persistence, provider adapters and operational orchestration.
+- Make changes in the module that owns the concern. For cross-layer changes, validate the root Maven reactor and relevant module-level compatibility tests before claiming integration success.
 - Do not edit Aljabr or downstream product repositories as part of this workstream.
 - Preserve public compatibility: map imports, CDI wiring, service loaders, reflection/native-image metadata, configuration, serialization and published artifact exposure before removing or relocating a type.
 - Prioritize duplicate-contract ownership, plugin/capability lifecycle correctness, then checkpoint/recovery authority. Avoid broad package moves or artifact-coordinate changes without consumer evidence.
@@ -178,9 +215,9 @@ The active plan is `docs/architecture/FOUNDATION-CONSOLIDATION-PLAN.md` and cove
 
 ## Checkpoint API ownership and migration guardrails
 
-Before changing execution checkpoint or recovery code, review the cross-repository consumer map in
-`andalus-framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` and ADR-0002 in the
-Framework repository.
+Before changing execution checkpoint or recovery code, review the cross-layer consumer map in
+`framework/docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` and ADR-0002 in the
+Framework layer.
 
 - The current `tech.kayys.andalus.execution.CheckpointStore` used by `AgentExecutionService`
   is the Framework `andalus-runtime-spi` contract carrying `String executionId ↔ AgentContext`.
@@ -188,9 +225,10 @@ Framework repository.
 - Runtime's `ExecutionCheckpointStore` and `ExecutionCheckpoint` are a distinct lifecycle model.
   Keep the difference explicit until an approved migration replaces it; do not conflate the two
   stores by name.
-- Reuse the existing schema-v1 `AgentContextCheckpointCodec`,
-  `ExecutionCheckpointEnvelopeCodec`, and `EncodedExecutionCheckpointStore`. Do not add Java
-  serialization or a second object-graph codec.
+- Reuse the versioned `AgentContextCheckpointCodec`, `ExecutionCheckpointEnvelopeCodec`, and
+  `EncodedExecutionCheckpointStore`. Envelope schema v2 persists the stable attempt identity;
+  schema-v1 values remain readable but cannot recover an identity that was never stored. Do not add
+  Java serialization or a second object-graph codec.
 - The Framework `andalus-execution-api` checkpoint contract is an immutable byte-payload port
   with sequence and integrity semantics. It is not a drop-in replacement for either Runtime store.
   Any migration needs a versioned envelope adapter, stable attempt/sequence mapping, integrity
@@ -199,6 +237,13 @@ Framework repository.
 - Preserve the legacy resume path and its consumers until the new path has contract tests,
   restart/round-trip coverage, an explicit compatibility window, and a coordinated Framework +
   Runtime release decision.
+- The default CDI lifecycle checkpoint store is `InMemoryExecutionCheckpointStore`. PostgreSQL
+  persistence is opt-in with the build-time property `andalus.execution.checkpoint-store=postgres`;
+  the host application must provide a PostgreSQL DataSource/driver and apply the Runtime migration.
+- The PostgreSQL value store orders Runtime envelopes with a database-generated identity and must
+  accept semantically identical `(executionId, checkpointId)` replays while rejecting conflicting
+  content. This order is not Framework `SequencedCheckpointStore` sequence and must not be mapped
+  implicitly. Durable envelope storage is not full ReAct loop recovery.
 - Do not remove `andalus-engine` as a whole to address the old checkpoint FQN collision:
   Runtime's `DefaultExecutionEngine` implements the Framework engine `ExecutionEngine`
   contract. The Framework-side fix is to remove only the unused colliding engine
@@ -207,8 +252,8 @@ Framework repository.
 
 ## Quarkus platform compatibility
 
-- The runtime currently targets Quarkus 4.0.1 via the root `quarkus.platform.version` property. Keep the Quarkus BOM and `quarkus-maven-plugin` on the exact same version.
-- Quarkus is a runtime implementation detail. Keep `andalus-framework` contracts and SPIs independent of Quarkus, CDI, RESTEasy/Quarkus REST, Vert.x, and persistence implementations.
+- The runtime currently targets Quarkus 4.0.2 via the root `quarkus.platform.version` property. Keep the Quarkus BOM and `quarkus-maven-plugin` on the exact same version.
+- Quarkus is a runtime implementation detail. Keep Framework contracts and SPIs independent of Quarkus, CDI, RESTEasy/Quarkus REST, Vert.x, and persistence implementations.
 - Do not pin individual Quarkus extension or platform component versions when the platform BOM manages them. Do not work around major-version migration failures by independently downgrading managed components.
 - For Quarkus major upgrades, follow `docs/architecture/QUARKUS4_MIGRATION.md` and the official Quarkus migration guide. Validate build-time augmentation, configuration, CDI, REST/gRPC, tests, packaging and native-image paths as applicable.
 - Preserve the Java 25 release target unless a separately reviewed compatibility decision changes it. A platform version bump alone is not proof of migration completion.
@@ -216,7 +261,7 @@ Framework repository.
 
 ## Tool provider discovery and execution ownership
 
-The canonical tool contracts are owned by `andalus-framework` (`andalus-tool` and `andalus-runtime-spi`). Before changing tool discovery or execution, inspect:
+The canonical tool contracts are owned under `framework/` (`andalus-tool` and `andalus-runtime-spi`). Before changing tool discovery or execution, inspect:
 - `Tool`, `ToolDescriptor`, `ToolInvocation`, `ToolContext`, `ToolExecutionContext`
 - `ToolProvider`, `ToolRegistry`, and `ToolCatalog`
 - `AgentToolExecutor` and `AgentToolExecutionContext`
@@ -265,3 +310,305 @@ Rules:
 - Preserve stream, completion, error, timeout and cancellation semantics. Handle synchronous throws, null handles/stages, duplicate terminal callbacks, partial usage and process recovery.
 - Keep provider decorators/CDI wiring in Runtime. Before adding public per-invocation usage or dispatch contracts, inspect Framework SPIs and extend the canonical contract owner only where existing contracts are insufficient.
 - Do not enable or claim production hard-budget enforcement until invocation-scoped usage, estimator, durable recovery, PostgreSQL concurrency and end-to-end provider lifecycle tests pass.
+
+
+## Durable agent execution recovery
+
+Read `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY_DESIGN.md` before changing agent pause, resume, retry, checkpoint or recovery behavior.
+
+- A lifecycle status transition is not execution recovery. Never implement resume as only `PAUSED → RUNNING`; the worker must reconstruct the exact execution plan and continue the agent loop from a committed safe-point cursor.
+- Do not construct a resumed execution with a null `AgentDefinition`, empty provider set, default budget, or current/latest agent revision. Resolve the exact immutable agent definition revision and the compatible provider/model and tool capability manifest captured by the execution.
+- Persist secret references, never credentials. Resume re-resolves secrets and re-evaluates current caller authorization; checkpoint roles/permissions/tool grants are never authoritative.
+- Pause is cooperative: do not publish PAUSED until the active worker reaches a safe point and atomically persists the continuation cursor. A pause request must not pretend to stop in-flight model/tool work.
+- Persist tool invocation intent before dispatch and terminal outcome before advancing the cursor. Reconcile ambiguous side effects; do not blindly replay them. Do not promise exactly-once behavior for tools that lack idempotency or reconciliation support.
+- Fence every worker transition/checkpoint/dispatch with a lease generation and compare-and-set. Attempt identity alone is not a fencing token.
+- Keep the Framework/Runtime boundary: portable lifecycle/checkpoint semantics belong in Framework; durable stores, agent-definition resolution adapters, leases, invocation ledgers, recovery scheduling and operational policy belong in Runtime.
+- Keep recovery unavailable or fail-closed until the full continuation path is implemented and tested. Do not add a REST/gRPC resume endpoint that only changes status.
+- Require PostgreSQL restart, concurrent-resume fencing, crash-window, current-authorization and no-duplicate-side-effect tests before calling recovery production-ready.
+
+
+## Framework recovery contract boundary
+
+Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` section 12 before adding or changing recovery contracts.
+
+- Reuse Framework `ExecutionCheckpoint`/`CheckpointStore`; do not add another generic checkpoint/recovery SPI without evidence of a portable multi-consumer gap.
+- Do not conflate Framework lifecycle enums or mobility cursor/state with Runtime ReAct continuation.
+- Do not use `ResourceLease` as an execution fencing token.
+- Existing provider/model and tool registries resolve current objects; they do not provide immutable historical revisions or side-effect idempotency.
+- Keep host-owned agent-definition revision resolution, provider configuration snapshots, ReAct continuation DTO, execution lease/fencing, invocation ledger and concrete persistence in Runtime.
+
+## Provider registry and lifecycle guardrails
+
+- Follow `docs/architecture/PROVIDER-REGISTRY-CONTRACT.md` before adding provider discovery or lifecycle APIs.
+- First trace the canonical Framework provider/inference/plugin contracts and their consumers. Verify the published artifact/source for `andalus-provider` and `andalus-plugin-spi`; do not infer contract ownership from artifact names.
+- Keep invocation SPI, provider descriptor/registration, configuration state, operational health, and model metadata separate. Do not merge them into one provider status or duplicate Framework contracts.
+- Reuse `ProviderHealthManager` and Framework health snapshots; health observations are time-bound and must not be inferred from registration or model catalog refresh.
+- Provider descriptor discovery is optional. A runtime with no provider implementation is valid; no CLI process, workspace scan, implicit default provider, or vendor dependency may be required.
+- Treat registry state as discovery/diagnostics, not authorization or proof of dispatch eligibility. The dispatch boundary validates the exact provider/model pair and current policy independently.
+- Provider lifecycle mutations are privileged control-plane operations with authenticated operator identity, authorization, audit, bounded execution, and isolated failure handling.
+- Do not introduce a new registry implementation until the Framework contract audit establishes that existing extension/plugin mechanisms cannot supply the required lifecycle semantics.
+
+
+## Provider SPI ownership guardrails
+
+- The canonical inference invocation contracts are Framework's `andalus-inference-api` (`InferenceProviderAdapter`, `InferenceRuntime`, `InferenceCandidate`, and provider health value contracts). Do not create a second invocation SPI or registry.
+- Provider inventory/registration management is distinct from invocation, model catalog metadata, provider health and plugin lifecycle. Runtime owns provider inventory and lifecycle; Framework owns the portable model metadata snapshot/read contract consumed by transport APIs. Do not move refresh orchestration or runtime source management into Framework.
+- Keep logical provider ID, implementation ID/version and runtime registration/instance ID distinct. The current Framework inference runtime accepts one adapter per logical provider ID; do not silently overwrite it or add instance IDs to inference requests without a demonstrated routing need.
+- Reuse Framework's generic plugin lifecycle where providers are packaged as plugins, but do not assume every CDI/ServiceLoader/direct adapter is a plugin. Runtime owns the explicit plugin-to-inference-adapter composition.
+- Publish invocation adapters only after successful provider/plugin startup; withdraw them only after successful stop and request drain. Failed optional providers must not block unrelated providers or a zero-provider deployment.
+- Provider health is provider-wide and time-bounded in the current contract. Do not present it as per-instance or per-model health.
+- `GrpcSdkService.ListProviders` is a projection of providers represented in the published model catalog, not an installed-provider inventory. Keep this distinction explicit in API names and documentation.
+- Before changing these boundaries, read `docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md` and trace CDI, ServiceLoader, plugin and direct-construction consumers across Framework and Runtime modules.
+
+
+## Runtime provider registration path guardrails
+
+- Read `docs/architecture/RUNTIME-PROVIDER-REGISTRATION-AUDIT.md` before changing provider discovery or lifecycle.
+- Keep the CDI agent-execution Provider path, TUI ProviderFactory, BackendProvider ServiceLoader, legacy InferenceProvider ServiceLoader, Gollek LLMProvider ServiceLoader, and generic Plugin SPI distinct until each consumer and contract is traced.
+- The first provider inventory is Runtime-owned and scoped to CDI agent-execution inference providers. Do not create a universal registry that mixes workflow backends, tools, embedding, sandbox, node providers, Gollek integrations or TUI providers.
+- Do not treat a ServiceLoader declaration, plugin manifest, CDI bean, model catalog descriptor or provider health observation as proof of dispatch readiness.
+- Do not bind provider contributions to DefaultPluginWrapper until extension start/stop semantics are corrected and tested. A wrapper must not report ACTIVE without successful extension startup or STOPPED after swallowed shutdown failures.
+- Keep Java source paths aligned with declared packages and ServiceLoader implementation class names. The AQLI, Anthropic, Gemini and Cerebras source paths have been corrected; still require Maven compilation and packaged-JAR ServiceLoader verification.
+- Keep optional provider modules removable and preserve a valid zero-provider deployment.
+
+
+## Plugin lifecycle implementation guardrails
+
+- Reuse Framework's `Plugin`, `PluginState`, `PluginLifecycleManager` and existing extension hooks; do not introduce another lifecycle SPI.
+- Framework lifecycle orchestration owns dependency ordering and plugin-level state coordination. Runtime wrappers own concrete extension initialization/shutdown behavior.
+- The current `Extension` contract has `initialize()` and `shutdown()`, but no extension-level `start()`. Do not imply that a distinct extension start hook ran; add one only through a reviewed additive Framework contract change.
+- Track only successfully initialized extensions for cleanup. Roll back them in reverse order when a later initialization fails.
+- Shutdown in reverse initialization order, attempt every eligible extension, aggregate failures, and retain failed extensions for explicit cleanup retry. Never report STOPPED after swallowed cleanup failures.
+- A plugin in ERROR may still own resources. The lifecycle manager must call `Plugin.stop()` before transitioning it to STOPPED or unloading it; failed cleanup remains ERROR and retryable.
+- Keep lifecycle operations serialized by the Framework manager. Test idempotency, invalid transitions, partial initialization, reverse shutdown, multiple failures, cleanup retry, and dependent-plugin ordering.
+- Do not publish provider/capability contributions until plugin startup succeeds; do not withdraw them until shutdown succeeds and in-flight work is drained.
+
+
+## API/runtime catalog boundary guardrails
+
+- Transport APIs consume Framework's `ModelCatalogReader` and immutable `ModelCatalogSnapshot`; do not inject Runtime's `ModelCatalogManager` into an API module.
+- Runtime Core implements the Framework reader and remains the owner of source discovery, refresh, timeouts, last-known-good retention, trust policy, and atomic publication.
+- A catalog snapshot is metadata only. It is not provider inventory, configuration state, health, authorization, or proof of invocation eligibility.
+- gRPC `ListProviders` is a projection of providers represented in published model metadata, not an installed-provider inventory.
+- Keep API projections read-only and snapshot-consistent; do not add duplicate catalog caches or refresh logic to transport modules.
+- Verify CDI resolution in the assembled runtime host, including the valid zero-source/empty-snapshot case.
+
+
+## Inference provider composition and lifecycle guardrails
+
+- Keep legacy agent-execution `tech.kayys.andalus.provider.Provider`, legacy inference `tech.kayys.andalus.inference.InferenceProvider`, and Framework `InferenceProviderAdapter` distinct. Never adapt one to another without an explicit, tested bridge.
+- Use the Framework `AndalusInferenceProviderAdapter` and existing `DefaultInferenceRuntime`; do not create another provider dispatch registry.
+- Resolve logical provider IDs only from explicit provider metadata. Reject missing, inconsistent, or duplicate logical IDs; never infer identity from class names or model names.
+- Keep provider registration separate from model catalog metadata, health, authorization, and plugin inventory.
+- Treat no configured providers as a valid minimal deployment. Isolate optional provider inventory lookup failures without logging exception messages, prompts, endpoints, credentials, or tokens.
+- Do not assume ServiceLoader declarations are CDI beans. Trace and test the actual discovery bridge for each deployment mode.
+- Do not publish adapters before their owning plugin has completed initialization and reached ACTIVE.
+- On plugin shutdown, withdraw an adapter from new dispatch first, then drain in-flight executions with a bounded policy, then release provider resources. The Framework runtime's `unregisterProvider` alone does not drain already-dispatched calls.
+- Keep plugin activation/deactivation integration in Runtime composition until multiple hosts require a portable Framework lifecycle SPI. Do not add lifecycle APIs to `InferenceRuntime` just for one Quarkus host.
+- Preserve failed cleanup state and retryability; never report a provider/plugin fully stopped while resources remain owned.
+
+
+## Drainable inference adapter lifecycle
+
+- For any dynamically managed inference adapter, wrap the delegate with Framework `DrainableInferenceProviderAdapter` before registering it in `DefaultInferenceRuntime`.
+- Shutdown order is strict: `stopAccepting()`, unregister the same wrapper from dispatch, await bounded drain, then stop provider/plugin resources.
+- A stale reference resolved before unregistration must still be rejected after `stopAccepting()`.
+- A drain timeout or interruption is not permission to stop the delegate. Retain ownership and retry/escalate; do not discard the adapter/resource handle.
+- Do not cancel admitted calls as a substitute for draining unless an explicit provider cancellation contract and policy exist.
+- This wrapper is a lifecycle primitive, not a plugin registry or coordinator. Do not claim plugin activation/deactivation is integrated until Runtime lifecycle callbacks invoke it for the exact affected plugin and dependency closure.
+
+
+## Plugin lifecycle observer integration
+
+- Use Framework `PluginLifecycleObserver` as the host-side hook for optional runtime resources; keep the plugin lifecycle module independent of inference and provider implementations.
+- `afterStarted` is invoked only after successful activation; use it for plugin-owned adapter publication.
+- `beforeStopping` receives the affected active dependency closure in dependent-first order. Withdraw admission and drain the whole set before allowing plugin shutdown.
+- If observer pre-stop fails or times out, the coordinator must veto delegate shutdown. Never catch that failure and continue stopping plugins.
+- Maintain explicit plugin-to-adapter ownership. Do not infer ownership from class names, provider IDs, ServiceLoader presence, or arbitrary plugin extensions.
+- The observer may be called again after a failed plugin stop; implementations must be idempotent and retain cleanup handles until resource shutdown succeeds.
+- The default no-op observer preserves applications that do not integrate optional host resources.
+
+
+## Platform API compatibility and ownership
+
+- Before changing legacy platform, readiness, product-catalog, SDK-boundary, command or workbench APIs, read `docs/architecture/PLATFORM_REST_GRPC_API_OWNERSHIP.md` and its operation-by-operation compatibility map.
+- Treat REST, gRPC and CLI as adapters over shared application behavior where semantics are identical. Do not let each transport instantiate a separate local SDK or own a duplicate registry.
+- Keep runtime readiness contributors, host/product surface registries, SDK-boundary metadata and command registries as distinct semantic sources. Do not substitute the AQLI inference/model catalog for product-surface metadata.
+- Preserve existing REST paths, protobuf identities and CLI command/option contracts until compatibility fixtures and migration tests pass. Do not remove or recreate the historical `andalus-aqli-sdk` dependency until its binary/API inventory and all consumers are accounted for.
+- Do not fabricate product surfaces, readiness profiles, SDK boundaries or workbench commands to satisfy an endpoint. Optional host registries may legitimately be empty or unavailable and must report that state explicitly.
+
+
+## Readiness identity and capability policy
+
+- Read docs/architecture/adr/ADR-READINESS-IDENTITY-CAPABILITY-CONTRACT.md before changing readiness aggregation or health-check identities.
+- Keep stable component identity and capability policy in a framework-neutral contract; keep MicroProfile Health discovery, CDI wiring and Quarkus-specific mapping in Runtime adapters. Do not add a second hand-maintained health registry.
+- A MicroProfile HealthCheckResponse name is an observation label, not a stable component ID. Do not derive identity from Java class names, CDI bean names, response names or UP/DOWN-dependent labels.
+- Separate capability activation, observation status and aggregation policy. Distinguish required, optional, disabled and diagnostic-only components; represent missing observations for enabled required capabilities as unavailable/unknown, never as healthy.
+- Do not make every registered readiness check a mandatory platform gate. Optional integrations and diagnostics must not take down a deployment that does not require them.
+- Collapse overlapping probes into one component evaluation where appropriate; retain raw health observations for operator diagnostics without double-counting them.
+- Keep product-specific readiness profiles host-owned. Runtime publishes neutral component identities and observations only; it must not synthesize historical Wayang profiles or map the historical six IDs onto current Runtime checks.
+- Do not implement the public contract in Runtime Core until the canonical Framework boundary has been inspected and, if absent, added there first. Preserve acyclic dependencies and standalone non-Quarkus use.
+
+
+### Framework health contract reuse and Runtime probe migration
+
+- Use Framework's `andalus-health-api` for stable component IDs, descriptors, activation, aggregation policy, observations, probe contracts and deterministic readiness evaluation. Do not recreate these contracts in Runtime or in `andalus-observability`.
+- Keep Runtime Core responsible for CDI discovery, bounded probe invocation, failure containment and composition through `RuntimeHealthReadinessService`. Keep MicroProfile Health and Quarkus-specific wiring in Runtime adapters; keep those types out of Framework public contracts.
+- `andalus-observability` still contains legacy `HealthCheck`, `HealthRegistry`, `HealthResult`, `HealthStatus` and the legacy observation adapter. Treat these as compatibility/observability APIs, not as a replacement for the newer portable health API.
+- Migrate existing MicroProfile checks explicitly and additively: preserve their current `HealthCheck.call()` behavior, implement `HealthProbe` on the same component where semantics are one-to-one, and publish a stable namespaced ID independent of response names or class names.
+- Derive activation only from authoritative host/build configuration. Assign REQUIRED only when the selected deployment profile truly depends on that capability; otherwise use OPTIONAL or DIAGNOSTIC_ONLY. Do not make optional integrations mandatory by default.
+- Do not automatically adapt every MicroProfile check. Audit overlapping aggregate/component checks first and ensure one underlying dependency contributes only once to readiness.
+- Health observations must have explicit freshness expiry and contain only allowlisted, redacted details. Never expose SQL, connection strings, credentials, exception messages or arbitrary diagnostic objects.
+- Keep product-specific readiness profiles host-owned. Runtime publishes neutral component identities and observations only; it must not synthesize historical Wayang profiles or map historical IDs onto current Runtime checks.
+- Add unit tests for both legacy MicroProfile behavior and portable probe behavior, including disabled/unavailable states and sanitization. Add CDI composition tests when wiring/discovery behavior changes.
+
+
+## Explicit inference provider ownership
+
+- A plugin owns an inference provider only when that exact `InferenceProvider` instance is present in its `Plugin.extensions()` collection.
+- Resolve plugin-owned providers with Framework `PluginInferenceProviderResolver`; do not infer ownership from ServiceLoader, CDI, classloaders, package names, or provider class names.
+- Keep plugin ID (lifecycle/resource owner) distinct from logical inference provider ID (routing identity from consistent `ModelInfo.provider()` metadata).
+- Reject duplicate logical provider IDs across different provider instances before mutating dispatch. Deduplicate repeated references to the same extension instance.
+- Keep global CDI provider composition separate from plugin lifecycle composition; prevent double registration when a Runtime host eventually combines them.
+- Runtime lifecycle integration must retain exact provider/adaptor handles, stop admission, unregister exact wrappers, drain, and only then release plugin/provider resources. A drain timeout or interruption must veto shutdown and retain handles for retry.
+
+## Provider lifecycle cleanup and retry guardrails
+
+- Use Framework PluginLifecycleObserver.afterStopped only to release handles after the delegate has successfully stopped the corresponding plugin. Never clear ownership on beforeStopping or merely because the plugin was requested to stop.
+- Keep provider handles when drain, delegate shutdown, or post-stop cleanup fails. Repeated lifecycle calls must be idempotent and retry only outstanding work.
+- Unregister with DefaultInferenceRuntime.unregisterProvider(providerId, expectedAdapter) so a stale callback cannot remove a replacement registration. Do not add lifecycle mutation methods to portable InferenceRuntime.
+- Before wiring plugin-owned providers into the Runtime composition root, resolve the CDI-global provider overlap explicitly. Do not let the same extension instance be independently registered by both global CDI composition and plugin lifecycle.
+- A drain timeout/interruption must veto plugin shutdown. Close admission and withdraw the exact wrapper before waiting; do not release delegate resources until drain completes.
+
+## Runtime plugin and inference composition root guardrails
+
+- Read docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md before wiring plugin-owned inference providers.
+- Do not assume Runtime Core or runtime/andalus-runtime currently constructs PluginLifecycleCoordinator. Locate and test the real application composition root before adding CDI wiring.
+- Keep Framework plugin lifecycle contracts and coordinator reusable; Runtime owns the concrete provider ownership map, source policy, drain timeout, and host composition.
+- Plugin-packaged inference providers are owned only through exact instance membership in Plugin.extensions(). Never infer ownership from bean names, class names, provider IDs, packages, or ServiceLoader declarations.
+- Resolve overlap between the global CDI provider producer and plugin-owned provider composition before publishing either path. Do not allow one exact provider instance to be registered twice.
+- Preflight provider IDs across the complete batch and all existing owners before mutating DefaultInferenceRuntime. Roll back exact adapter instances if registration fails.
+- If provider source classification cannot be established before global CDI composition, fail closed at host assembly; do not defer the conflict until after plugin activation.
+- Preserve zero-provider startup and unrelated providers/plugins when an optional provider fails.
+- Do not add a second plugin registry, lifecycle manager, or generic provider registry to solve this integration.
+
+
+## Durable agent continuation schema evolution
+
+- Treat `AgentContinuationSnapshot` as an explicitly versioned checkpoint contract. Schema 1 remains readable; never silently reinterpret or rewrite historical metadata.
+- Store host-owned immutable definition coordinates only in the optional `hostDefinitionRevision` field. Keep the generic agent identity and digest cross-checked against that coordinate.
+- Wayang-backed recovery must require and resolve the exact tenant/kind/definition/version coordinate through the Wayang host adapter. Never substitute the latest published version.
+- A checkpoint revision reference is not authorization. Revalidate current tenant access, execution permission and host revocation policy before resolving provider/tool dependencies or executing.
+- Do not enable resume merely because schema-v2 metadata exists. Provider/model, tool, skill and execution-loop cursor restoration must all be pinned and validated first.
+
+### Source-aware inference CDI composition
+
+- The Framework Quarkus producer classifies plugin-owned inference providers by exact instance membership in the authoritative `PluginRegistry` and `Plugin.extensions()`; preserve this rule.
+- A host enabling dynamic plugin installation must provide one authoritative CDI `PluginRegistry` bean and share it with plugin management. Do not let the producer silently use a different or secondary registry.
+- If registry enumeration is ambiguous or fails, fail startup rather than publish a possibly plugin-owned provider globally.
+- If no registry bean exists, treat the deployment as having no Runtime plugin installation path; standalone global CDI provider composition remains supported.
+- Keep `DefaultInferenceRuntime` as the single concrete application-scoped dispatch instance. The `InferenceRuntime` CDI view must resolve to that same instance, not construct another dispatch registry.
+- Global CDI composition excludes plugin-owned provider instances; plugin lifecycle integration alone may publish them after activation.
+
+
+## Durable provider/model and tool revision guardrails
+
+- Read `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md` before changing continuation dependency resolution.
+- Do not treat `ModelSpec`, `ModelDescriptor.revision`, `ModelCatalogSnapshot.generation`, or a current `ModelRegistry` key as an immutable provider configuration revision.
+- Provider configuration history belongs to the host/application that configures and deploys the provider. Runtime stores and resolves exact tenant-scoped, host-namespaced references; it never stores secret values.
+- Pin secret-reference identity/version policy separately from secret values. Do not silently substitute the latest secret or provider configuration during recovery.
+- Tool implementation history belongs to the authoritative host/plugin distribution lifecycle. Do not add a parallel tool registry or resolve a checkpoint against the current tool with the same name.
+- A tool schema digest does not identify the implementation artifact. Pin implementation/deployment revision and adapter compatibility as well.
+- Missing, revoked, incompatible or digest-mismatched provider/tool revisions fail closed before dispatch. Revalidate current tenant authorization and revocation policy.
+- Do not wire continuation into the ReAct resume path until definition, provider, tool, skill, side-effect ledger and cursor restoration are all resolvable and covered by restart tests.
+
+
+## Durable tool invocation recovery guardrails
+
+- Read the M1.4/M1.5 source audit in docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md before changing pause, resume or tool dispatch.
+- Do not treat pause() changing RUNNING to PAUSED as a safe point. The ReAct loop must observe a cooperative pause request, stop admitting new work, quiesce in-flight work, capture a real continuation cursor and commit the authoritative checkpoint before PAUSED.
+- Do not reuse cancellation as pause. Cancellation terminates work; pause must preserve a resumable continuation.
+- Do not treat Framework ToolExecutionLedger, MCP McpToolCallHistoryStore, or legacy ToolInvocationRecorder as a recovery ledger. They currently lack the pre-dispatch intent, stable idempotency identity, conditional state transitions, reconciliation and fencing required for safe replay.
+- Persist a stable invocation intent before external dispatch. Bind tenant/execution, ReAct tool-call identity, pinned tool implementation revision, schema digest, canonical argument digest and idempotency key.
+- If dispatch may have occurred but its outcome is not authoritative, mark/retain UNKNOWN and do not blindly replay. Require adapter idempotency or external reconciliation; otherwise block automatic recovery.
+- A successful audit/history write after dispatch is not proof that no duplicate side effect can occur; best-effort history must remain distinct from authoritative recovery state.
+- Do not claim exactly-once semantics for arbitrary external tools. Document the guarantee and failure model per adapter.
+- Before introducing a new ledger contract, identify the Runtime-owned transactional persistence boundary and prove whether an existing contract can be extended additively without breaking its audit consumers.
+
+
+## Cooperative ReAct pause implementation guardrails
+
+- Runtime owns the pause request, admission gate, checkpoint commit and lifecycle transition; Framework exposes only the narrow `BaseReActAgent.PauseBridge` needed by the ReAct loop.
+- Do not schedule the next provider operation after a pause request has won admission. Do not report a safe point until the provider stream and any nested tool callback have completed.
+- If a final provider response has completed without a pending tool continuation, normal completion wins over a late pause request; never discard a completed final response to force PAUSED.
+- Keep `onDone` deferred until provider-stream completion so a concurrent pause can win before the execution is reported complete.
+- Persist the intended PAUSED checkpoint before publishing the PAUSED lifecycle status. Secondary event/history or legacy AgentContext checkpoint failures must not invalidate an already committed authoritative checkpoint.
+- Cancellation and pause are distinct. Cancellation withdraws a pending pause request and terminates work; it is not a pause mechanism.
+- `completedModelSteps` is only a safe-point marker, not a resumable cursor. Never restore or replay from it.
+- Keep `resume()` fail-closed until a typed ReAct cursor, exact dependency resolution, continuation entry point and process-restart tests are implemented.
+- A default in-memory checkpoint store is process-local; do not claim crash-durable pause/resume without a configured durable store and restart verification.
+
+
+## ReAct continuation cursor and transcript guardrails
+
+- Read sections 20–21 of `docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md` before changing the continuation cursor or resume path.
+- AgentContext is not the ReAct transcript. Capture the exact ordered `Memory<ChatMessage>` history explicitly; do not claim AgentContext checkpointing alone preserves conversation state.
+- Do not pass ChatMessage, ContentPart, Artifact or arbitrary framework objects directly to CheckpointValueCodec. Define an explicit, versioned DTO algebra and encode only allow-listed primitive/map/list values.
+- Preserve text, ToolUse, ToolResult, metadata and durable artifact references. Never silently flatten, omit or replace unsupported content; fail closed when a durable authorized artifact reference cannot be established.
+- Preserve the provider-emitted tool-call ID and append the assistant ToolUse event before the corresponding ToolResult. Do not use nanoTime/random post-dispatch invocation IDs as recovery identity.
+- Correlate every `ToolUseStart` and `ToolUseEnd` by the exact provider-emitted call ID; never keep only one mutable current tool name when a provider can interleave calls.
+- A safe-point cursor must identify the exact post-operation transcript and next model step. Never replay the original user prompt, completed tool calls or completed results.
+- Restore memory before a dedicated continuation entry point. Do not implement resume by calling send() or the normal PENDING execution path.
+- Keep resume() fail-closed until transcript round-trip, tool-call/result pairing, artifact handling, no-replay, dependency resolution and process-restart tests pass.
+## Runtime Core plugin composition
+
+- Use `runtime/andalus-runtime-core` as the only CDI composition root for the current plugin installation path.
+- Reuse the Framework `DefaultPluginRegistry`, `DefaultPluginLifecycleManager`, `PluginLifecycleCoordinator`, `RuntimePluginLoader`, and `RuntimePluginManager`; do not add parallel registry or lifecycle implementations.
+- The source-aware inference producer and `RuntimePluginManager` must resolve the same authoritative `PluginRegistry` bean.
+- Publish plugin-owned inference providers only after activation and only from exact `Plugin.extensions()` membership. Do not infer ownership from class name, package, ServiceLoader, bean name, or logical provider ID.
+- Before stopping a plugin dependency closure, close admission on every owned inference adapter, unregister exact wrapper instances, and drain in-flight calls before plugin teardown. A timeout/interruption vetoes shutdown; retain ownership until confirmed stop.
+- Keep non-plugin CDI providers in the global composition. Do not package one provider instance as both a global CDI provider and plugin-owned extension unless it is present in the authoritative registry before inference composition.
+- The in-memory plugin registry is not a durable installation catalog. Do not claim restart-safe plugin installation without a trusted persistent inventory, artifact verification, and restoration path.
+- Read `docs/architecture/RUNTIME-PLUGIN-COMPOSITION.md` and `docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md` before changing this composition.
+
+
+## Conversation snapshot contract guardrails
+
+- Use Framework `ConversationSnapshot` as the explicit transcript value contract; do not create a second competing message/memory snapshot SPI.
+- Encode only its schema-versioned primitive/map/list representation through Runtime `CheckpointValueCodec`. Never serialize ChatMessage, ContentPart or Artifact objects directly.
+- Keep message and content ordering, roles, metadata, ToolUse IDs, ToolResult IDs and input values intact. Reject unsupported content/metadata rather than silently dropping it.
+- Recursively reject credential-like map keys in tool inputs and content metadata (password/passphrase, secret, credential, authorization, private/API/access keys, access/refresh/ID/bearer tokens, session cookies, signing/encryption keys). Do not reject benign accounting fields such as max_tokens or token_count.
+- Treat this as a structural key guard, not comprehensive redaction. Hosts must classify/redact free-form message and tool-result text before checkpointing; never claim the snapshot is secret-free.
+- Resolve image artifacts through a host-owned, tenant-authorized immutable artifact reference containing an ID and content digest. Never embed artifact bytes or resolve against an unpinned mutable artifact.
+- This DTO is not a ReAct cursor. The ReAct loop now records assistant ToolUse before dispatch and the matching ToolResult after a known outcome, preserving the provider call ID; retain regression tests for ordering and IDs. Do not wire it into resume until the loop restores the exact transcript and typed cursor.
+- Keep resume() fail-closed until Runtime checkpoint integration, dependency pinning, continuation entry point and process-restart tests are complete.
+
+
+## Runtime ReAct transcript capture guardrails
+
+- Runtime-created ReAct agents must receive an explicit per-execution `Memory<ChatMessage>`; do not leave the builder's memory unset when checkpoint recovery is required.
+- Use the non-windowing Framework `InMemoryChatMessageMemory` for the current per-execution transcript. Do not silently evict/truncate history before snapshot capture; fail closed if the snapshot bounds are exceeded.
+- Append assistant text and the provider-emitted assistant `ToolUse(id,name,input)` before the matching `ToolResult`. Preserve the exact provider tool-call ID.
+- Capture `ConversationSnapshot` only after provider-stream and nested tool callback quiescence. Persist its primitive value representation in the authoritative PAUSED checkpoint before publishing PAUSED.
+- Until Runtime has an authorized immutable artifact resolver, image-containing transcripts must fail pause capture; never omit image content or embed arbitrary Artifact objects/bytes.
+- Do not treat transcript persistence as a typed ReAct cursor or a complete resume implementation. Keep `resume()` fail-closed until cursor, exact dependency resolution, side-effect reconciliation, continuation entry point and process-restart tests are complete.
+
+
+## Inference provider drain and rollback invariants
+
+- Apply one monotonic drain budget to the complete dependent-first shutdown closure; do not grant a fresh full timeout to every adapter.
+- During partial provider registration rollback, close admission and unregister exact wrappers, but retain the plugin-to-wrapper ownership record whenever any admitted call remains or the drain is interrupted.
+- The lifecycle coordinator's pre-stop callback must be able to retry that retained drain. Never allow plugin teardown merely because the failed activation path already attempted rollback.
+- Remove retained ownership only after all wrappers have drained or after the coordinator confirms successful plugin stop.
+
+
+## Runtime plugin artifact lifecycle guardrails
+
+- Read docs/architecture/RUNTIME-PLUGIN-ARTIFACT-LIFECYCLE-AUDIT.md before changing external plugin JAR admission, installation, removal, recovery, or classloader ownership.
+- Treat manifest validation as metadata validation, never as artifact trust. Production admission requires an explicit configured trust policy, immutable artifact digest, signer authorization, and revocation policy; unsigned/development bypass must be explicit and auditable.
+- Keep portable artifact identity, verification-result, trust-policy, and installation-store contracts in Framework; keep cryptographic verification, filesystem staging, durable persistence, profile policy, and operational reconciliation in Runtime adapters.
+- Do not add a second plugin loader, registry, lifecycle manager, or classloader framework. Audit consumers before deprecating legacy loaders.
+- Serialize install/enable/disable/uninstall per plugin. Preserve the handle, artifact, registry identity, and cleanup record until lifecycle stop and classloader close both succeed; failed cleanup must remain retryable.
+- Do not claim cross-resource ACID across filesystem, database, registry, plugin callbacks, and classloader close. Use durable operation intent, monotonic state transitions, idempotent side effects, and restart reconciliation.
+- Never auto-enable a restored plugin unless durable desired state requests it and the artifact passes the current trust policy.
+- Do not close a plugin classloader while its extensions, provider calls, plugin-owned threads, or other resources may still be active.

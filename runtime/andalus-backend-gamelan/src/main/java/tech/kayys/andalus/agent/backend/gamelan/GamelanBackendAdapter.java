@@ -17,6 +17,8 @@ import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRun;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -70,6 +72,14 @@ public class GamelanBackendAdapter implements WorkflowBackend {
             Map<String, Object> inputs) {
         ensureInitialized();
 
+        // The current Gamelan SDK start operation does not accept input overrides.
+        // Do not silently discard values supplied through the backend-neutral SPI.
+        if (inputs != null && !inputs.isEmpty()) {
+            return Uni.createFrom().failure(new UnsupportedOperationException(
+                    "The configured Gamelan SDK cannot apply input overrides when starting an existing run; "
+                            + "provide inputs when creating the run"));
+        }
+
         return gamelanClient.runs()
                 .start(runId.id())
                 .map(this::toRunResponse)
@@ -110,14 +120,8 @@ public class GamelanBackendAdapter implements WorkflowBackend {
 
         return gamelanClient.runs()
                 .cancel(runId.id(), reason)
-                .replaceWith(() -> new tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse(
-                        runId,
-                        null,
-                        new RunStatus(runId, "cancelled", 0, 0, 0, Instant.now(), Instant.now()),
-                        Map.of(),
-                        reason,
-                        0,
-                        Instant.now()))
+                .flatMap(ignored -> gamelanClient.runs().get(runId.id()))
+                .map(this::toRunResponse)
                 .onFailure().transform(error -> wrap("cancel", runId, error));
     }
 
@@ -132,14 +136,8 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 .name(signal.name())
                 .payload(signal.payload() == null ? Map.of() : signal.payload())
                 .execute()
-                .replaceWith(() -> new tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse(
-                        runId,
-                        null,
-                        null,
-                        Map.of(),
-                        null,
-                        0,
-                        Instant.now()))
+                .flatMap(ignored -> gamelanClient.runs().get(runId.id()))
+                .map(this::toRunResponse)
                 .onFailure().transform(error -> wrap("signal", runId, error));
     }
 
@@ -165,11 +163,83 @@ public class GamelanBackendAdapter implements WorkflowBackend {
 
     @Override
     public Uni<java.util.List<WorkflowRun>> listRuns(String tenantId, int limit) {
-        ensureInitialized();
-        // Returning empty list as stub, or implement actual gamelanClient.runs().list(tenantId, limit) if it exists.
-        return Uni.createFrom().item(java.util.List.of());
+        return listRuns(tenantId, 0, limit);
     }
 
+    @Override
+    public Uni<java.util.List<WorkflowRun>> listRuns(String tenantId, int page, int size) {
+        ensureInitialized();
+        if (tenantId == null || tenantId.isBlank()) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("tenantId must not be blank"));
+        }
+        if (page < 0) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("page must not be negative"));
+        }
+        if (size <= 0) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("size must be greater than zero"));
+        }
+
+        GamelanClientConfig clientConfig = gamelanClient.config();
+        if (clientConfig == null || !tenantId.equals(clientConfig.tenantId())) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Requested tenant does not match the configured Gamelan client tenant"));
+        }
+
+        // Tenant scope is applied by the SDK transport: REST sends the configured
+        // tenant header and gRPC embeds the configured tenant in QueryRunsRequest.
+        // Do not fetch an unscoped page and filter it locally.
+        return gamelanClient.runs()
+                .query()
+                .page(page)
+                .size(size)
+                .execute()
+                .map(responses -> responses.stream()
+                        .map(response -> toWorkflowRun(
+                                response,
+                                new CreateRunRequest(
+                                        response.getWorkflowId(),
+                                        tenantId,
+                                        null,
+                                        Map.of())))
+                        .toList())
+                .onFailure().transform(error -> {
+                    LOG.errorf(error, "Failed to list Gamelan workflow runs for tenant %s", tenantId);
+                    return new RuntimeException("Failed to list workflow runs for tenant " + tenantId, error);
+                });
+    }
+
+    @Override
+    public Uni<Long> countActiveRuns(String tenantId) {
+        ensureInitialized();
+        if (tenantId == null || tenantId.isBlank()) {
+            return Uni.createFrom().failure(
+                    new IllegalArgumentException("tenantId must not be blank"));
+        }
+
+        GamelanClientConfig clientConfig = gamelanClient.config();
+        if (clientConfig == null || !tenantId.equals(clientConfig.tenantId())) {
+            return Uni.createFrom().failure(new IllegalArgumentException(
+                    "Requested tenant does not match the configured Gamelan client tenant"));
+        }
+
+        // The Gamelan SDK applies its configured tenant to the active-count request.
+        return gamelanClient.runs()
+                .getActiveCount()
+                .onFailure().transform(error -> {
+                    LOG.errorf(error, "Failed to count active Gamelan workflow runs for tenant %s", tenantId);
+                    return new RuntimeException(
+                            "Failed to count active workflow runs for tenant " + tenantId, error);
+                });
+    }
+
+    /**
+     * Reports local adapter lifecycle readiness only. The Gamelan SDK currently
+     * exposes no health-probe operation, so this must not be interpreted as
+     * confirmation that a remote Gamelan service is reachable.
+     */
     @Override
     public boolean isHealthy() {
         return initialized;
@@ -212,9 +282,31 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 runId,
                 firstNonBlank(response.getWorkflowId(), request.workflowId()),
                 request.tenantId(),
-                instantOrNow(response.getCreatedAt()),
+                response.getCreatedAt(),
                 toRunStatus(response),
-                request.metadata());
+                toMetadata(response, request));
+    }
+
+    /**
+     * Preserves backend labels in the backend-neutral run metadata. Labels are
+     * used for attribution (for example, {@code agentId}) and must not be lost
+     * when a run is returned from a list query, where the original create request
+     * is no longer available.
+     */
+    private Map<String, Object> toMetadata(RunResponse response, CreateRunRequest request) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        if (request.metadata() != null) {
+            metadata.putAll(request.metadata());
+        }
+        Map<String, String> labels = response.getLabels();
+        if (labels != null) {
+            labels.forEach((key, value) -> {
+                if (key != null && value != null) {
+                    metadata.put(key, value);
+                }
+            });
+        }
+        return Collections.unmodifiableMap(metadata);
     }
 
     private tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse toRunResponse(RunResponse response) {
@@ -225,7 +317,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 response.getOutputs() == null ? Map.of() : response.getOutputs(),
                 response.getErrorMessage(),
                 response.getDurationMs() == null ? 0 : response.getDurationMs(),
-                instantOrNow(response.getCompletedAt()));
+                null); // Gamelan RunResponse exposes no updatedAt timestamp.
     }
 
     private RunStatus toRunStatus(RunResponse response) {
@@ -236,7 +328,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 response.getNodesExecuted() == null ? 0 : response.getNodesExecuted(),
                 response.getNodesTotal() == null ? 0 : response.getNodesTotal(),
                 response.getDurationMs() == null ? 0 : response.getDurationMs(),
-                instantOrNow(response.getStartedAt()),
+                response.getStartedAt(),
                 response.getCompletedAt());
     }
 
@@ -249,12 +341,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 ? List.of()
                 : history.getEvents().stream()
                         .map(event -> new ExecutionEvent(
-                                instantOrNow(event.getTimestamp()),
+                                event.getTimestamp(),
                                 event.getEventType() == null ? "unknown" : event.getEventType().name(),
-                                event.getSource(),
-                                event.getSource(),
-                                event.getPayload() == null ? Map.of() : event.getPayload(),
-                                event.getError() == null ? null : event.getError().toString()))
+                                firstString(event.getMetadata(), event.getPayload(), "nodeId", "node_id"),
+                                firstString(event.getMetadata(), event.getPayload(), "nodeName", "node_name"),
+                                eventData(event.getMetadata(), event.getPayload()),
+                                event.getError() == null ? null : event.getError().getMessage()))
                         .toList();
 
         var currentState = history.getCurrentState();
@@ -263,10 +355,10 @@ public class GamelanBackendAdapter implements WorkflowBackend {
         RunStatus finalStatus = new RunStatus(
                 runId,
                 currentState == null ? "unknown" : currentState.map(Enum::name).orElse("unknown"),
-                0,
+                history.getStatistics() == null ? 0 : history.getStatistics().getCompletedNodes(),
                 history.getStatistics() == null ? 0 : history.getStatistics().getTotalNodeExecutions(),
                 durationMs,
-                instantOrNow(history.getCreated()),
+                history.getCreated(),
                 currentState != null && currentState.filter(state -> state.isTerminal()).isPresent()
                         ? history.getLastUpdated()
                         : null);
@@ -278,6 +370,37 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 latestSnapshot(history.getInputSnapshots()),
                 latestSnapshot(history.getOutputSnapshots()),
                 finalStatus);
+    }
+
+    private Map<String, Object> eventData(Map<String, Object> metadata, Map<String, Object> payload) {
+        if ((metadata == null || metadata.isEmpty()) && (payload == null || payload.isEmpty())) {
+            return Map.of();
+        }
+        java.util.LinkedHashMap<String, Object> data = new java.util.LinkedHashMap<>();
+        if (metadata != null) {
+            data.putAll(metadata);
+        }
+        if (payload != null) {
+            data.putAll(payload);
+        }
+        return java.util.Collections.unmodifiableMap(data);
+    }
+
+    private String firstString(
+            Map<String, Object> primary,
+            Map<String, Object> secondary,
+            String... keys) {
+        for (String key : keys) {
+            Object value = primary == null ? null : primary.get(key);
+            if (value instanceof String text && !text.isBlank()) {
+                return text;
+            }
+            value = secondary == null ? null : secondary.get(key);
+            if (value instanceof String text && !text.isBlank()) {
+                return text;
+            }
+        }
+        return null;
     }
 
     private Map<String, Object> latestSnapshot(Map<Instant, Map<String, Object>> snapshots) {
@@ -300,17 +423,13 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 true,
                 true,
                 true,
-                1000,
+                0, // Gamelan does not currently expose a configured concurrency limit.
                 List.of(transport));
     }
 
     private RuntimeException wrap(String operation, WorkflowRunId runId, Throwable error) {
         LOG.errorf(error, "Failed to %s Gamelan workflow run %s", operation, runId);
         return new RuntimeException("Failed to " + operation + " workflow run: " + error.getMessage(), error);
-    }
-
-    private Instant instantOrNow(Instant instant) {
-        return instant == null ? Instant.now() : instant;
     }
 
     private String firstNonBlank(String... values) {

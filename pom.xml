@@ -33,7 +33,7 @@
         <andalus-aqli-sdk.version>1.0.0-SNAPSHOT</andalus-aqli-sdk.version>
         <maven.compiler.plugin.version>3.13.0</maven.compiler.plugin.version>
         <jandex.maven.plugin.version>3.2.7</jandex.maven.plugin.version>
-        <quarkus.platform.version>4.0.1</quarkus.platform.version>
+        <quarkus.platform.version>4.0.2</quarkus.platform.version>
         <tamboui.version>0.2.0</tamboui.version>
         <assertj.version>3.26.3</assertj.version>
     </properties>
@@ -73,11 +73,11 @@
     </dependencies>
 
     <modules>
+        <!-- Framework is a first-class reactor module; keep its portable modules ahead of runtime consumers. -->
+        <module>framework</module>
         <module>api/andalus-api-grpc</module>
         <module>api/andalus-api-rest</module>
         <module>api/andalus-sdk</module>
-        <!-- framework is now a standalone repo: andalus-framework -->
-        <!-- Run `mvn install` in andalus-framework first, then build this repo -->
         <module>runtime/andalus-sandbox</module>
         <module>runtime/andalus-runtime-core</module>
         <module>runtime/andalus-backend-gamelan</module>

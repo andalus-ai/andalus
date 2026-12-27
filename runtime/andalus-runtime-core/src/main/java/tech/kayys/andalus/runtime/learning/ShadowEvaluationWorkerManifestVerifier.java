@@ -113,7 +113,13 @@ public final class ShadowEvaluationWorkerManifestVerifier {
                 ShadowEvaluationSigning.evaluatorPayload(manifest))) {
             return false;
         }
-        ShadowEvaluationWorkerCodec.verifyArtifactBytes(manifest, artifactBytes);
+        try {
+            ShadowEvaluationWorkerCodec.verifyArtifactBytes(manifest, artifactBytes);
+        } catch (IOException invalidArtifact) {
+            // A signed manifest with mismatched/invalid artifact bytes is an artifact
+            // trust failure, not an internal manifest-verification failure.
+            return false;
+        }
         return true;
     }
 

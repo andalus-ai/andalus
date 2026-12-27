@@ -49,6 +49,40 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         return states.computeIfAbsent(executionId, this::newInitialState);
     }
 
+    /**
+     * Hydrates the in-memory lifecycle projection from an already validated
+     * persisted checkpoint. Restoration is not a live transition: it emits no
+     * lifecycle events and does not re-run transition policy.
+     */
+    AgentExecutionState restore(ExecutionCheckpoint checkpoint) {
+        java.util.Objects.requireNonNull(checkpoint, "checkpoint");
+        String executionId = checkpoint.executionId();
+        AgentExecutionState restored = states.compute(executionId, (id, current) -> {
+            AgentExecutionState existing = current != null ? current : newInitialState(id);
+            ExecutionStateSnapshot snapshot = ExecutionStateSnapshot.fromMetadata(checkpoint.metadata())
+                    .orElse(null);
+            return new AgentExecutionState(
+                    id,
+                    checkpoint.status(),
+                    checkpoint.phase(),
+                    checkpoint.attempt(),
+                    checkpoint.iteration(),
+                    checkpoint.checkpointId().value(),
+                    snapshot != null ? snapshot.lastEventId() : existing.lastEventId(),
+                    snapshot != null ? snapshot.modelId() : existing.modelId(),
+                    snapshot != null ? snapshot.inputTokens() : existing.inputTokens(),
+                    snapshot != null ? snapshot.outputTokens() : existing.outputTokens(),
+                    snapshot != null ? snapshot.startedAt() : existing.startedAt(),
+                    snapshot != null ? snapshot.updatedAt() : Instant.now(),
+                    snapshot != null ? snapshot.deadline() : existing.deadline(),
+                    snapshot != null ? snapshot.lastHeartbeatAt() : existing.lastHeartbeatAt(),
+                    snapshot != null ? snapshot.idempotencyKey() : existing.idempotencyKey(),
+                    snapshot != null ? snapshot.executionSemantics() : existing.executionSemantics());
+        });
+        attemptIds.put(executionId, checkpoint.attemptId());
+        return restored;
+    }
+
     @Override
     public AgentExecutionState transition(String executionId, ExecutionPhase phase, Map<String, Object> metadata) {
         final AgentExecutionState[] result = new AgentExecutionState[1];
@@ -101,22 +135,19 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         return result[0];
     }
 
+    /**
+     * Compatibility wrapper that preserves the historical method signature
+     * without bypassing lifecycle validation. The read is intentionally
+     * followed by a compare-and-set transition: if another caller changes the
+     * state in between, transitionStatus rejects the stale expectation.
+     *
+     * @deprecated Prefer transitionStatus with an explicit expected status.
+     */
     @Override
+    @Deprecated(since = "2026.12", forRemoval = false)
     public AgentExecutionState changeStatus(String executionId, ExecutionStatus status) {
-        final AgentExecutionState[] result = new AgentExecutionState[1];
-        final ExecutionStatus[] from = new ExecutionStatus[1];
-
-        states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
-            from[0] = actual.status();
-            AgentExecutionState next = actual.withStatus(status);
-            result[0] = next;
-            return next;
-        });
-
-        recordStatusChange(executionId, from[0], status);
-
-        return result[0];
+        AgentExecutionState current = get(executionId);
+        return transitionStatus(executionId, current.status(), status);
     }
 
     @Override
@@ -208,6 +239,15 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                     .orElseGet(ExecutionAttemptId::create);
         });
 
+        Map<String, Object> checkpointMetadata = new java.util.LinkedHashMap<>(
+                metadata != null ? metadata : Map.of());
+        if (checkpointMetadata.containsKey(ExecutionStateSnapshot.METADATA_KEY)) {
+            throw new IllegalArgumentException("Checkpoint metadata key is reserved: "
+                    + ExecutionStateSnapshot.METADATA_KEY);
+        }
+        checkpointMetadata.put(ExecutionStateSnapshot.METADATA_KEY,
+                ExecutionStateSnapshot.from(state).toMetadataValue());
+
         ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
                 executionId,
                 state.status(),
@@ -216,7 +256,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                 attemptId,
                 state.iteration(),
                 context,
-                metadata
+                checkpointMetadata
         );
 
         if (executionCheckpointStore != null) {
@@ -267,6 +307,114 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         }
 
         return checkpoint;
+    }
+
+
+    /**
+     * Commits a PAUSED checkpoint before publishing PAUSED to in-process readers.
+     * The per-execution map computation serializes this operation with lifecycle
+     * transitions in this store instance. A distributed worker lease/fence is
+     * still required to exclude another runtime process owning the same execution.
+     */
+    @Override
+    public ExecutionCheckpoint pauseAndCheckpoint(
+            String executionId, AgentContext context, Map<String, Object> metadata) {
+        java.util.Objects.requireNonNull(context, "context");
+        final ExecutionCheckpoint[] committed = new ExecutionCheckpoint[1];
+        final ExecutionStatus[] previousStatus = new ExecutionStatus[1];
+
+        states.compute(executionId, (id, current) -> {
+            AgentExecutionState actual = current != null ? current : newInitialState(id);
+            ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.PAUSED);
+            if (actual.status() != ExecutionStatus.RUNNING) {
+                throw new InvalidExecutionTransitionException(id, actual.status(), ExecutionStatus.PAUSED);
+            }
+
+            AgentExecutionState paused = copyWithStatus(actual, ExecutionStatus.PAUSED);
+            ExecutionAttemptId attemptId = attemptIds.compute(id, (ignored, existing) -> {
+                if (existing != null) {
+                    return existing;
+                }
+                return executionCheckpointStore.load(id)
+                        .filter(previous -> previous.attempt() == paused.attempt())
+                        .map(ExecutionCheckpoint::attemptId)
+                        .orElseGet(ExecutionAttemptId::create);
+            });
+
+            Map<String, Object> checkpointMetadata = new java.util.LinkedHashMap<>(
+                    metadata != null ? metadata : Map.of());
+            if (checkpointMetadata.containsKey(ExecutionStateSnapshot.METADATA_KEY)) {
+                throw new IllegalArgumentException("Checkpoint metadata key is reserved: "
+                        + ExecutionStateSnapshot.METADATA_KEY);
+            }
+            checkpointMetadata.put(ExecutionStateSnapshot.METADATA_KEY,
+                    ExecutionStateSnapshot.from(paused).toMetadataValue());
+
+            ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
+                    id,
+                    ExecutionStatus.PAUSED,
+                    paused.phase(),
+                    paused.attempt(),
+                    attemptId,
+                    paused.iteration(),
+                    context,
+                    checkpointMetadata);
+
+            // The authoritative store commit happens before PAUSED is visible
+            // through this instance's in-memory state projection.
+            executionCheckpointStore.save(checkpoint);
+            committed[0] = checkpoint;
+            previousStatus[0] = actual.status();
+
+            return new AgentExecutionState(
+                    paused.executionId(),
+                    paused.status(),
+                    paused.phase(),
+                    paused.attempt(),
+                    paused.iteration(),
+                    checkpoint.checkpointId().value(),
+                    paused.lastEventId(),
+                    paused.modelId(),
+                    paused.inputTokens(),
+                    paused.outputTokens(),
+                    paused.startedAt(),
+                    Instant.now(),
+                    paused.deadline(),
+                    paused.lastHeartbeatAt(),
+                    paused.idempotencyKey(),
+                    paused.executionSemantics());
+        });
+
+        try {
+            recordStatusChange(executionId, previousStatus[0], ExecutionStatus.PAUSED);
+        } catch (RuntimeException ledgerFailure) {
+            LOG.log(Level.WARNING,
+                    "Pause checkpoint committed for execution {0}, but status event append failed",
+                    executionId);
+            LOG.log(Level.FINE, "Pause status event-ledger failure", ledgerFailure);
+        }
+        try {
+            eventLedgerRecordCheckpoint(executionId, committed[0]);
+        } catch (RuntimeException ledgerFailure) {
+            LOG.log(Level.WARNING,
+                    "Pause checkpoint committed for execution {0}, but checkpoint event append failed",
+                    executionId);
+            LOG.log(Level.FINE, "Pause checkpoint event-ledger failure", ledgerFailure);
+        }
+        return committed[0];
+    }
+
+    private void eventLedgerRecordCheckpoint(String executionId, ExecutionCheckpoint checkpoint) {
+        if (eventLedger == null || checkpoint == null) {
+            return;
+        }
+        eventLedger.record(ExecutionEvent.of(
+                executionId,
+                eventSeq.getAndIncrement(),
+                ExecutionEventType.CHECKPOINT_CREATED,
+                checkpoint.checkpointId().value(),
+                Map.of("phase", checkpoint.phase().name(), "status", checkpoint.status().name())
+        ));
     }
 
     @Override
@@ -375,26 +523,58 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         }
     }
 
+    /**
+     * Hydrates the in-memory projection from the latest lifecycle checkpoint.
+     * Fields not represented by ExecutionCheckpoint intentionally retain their
+     * documented defaults; they are not inferred from unrelated metadata.
+     */
     private AgentExecutionState newInitialState(String executionId) {
-        Instant now = Instant.now();
-        return new AgentExecutionState(
-                executionId,
-                ExecutionStatus.PENDING,
-                ExecutionPhase.INPUT,
-                0,
-                0,
-                null,
-                null,
-                null,
-                0,
-                0,
-                now,
-                now,
-                null,
-                now,
-                null,
-                ExecutionSemantics.AT_LEAST_ONCE
-        );
+        return executionCheckpointStore.load(executionId)
+                .map(checkpoint -> {
+                    Instant restoredAt = checkpoint.createdAt();
+                    attemptIds.putIfAbsent(executionId, checkpoint.attemptId());
+                    ExecutionStateSnapshot snapshot = ExecutionStateSnapshot
+                            .fromMetadata(checkpoint.metadata()).orElse(null);
+                    return new AgentExecutionState(
+                            executionId,
+                            checkpoint.status(),
+                            checkpoint.phase(),
+                            checkpoint.attempt(),
+                            checkpoint.iteration(),
+                            checkpoint.checkpointId().value(),
+                            snapshot != null ? snapshot.lastEventId() : null,
+                            snapshot != null ? snapshot.modelId() : null,
+                            snapshot != null ? snapshot.inputTokens() : 0,
+                            snapshot != null ? snapshot.outputTokens() : 0,
+                            snapshot != null ? snapshot.startedAt() : restoredAt,
+                            snapshot != null ? snapshot.updatedAt() : restoredAt,
+                            snapshot != null ? snapshot.deadline() : null,
+                            snapshot != null ? snapshot.lastHeartbeatAt() : restoredAt,
+                            snapshot != null ? snapshot.idempotencyKey() : null,
+                            snapshot != null ? snapshot.executionSemantics() : ExecutionSemantics.AT_LEAST_ONCE
+                    );
+                })
+                .orElseGet(() -> {
+                    Instant now = Instant.now();
+                    return new AgentExecutionState(
+                            executionId,
+                            ExecutionStatus.PENDING,
+                            ExecutionPhase.INPUT,
+                            0,
+                            0,
+                            null,
+                            null,
+                            null,
+                            0,
+                            0,
+                            now,
+                            now,
+                            null,
+                            now,
+                            null,
+                            ExecutionSemantics.AT_LEAST_ONCE
+                    );
+                });
     }
 
     private AgentExecutionState copyWithStatus(AgentExecutionState state, ExecutionStatus status) {

@@ -1,0 +1,54 @@
+# Agent workflow backend boundary
+
+Date: 2026-12-26
+Status: Additive migration step
+Scope: agent workflow application facade
+
+## Finding
+
+The repository already defines the backend-neutral `WorkflowBackend` SPI and a Gamelan adapter. However, the legacy `AgentGamelanService` still injects and calls `GamelanClient` directly for most run operations. This leaves application orchestration coupled to Gamelan even though the backend abstraction exists.
+
+## Decision
+
+Introduce `AgentWorkflowService` as the backend-neutral application-facing facade. It depends only on `WorkflowBackend` and Andalus `WorkflowTypes`. New agent-facing workflow operations should use this service, not a vendor SDK client.
+
+The facade supports create, create-and-start, start, suspend, resume, cancel, signal, status, history, tenant-scoped listing, and active-run counting. Create-and-start is deliberately sequential: the backend's created run identifier is used for the subsequent start call.
+
+## Compatibility
+
+- Keep `AgentGamelanService` and its existing public methods unchanged during this migration.
+- Do not remove Gamelan SDK dependencies while the legacy service and public SDK-typed methods still require them.
+- Do not silently convert or discard Gamelan-specific fields in legacy response types.
+- Migrate consumers to `AgentWorkflowService` incrementally; only consider removing the legacy service and direct SDK dependency after repository-wide usage and compatibility review.
+
+## Tenant and input handling
+
+Every create and list operation requires an explicit non-blank tenant identifier. Listing validates page and size before delegating. Tenant authorization and enforcement remain responsibilities of the configured backend/transport; this facade does not fetch unscoped data and filter it locally.
+
+Create inputs are copied into an immutable map before crossing the SPI boundary. Null input maps become empty maps.
+
+## Ownership
+
+Andalus owns the application-facing workflow contract and in-process graph execution. Gamelan remains an optional durable/distributed workflow backend. This facade does not introduce a second workflow engine, persistence layer, scheduler, or Gamelan-specific behavior.
+
+## Graph telemetry migration
+
+`WorkflowGraphService` now accepts the Andalus-owned `WorkflowTypes.RunResponse` contract as an additive overload. Its existing Gamelan SDK overload remains available and retains Gamelan-specific node-count fields for compatibility. Both overloads share the same graph-recording implementation.
+
+The graph service no longer injects `AgentGamelanService`; that dependency was unused. This removes an unnecessary runtime service dependency without deleting the legacy Gamelan response overload or changing existing callers.
+
+This is a targeted consumer migration, not a claim that all Gamelan SDK usage has been removed from `andalus-workflow-runtime`. The legacy agent bridge and graph compatibility overload still require a deliberate later migration before the SDK dependency can be isolated.
+
+
+## Legacy agent bridge migration boundary
+
+`AgentGamelanService` remains a compatibility bridge for callers that depend on Gamelan SDK return types (`RunResponse` and `ExecutionHistory`) and its agent-memory enrichment behavior. Those methods are intentionally retained while callers and external source/binary compatibility are not fully inventoried.
+
+The bridge's tenant-scoped active-run count now delegates through `AgentWorkflowService` rather than invoking `WorkflowBackend` directly. The tenant is still obtained from the configured Gamelan client because that is the existing transport configuration source; the operation itself crosses the Andalus-owned application facade.
+
+New agent/application code should depend on `AgentWorkflowService` and `WorkflowTypes`. Gamelan-specific SDK methods remain only for compatibility until each operation has an equivalent backend-neutral contract and a reviewed migration plan. Do not remove the Gamelan SDK dependency from `andalus-workflow-runtime` yet: `AgentGamelanService` still has direct SDK-backed compatibility methods, history access, query-based metrics, and memory enrichment that require separate migration decisions.
+## Run attribution metadata
+
+The Gamelan adapter preserves SDK run labels in the Andalus `WorkflowRun.metadata` map when converting both newly created and listed runs. This is required because list queries no longer have access to the original create request, while labels such as `agentId` are the persisted attribution source used by legacy workflow metrics.
+
+The adapter merges request metadata first and then overlays non-null backend labels. The returned metadata map is immutable. This does not change the legacy metrics contract: `AgentGamelanService.getMetrics` currently queries a bounded sample of at most 100 runs, and the backend-neutral listing contract does not expose a total count or a capability describing complete pagination. Do not migrate that method to a generic list loop until complete, stable pagination semantics and the intended metric window are explicitly defined.

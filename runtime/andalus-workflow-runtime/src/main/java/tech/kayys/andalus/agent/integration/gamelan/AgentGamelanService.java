@@ -9,12 +9,17 @@ import tech.kayys.gamelan.engine.execution.ExecutionHistory;
 import tech.kayys.gamelan.engine.run.RunResponse;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
+import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowService;
 
 import java.time.Instant;
 import java.util.*;
 
 /**
- * Bridge service connecting Gamelan workflow orchestration with Andalus-Aqli agents.
+ * Legacy compatibility bridge connecting Gamelan workflow orchestration with Andalus agents.
+ *
+ * <p>New application code should use {@code AgentWorkflowService} and Andalus-owned
+ * workflow contracts. This bridge retains SDK-typed methods and agent-memory
+ * enrichment for existing integrations.</p>
  *
  * Enables agents to:
  * - Create and execute workflows as part of reasoning
@@ -36,6 +41,9 @@ public class AgentGamelanService {
 
     @Inject
     AgentMemoryService memoryService;
+
+    @Inject
+    AgentWorkflowService workflowService;
 
     /**
      * Creates and starts a workflow run with agent context.
@@ -260,10 +268,21 @@ public class AgentGamelanService {
      * @return count of active workflow runs
      */
     public Uni<Long> getActiveWorkflowCount() {
-        return gamelanClient.runs()
-            .getActiveCount()
+        if (workflowService == null) {
+            return Uni.createFrom().failure(new IllegalStateException(
+                "No AgentWorkflowService is available for active workflow counting"));
+        }
+
+        var clientConfig = gamelanClient.config();
+        String tenantId = clientConfig == null ? null : clientConfig.tenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            return Uni.createFrom().failure(new IllegalStateException(
+                "The configured Gamelan client has no tenant scope for active workflow counting"));
+        }
+
+        return workflowService.countActive(tenantId)
             .onFailure().invoke(failure ->
-                logger.errorf(failure, "Failed to get active workflow count")
+                logger.errorf(failure, "Failed to get active workflow count for tenant %s", tenantId)
             );
     }
 
@@ -294,37 +313,56 @@ public class AgentGamelanService {
     }
 
     /**
-     * Binds an agent to a workflow, indicating a recurring relationship.
-     * Useful for agents that repeatedly use the same workflow.
+     * Legacy placeholder for an agent-to-workflow association.
      *
+     * <p>No association repository is currently part of this integration. This method
+     * remains only for source/binary compatibility and does not create a binding.
+     *
+     * @deprecated Use an application-owned association repository until a dedicated
+     *             backend-neutral association capability is introduced.
      * @param agentId agent ID
      * @param workflowId workflow ID
+     * @throws UnsupportedOperationException always; this operation is not implemented
      */
+    @Deprecated(forRemoval = false)
     public void bindAgentToWorkflow(String agentId, String workflowId) {
-        logger.infof("Binding agent %s to workflow %s", agentId, workflowId);
-        // Could store in memory or configuration as needed
+        throw new UnsupportedOperationException(
+            "Agent-to-workflow bindings are not supported: no association repository is configured");
     }
 
     /**
-     * Unbinds an agent from a workflow.
+     * Legacy placeholder for removing an agent-to-workflow association.
      *
+     * <p>No association repository is currently part of this integration. This method
+     * remains only for source/binary compatibility and does not remove a binding.
+     *
+     * @deprecated Use an application-owned association repository until a dedicated
+     *             backend-neutral association capability is introduced.
      * @param agentId agent ID
      * @param workflowId workflow ID
+     * @throws UnsupportedOperationException always; this operation is not implemented
      */
+    @Deprecated(forRemoval = false)
     public void unbindAgentFromWorkflow(String agentId, String workflowId) {
-        logger.infof("Unbinding agent %s from workflow %s", agentId, workflowId);
+        throw new UnsupportedOperationException(
+            "Agent-to-workflow bindings are not supported: no association repository is configured");
     }
 
     /**
-     * Gets all workflows bound to an agent.
+     * Legacy placeholder for listing agent-to-workflow associations.
      *
+     * <p>Returning an empty list falsely implied that the association lookup had
+     * succeeded. The operation now fails explicitly until a repository is provided.
+     *
+     * @deprecated Use an application-owned association repository until a dedicated
+     *             backend-neutral association capability is introduced.
      * @param agentId agent ID
-     * @return list of bound workflow IDs
+     * @return failed Uni because association lookup is not implemented
      */
+    @Deprecated(forRemoval = false)
     public Uni<List<String>> getBoundWorkflows(String agentId) {
-        logger.infof("Getting bound workflows for agent %s", agentId);
-        // Retrieve from memory or configuration
-        return Uni.createFrom().item(List.of());
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+            "Agent-to-workflow bindings are not supported: no association repository is configured"));
     }
 
     /**
@@ -335,8 +373,16 @@ public class AgentGamelanService {
      * @return workflow metrics (success rate, avg duration, etc.)
      */
     public Uni<WorkflowMetrics> getMetrics(String agentId) {
+        if (agentId == null || agentId.isBlank()) {
+            return Uni.createFrom().failure(
+                new IllegalArgumentException("agentId must not be blank"));
+        }
+
         logger.infof("Getting workflow metrics for agent %s", agentId);
 
+        // Run labels are persisted by Gamelan and included in its transport-neutral
+        // RunResponse. Workflow outputs are user data and are not an attribution source.
+        // This query intentionally samples at most 100 tenant-scoped runs.
         return gamelanClient.runs()
             .query()
             .size(100)
@@ -362,18 +408,12 @@ public class AgentGamelanService {
                     : 0.0);
                 return metrics;
             })
-            .onFailure().recoverWithItem(() -> {
-                logger.warnf("Could not calculate metrics for agent %s", agentId);
-                return new WorkflowMetrics();
-            });
+            .onFailure().invoke(failure ->
+                logger.errorf(failure, "Could not calculate metrics for agent %s", agentId));
     }
 
-    private Object agentMarker(RunResponse run) {
-        Map<String, Object> outputs = run.getOutputs();
-        if (outputs == null) {
-            return null;
-        }
-        Object explicitAgentId = outputs.get("agentId");
-        return explicitAgentId != null ? explicitAgentId : outputs.get("_agentId");
+    private String agentMarker(RunResponse run) {
+        Map<String, String> labels = run.getLabels();
+        return labels == null ? null : labels.get("agentId");
     }
 }

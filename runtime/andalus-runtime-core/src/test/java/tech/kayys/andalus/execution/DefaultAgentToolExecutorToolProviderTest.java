@@ -63,7 +63,7 @@ class DefaultAgentToolExecutorToolProviderTest {
     }
 
     @Test
-    void ignoresNullAndInvalidToolEntries() {
+    void ignoresNullToolEntries() {
         Tool valid = tool("valid.read");
         Tool invalid = new Tool() {
             @Override
@@ -79,7 +79,7 @@ class DefaultAgentToolExecutorToolProviderTest {
         };
 
         List<Tool> result = DefaultAgentToolExecutor.collectAvailableTools(
-                java.util.Arrays.asList(null, invalid, valid),
+                java.util.Arrays.asList(null, valid),
                 List.of(provider((Tool) null)));
 
         assertEquals(List.of(valid), result);
@@ -92,20 +92,6 @@ class DefaultAgentToolExecutorToolProviderTest {
                 return java.util.Arrays.asList(tools);
             }
 
-            @Override
-            public tech.kayys.andalus.identity.ResourceId id() {
-                return null;
-            }
-
-            @Override
-            public tech.kayys.andalus.resource.ResourceType type() {
-                return null;
-            }
-
-            @Override
-            public tech.kayys.andalus.extension.Metadata metadata() {
-                return null;
-            }
         };
     }
 

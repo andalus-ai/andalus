@@ -57,6 +57,12 @@ public class DefaultToolPolicyEvaluator implements ToolPolicyEvaluator {
             PolicyDecision decision;
             try {
                 decision = policy.evaluate(context);
+                if (decision == null) {
+                    LOG.warning(() -> "Policy [" + policy.id() + "] returned no decision, treating as DENY.");
+                    decision = PolicyDecision.deny(
+                            "Policy evaluation returned no decision for " + policy.id(),
+                            "null-policy-decision");
+                }
             } catch (Exception e) {
                 LOG.warning(() -> "Policy [" + policy.id() + "] threw exception, treating as DENY: " + e.getMessage());
                 decision = PolicyDecision.deny("Policy evaluation error in " + policy.id(), policy.id());

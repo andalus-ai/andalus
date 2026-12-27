@@ -1,0 +1,106 @@
+package tech.kayys.andalus.execution;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+import tech.kayys.andalus.agent.AgentContext;
+import tech.kayys.andalus.agent.AgentRequest;
+import tech.kayys.andalus.core.AgentDefinition;
+import tech.kayys.andalus.extension.Metadata;
+import tech.kayys.andalus.provider.ChatMessage;
+import tech.kayys.andalus.provider.ConversationSnapshot;
+import tech.kayys.andalus.provider.DefaultModelRouter;
+import tech.kayys.andalus.provider.Provider;
+import tech.kayys.andalus.provider.StreamEvent;
+import tech.kayys.andalus.provider.ToolSpec;
+import tech.kayys.andalus.provider.routing.RoutingStrategy;
+import tech.kayys.andalus.resource.Modality;
+
+class DefaultAgentExecutionConversationCheckpointTest {
+
+    private static final String CONVERSATION_KEY = "andalus.runtime.conversation-snapshot";
+
+    @Test
+    void pauseCheckpointContainsTheExactQuiescedConversationTranscript() throws Exception {
+        CountDownLatch providerEntered = new CountDownLatch(1);
+        CountDownLatch releaseProvider = new CountDownLatch(1);
+        Provider provider = new Provider() {
+            @Override public String id() { return "pause-conversation-snapshot"; }
+            @Override public Set<Modality> supportedModalities() { return Set.of(Modality.TEXT); }
+
+            @Override
+            public void streamChat(List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
+                    double temperature, int maxTokens, Consumer<StreamEvent> onEvent)
+                    throws IOException, InterruptedException {
+                providerEntered.countDown();
+                if (!releaseProvider.await(5, TimeUnit.SECONDS)) {
+                    throw new IOException("test provider was not released");
+                }
+                onEvent.accept(new StreamEvent.TextDelta("partial answer at safe point"));
+                // No MessageStop: the provider stream has quiesced, but the turn is not complete.
+            }
+        };
+
+        AgentContext context = AgentContext.builder()
+                .request(AgentRequest.builder().content("summarize the current state").build())
+                .build();
+        AgentDefinition definition = AgentDefinition.builder()
+                .metadata(Metadata.builder().name("PauseSnapshotAgent").build())
+                .build();
+        DefaultAgentExecution execution = new DefaultAgentExecution(
+                "exec-conversation-snapshot",
+                definition,
+                context,
+                ExecutionBudget.fast(),
+                null,
+                null,
+                List.of(provider),
+                new DefaultModelRouter(RoutingStrategy.ADAPTIVE),
+                null,
+                null,
+                null,
+                null,
+                null);
+
+        CompletableFuture<?> active = execution.execute().toCompletableFuture();
+        assertTrue(providerEntered.await(5, TimeUnit.SECONDS), "provider did not start");
+
+        Thread releaser = Thread.ofVirtual().start(() -> {
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                releaseProvider.countDown();
+            }
+        });
+
+        execution.pause();
+        releaser.join();
+
+        assertEquals(ExecutionStatus.PAUSED, execution.status());
+        assertFalse(active.isDone(), "paused execution must not complete as if it had finished");
+        ExecutionCheckpoint checkpoint = execution.executionCheckpointStore()
+                .load("exec-conversation-snapshot").orElseThrow();
+        Object rawSnapshot = checkpoint.metadata().get(CONVERSATION_KEY);
+        assertNotNull(rawSnapshot);
+
+        ConversationSnapshot snapshot = ConversationSnapshot.fromValue(rawSnapshot);
+        List<ChatMessage> restored = snapshot.restore(null);
+        assertEquals(2, restored.size());
+        assertEquals("summarize the current state", restored.get(0).textOnly());
+        assertEquals("partial answer at safe point", restored.get(1).textOnly());
+        assertEquals(ExecutionStatus.PAUSED, checkpoint.status());
+    }
+}

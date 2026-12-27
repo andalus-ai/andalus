@@ -23,22 +23,6 @@
 
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
-            <artifactId>andalus-aqli-sdk</artifactId>
-            <version>${andalus-aqli-sdk.version}</version>
-            <exclusions>
-                <exclusion>
-                    <groupId>tech.kayys.aljabr</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>tech.kayys.aqli</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
-            </exclusions>
-        </dependency>
-
-        <dependency>
-            <groupId>tech.kayys.andalus</groupId>
             <artifactId>andalus-orchestration</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -46,6 +30,13 @@
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
             <artifactId>andalus-project</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Portable model metadata contract; implementation is supplied by the runtime host. -->
+        <dependency>
+            <groupId>tech.kayys.andalus</groupId>
+            <artifactId>andalus-provider</artifactId>
             <version>${project.version}</version>
         </dependency>
 
@@ -83,6 +74,12 @@
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
             <artifactId>andalus-memory-runtime</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>tech.kayys.andalus</groupId>
+            <artifactId>andalus-runtime-core</artifactId>
             <version>${project.version}</version>
         </dependency>
 
