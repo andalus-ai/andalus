@@ -643,8 +643,7 @@ This audit inspects the current Framework message/memory contracts and the merge
 
 ### Tool-call transcript and identity gaps
 
-- `ReActAgent` currently keeps the active tool ID/name in callback-local AtomicReferences. The tool ID is not carried into a typed loop cursor.
-- The current handler appends a `ToolResult` message after execution, but does not append the corresponding assistant `ToolUse` content to memory. A restored transcript may therefore omit the model's tool request even though it contains the result.
+- This was the source-audit state before the transcript-capture implementation merged in PR #402. The current loop now records assistant `ToolUse` before dispatch and matching `ToolResult` after the known outcome (see section 23). The active tool-name correlation still needs to be keyed by provider-emitted call ID rather than a single mutable callback-local slot; see section 24.
 - `buildInvocation` creates an anonymous `ToolInvocation` whose default `invocationId()` is based on `System.nanoTime()`; this is not a stable recovery identity. The provider's `toolEnd.id()` is the stable tool-call identity available at this boundary and must be preserved explicitly.
 - The current safe point is reached after the provider stream and nested tool callback complete. The cursor must represent the exact post-tool-result history and next model-step position; it must not replay the original user prompt, a completed tool, or a result append.
 
@@ -664,3 +663,110 @@ Do not make the cursor codec silently flatten unsupported content to text, disca
 PR #394 is merged. Its CI run failed at the separately checked-out Aljabr dependency task `:aljabr:plugins:ml:aljabr-tensor:compileJava` with unresolved symbols; the workflow skipped the Framework/Runtime reactor build and produced no Surefire reports. The failure does not establish a regression in the pause code, but it also does not validate the newly added pause tests. Track dependency-build repair separately and rerun targeted Framework and Runtime tests before treating this slice as validated.
 
 **M1.4 cursor status:** source audit complete; no typed conversation cursor or continuation restoration implemented. The next code change should begin with the explicit message snapshot contract and history fidelity, not a guessed cursor field added to Runtime metadata.
+
+
+## 22. M1.4 versioned conversation snapshot contract (2026-12-26)
+
+The first additive Framework contract is implemented on branch `feat/m1-4-conversation-snapshot-contract-20261226` in `andalus-provider` as `ConversationSnapshot` (schema v1).
+
+### Contract behavior
+
+- Captures ordered USER/ASSISTANT messages and ordered content variants: text, image, tool-use and tool-result. It retains per-part metadata and tool input values.
+- Converts to/from an explicit primitive/map/list representation accepted by Runtime `CheckpointValueCodec`; it does not use Java serialization or reflective object traversal.
+- Rejects unknown schema versions, unknown content variants, missing/extra fields, unsupported metadata object types, cyclic metadata, non-finite numeric metadata, and configured message/part/text/depth overflows.
+- Image payload bytes and Artifact objects are never embedded. Image capture requires a host-supplied resolver that returns a tenant-scoped artifact ID, SHA-256 digest and media type. Restore requires a host-supplied resolver; that host must enforce tenant authorization and verify the referenced immutable artifact.
+- The snapshot constructor and parser are explicit schema-v1 contracts. Any future change to the encoded field names or variant shapes requires a schema migration; do not silently reinterpret schema v1.
+
+### Deliberate limits
+
+- This is a transcript value contract only. It is not yet written into `ExecutionCheckpoint`, wired to `DefaultAgentExecution`, or attached to the ReAct pause callback.
+- ReAct history fidelity is addressed by the follow-up implementation recorded in section 23: the assistant ToolUse is appended before tool dispatch, followed by its matching ToolResult when the outcome is known. This remains dependent on the provider emitting a valid ToolUseStart/ToolUseEnd pair.
+- It is not a loop cursor: it has no step/turn position, pending-operation identity, pinned dependencies, execution/tenant binding or restore entry point.
+- The Framework module tests were added but have not yet been run in CI. PR #394's earlier workflow failed before Framework/Runtime tests because the external Aljabr dependency did not compile.
+- Do not enable `resume()` or claim process-restart recovery based on this contract alone.
+
+### Tests added
+
+- Ordered text/tool-use/tool-result transcript round-trip through the primitive value algebra.
+- Tenant-scoped artifact reference round-trip and explicit host resolver behavior.
+- Rejection of image capture without a durable reference resolver.
+- Rejection of unsupported metadata and unknown schema/content variants.
+- Numeric metadata preservation.
+
+**M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity is addressed by section 23. Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
+
+
+## 23. M1.4 ReAct tool transcript fidelity (2026-12-26)
+
+The additive ReAct history slice is implemented on branch `fix/react-tool-transcript-fidelity-20261226`.
+
+### Behavior
+
+- Track tool names by provider-emitted call ID rather than one callback-wide “current tool” slot. This prevents an interleaved or multi-call stream from accidentally associating a ToolUseEnd with the most recently started, unrelated tool.
+- When a valid ToolUseEnd is received and the tool is resolved, append an assistant message containing `ContentPart.ToolUse` with the exact provider call ID, tool name and parsed input before dispatching the tool.
+- Append the existing user-role ToolResult message only after the tool returns a known result. Its `toolUseId` is the same provider-emitted ID.
+- If dispatch throws or is cancelled before an outcome is known, retain the ToolUse without fabricating a result. This is intentionally an unresolved invocation, not evidence of a failed external side effect.
+- Preserve existing ToolResult role and payload behavior; no provider adapter, Memory SPI, or public DTO contract is changed.
+
+### Validation added
+
+- Framework ReAct test exercises a provider tool-call cycle, verifies assistant ToolUse precedes the matching ToolResult, verifies exact ID/name/input preservation, and checks the next provider request receives that complete history.
+- The test has been added but has not yet been executed. Existing external Aljabr build failures have prevented reliable Framework/Runtime CI validation in the preceding recovery slices.
+
+### Limits
+
+This repairs transcript fidelity for the existing synchronous tool-dispatch path. It does not add a durable invocation ledger, guarantee exactly-once side effects, model parallel tool execution as one grouped assistant message, or enable resume. The typed cursor, dependency pinning, authoritative durable checkpoint adapter and restart tests remain required.
+**M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity, Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
+
+
+## 23. M1.4 conversation snapshot credential-field guard (2026-12-26)
+
+The schema-v1 snapshot now rejects credential-like field names recursively in every map copied into the snapshot value algebra, including tool inputs and per-content metadata.
+
+- Key matching normalizes case and separators, then rejects password/passphrase, secret, credential, authorization, private-key, API-key, access-key, access-token, refresh-token, ID-token, bearer-token, session-cookie, signing-key and encryption-key field names.
+- Ordinary accounting fields such as `max_tokens` and `token_count` remain valid; a generic `token` substring is not treated as a credential.
+- The same recursive validator is used when constructing snapshot part records, capturing live messages and decoding the persisted value representation, so a malicious persisted value cannot bypass the guard.
+- Tests cover nested tool input, nested metadata, and non-credential token accounting fields.
+
+This is a structural field-name guard only. It is not secret detection or redaction of free-form message text, tool-result content, or secrets embedded in arbitrary strings. Hosts must classify/redact transcript content before checkpointing according to their data-handling policy. Do not claim that the snapshot contract guarantees all secrets are removed.
+## 23. M1.4 Runtime transcript capture at the cooperative pause barrier (2026-12-26)
+
+The Runtime integration slice is implemented on branch `feat/m1-4-runtime-persist-conversation-on-pause-20261226`.
+
+### Implemented behavior
+
+- Added Framework `InMemoryChatMessageMemory`, a synchronized per-execution `Memory<ChatMessage>` implementation that preserves ordered history and never silently windows or evicts old messages.
+- Runtime now supplies this memory to the ReAct agent it builds. Previously the builder left memory unset, so the agent retained no ordered transcript across provider/tool turns.
+- ReAct now appends assistant text output to memory after provider-stream quiescence. Before dispatching a tool, it appends the assistant message containing any preceding text and the provider-emitted `ToolUse(id,name,input)`; the matching `ToolResult(toolUseId,...)` remains appended after tool completion.
+- At the cooperative safe point, Runtime captures the exact current `Memory<ChatMessage>` history using Framework `ConversationSnapshot` and stores its primitive value representation under `andalus.runtime.conversation-snapshot` in the authoritative PAUSED `ExecutionCheckpoint`.
+- Snapshot capture happens before the PAUSED checkpoint is saved and before the live RUNNING-to-PAUSED lifecycle transition. If capture fails, the PAUSED checkpoint is not published.
+
+### Deliberate limits
+
+- Runtime currently supplies no image-artifact resolver. If the transcript contains image content, `ConversationSnapshot.capture(..., null)` rejects it and the pause commit fails closed; it does not drop the image or store artifact bytes.
+- The transcript is captured from per-execution in-memory history. It is not a replacement for the configured durable `ExecutionCheckpointStore`; the configured store must persist the checkpoint metadata.
+- The new memory implementation is not an eviction/windowing policy. Very long conversations may exceed the snapshot contract's configured bounds and then pause fails rather than truncating history.
+- The snapshot is stored as a separate checkpoint metadata value. It is not yet folded into `AgentContinuationSnapshot` schema evolution, and it does not include a typed ReAct turn/step cursor or exact pinned dependency handles.
+- `resume()` remains fail-closed. No continuation restore entry point, side-effect reconciliation, or process-restart resume test is implemented by this slice.
+
+### Tests added
+
+- Framework memory preserves order and does not evict history.
+- ReAct stores assistant text and the assistant ToolUse event before its matching ToolResult.
+- Runtime integration pauses an active execution and verifies that the authoritative PAUSED checkpoint contains the exact ordered user/assistant transcript while the active execution future remains pending.
+
+**M1.4 status:** the transcript is now present in the pause checkpoint for supported text/tool content. Image artifact resolution, schema integration with the broader continuation snapshot, typed cursor capture/restore, dependency resolution, tool invocation reconciliation, and durable process-restart recovery remain open.
+
+
+### CI dependency blocker observed before this slice
+
+The merged PR #398 workflow run `51904304887` failed before the Runtime Core module was reached. Maven stopped in `andalus-inference-provider-bridge-quarkus` because `AndalusInferenceRuntimeProducer` passes the `InferenceRuntime` interface where `DefaultInferenceRuntime` is required (source lines 47 and 68 in that run); Runtime Core and its tests were skipped. This is an existing reactor compile blocker outside the transcript changes. Do not interpret that workflow as validating or rejecting this slice; rerun targeted Framework Agent and Runtime Core tests after the bridge compilation issue is corrected.
+
+
+## 24. M1.4 provider tool-call ID correlation hardening (2026-12-27)
+
+The transcript-capture implementation in PR #402 preserves the provider-emitted ID in each assistant `ToolUse` and corresponding `ToolResult`. A follow-up source review found a separate interleaving defect: `ReActAgent` retained only one mutable current tool name while consuming provider events. If a provider emits multiple `ToolUseStart` events before their corresponding `ToolUseEnd` events, an earlier end event could be dispatched using the most recently observed tool name.
+
+The correction associates each start event's tool name with its exact provider call ID and removes that mapping when the matching end event arrives. A regression test emits two starts before either end and verifies that both ToolUse names, tool dispatches and ToolResult IDs remain paired.
+
+This hardening is not a durable tool invocation ledger and does not establish exactly-once execution. It also does not implement grouped parallel tool-call message semantics: the current callback path still handles each completed tool event synchronously. The typed continuation cursor, pending-call semantics, side-effect reconciliation and resume gates remain unchanged.
