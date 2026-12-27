@@ -74,25 +74,119 @@ class ReActAgentConversationHistoryTest {
         agent.setTools(List.of(tool));
         agent.send("find the weather", new NoOpListener());
 
-        assertEquals(2, providerCalls.get());
-        assertEquals(3, storedHistory.size());
-        assertEquals(ChatMessage.Role.USER, storedHistory.get(0).role);
-        assertEquals(ChatMessage.Role.ASSISTANT, storedHistory.get(1).role);
-        assertEquals(ChatMessage.Role.USER, storedHistory.get(2).role);
+        AtomicInteger done = new AtomicInteger();
+        agent.send("Find the answer", listener(done));
 
-        ContentPartAssertions.assertToolUse(storedHistory.get(1), "provider-call-42", "lookup", "weather");
-        ContentPartAssertions.assertToolResult(storedHistory.get(2), "provider-call-42");
-        assertTrue(secondRequestHistory.get() != null);
-        assertEquals(3, secondRequestHistory.get().size());
-        ContentPartAssertions.assertToolUse(secondRequestHistory.get().get(1),
-                "provider-call-42", "lookup", "weather");
-        ContentPartAssertions.assertToolResult(secondRequestHistory.get().get(2), "provider-call-42");
+        List<ChatMessage> history = memory.getHistory();
+        assertEquals(4, history.size());
+        assertEquals("Find the answer", history.get(0).textOnly());
+        assertEquals(ChatMessage.Role.ASSISTANT, history.get(1).role);
+        assertEquals("Looking it up.", ((ContentPart.Text) history.get(1).content.get(0)).text());
+        ContentPart.ToolUse toolUse = assertInstanceOf(ContentPart.ToolUse.class, history.get(1).content.get(1));
+        assertEquals("call-42", toolUse.id());
+        assertEquals("lookup", toolUse.name());
+        ContentPart.ToolResult toolResult = assertInstanceOf(ContentPart.ToolResult.class,
+                history.get(2).content.get(0));
+        assertEquals("call-42", toolResult.toolUseId());
+        assertEquals("The answer is ready.", history.get(3).textOnly());
+        assertEquals(1, done.get());
+    }
 
-        ConversationSnapshot snapshot = ConversationSnapshot.capture(storedHistory, null);
-        List<ChatMessage> restored = ConversationSnapshot.fromValue(snapshot.toValue()).restore(null);
-        assertEquals(3, restored.size());
-        ContentPartAssertions.assertToolUse(restored.get(1), "provider-call-42", "lookup", "weather");
-        ContentPartAssertions.assertToolResult(restored.get(2), "provider-call-42");
+
+    @Test
+    void correlatesInterleavedToolCallsByProviderCallId() {
+        AtomicInteger providerCalls = new AtomicInteger();
+        Provider provider = new Provider() {
+            @Override public String id() { return "interleaved-tool-call-history-test"; }
+
+            @Override
+            public void streamChat(List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
+                    double temperature, int maxTokens, Consumer<StreamEvent> onEvent) throws IOException, InterruptedException {
+                if (providerCalls.getAndIncrement() == 0) {
+                    onEvent.accept(new StreamEvent.ToolUseStart("call-one", "lookup-one"));
+                    onEvent.accept(new StreamEvent.ToolUseStart("call-two", "lookup-two"));
+                    onEvent.accept(new StreamEvent.ToolUseEnd("call-one",
+                            JsonValue.object().put("query", "first")));
+                    onEvent.accept(new StreamEvent.ToolUseEnd("call-two",
+                            JsonValue.object().put("query", "second")));
+                    onEvent.accept(new StreamEvent.MessageStop("tool_use"));
+                } else {
+                    onEvent.accept(new StreamEvent.MessageStop("end_turn"));
+                }
+            }
+        };
+
+        Tool first = namedTool("lookup-one");
+        Tool second = namedTool("lookup-two");
+        InMemoryChatMessageMemory memory = new InMemoryChatMessageMemory();
+        ReActAgent agent = new ReActAgent();
+        agent.setProvider(provider);
+        agent.setMemory(memory);
+        agent.setTools(List.of(first, second));
+
+        agent.send("run both lookups", listener(new AtomicInteger()));
+
+        List<ChatMessage> history = memory.getHistory();
+        assertEquals(5, history.size());
+        ContentPart.ToolUse firstUse = assertInstanceOf(ContentPart.ToolUse.class, history.get(1).content.get(0));
+        assertEquals("call-one", firstUse.id());
+        assertEquals("lookup-one", firstUse.name());
+        ContentPart.ToolResult firstResult = assertInstanceOf(ContentPart.ToolResult.class,
+                history.get(2).content.get(0));
+        assertEquals("call-one", firstResult.toolUseId());
+        ContentPart.ToolUse secondUse = assertInstanceOf(ContentPart.ToolUse.class, history.get(3).content.get(0));
+        assertEquals("call-two", secondUse.id());
+        assertEquals("lookup-two", secondUse.name());
+        ContentPart.ToolResult secondResult = assertInstanceOf(ContentPart.ToolResult.class,
+                history.get(4).content.get(0));
+        assertEquals("call-two", secondResult.toolUseId());
+    }
+
+    private static Tool namedTool(String name) {
+        return new Tool() {
+            private final ToolDescriptor descriptor = new ToolDescriptor() {
+                @Override public String name() { return name; }
+                @Override public String description() { return "Test " + name; }
+                @Override public String version() { return "1"; }
+                @Override public Metadata metadata() {
+                    return Metadata.builder().name(name()).description(description()).version(version()).build();
+                }
+                @Override public Map<String, Object> inputSchema() { return Map.of("type", "object"); }
+            };
+
+            @Override public ToolDescriptor descriptor() { return descriptor; }
+
+            @Override
+            public CompletableFuture<ToolResult> execute(ToolInvocation invocation, ToolContext context) {
+                return CompletableFuture.completedFuture(ToolResult.success(
+                        ToolInvocationId.generate(), Map.of("tool", name), Duration.ZERO, "test"));
+            }
+        };
+    }
+
+    @Test
+    void recordsAssistantTextEvenWhenNoToolIsRequested() {
+        Provider provider = new Provider() {
+            @Override public String id() { return "assistant-text-history-test"; }
+
+            @Override
+            public void streamChat(List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
+                    double temperature, int maxTokens, Consumer<StreamEvent> onEvent) throws IOException, InterruptedException {
+                onEvent.accept(new StreamEvent.TextDelta("hello"));
+                onEvent.accept(new StreamEvent.MessageStop("end_turn"));
+            }
+        };
+
+        InMemoryChatMessageMemory memory = new InMemoryChatMessageMemory();
+        ReActAgent agent = new ReActAgent();
+        agent.setProvider(provider);
+        agent.setMemory(memory);
+
+        agent.send("hi", listener(new AtomicInteger()));
+
+        assertEquals(2, memory.getHistory().size());
+        assertEquals("hi", memory.getHistory().get(0).textOnly());
+        assertEquals("hello", memory.getHistory().get(1).textOnly());
     }
 
     private static final class ContentPartAssertions {

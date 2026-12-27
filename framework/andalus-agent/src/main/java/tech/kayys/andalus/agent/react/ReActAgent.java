@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -107,6 +108,7 @@ public class ReActAgent extends BaseReActAgent {
             return;
         }
 
+        // Correlate interleaved provider tool events by their exact call IDs.
         Map<String, String> toolNamesById = new ConcurrentHashMap<>();
         AtomicReference<String> stopReason = new AtomicReference<>();
         AtomicBoolean toolExecuted = new AtomicBoolean(false);
@@ -130,7 +132,7 @@ public class ReActAgent extends BaseReActAgent {
 
                 } else if (event instanceof StreamEvent.ToolUseEnd toolEnd) {
                     String toolName = toolNamesById.remove(toolEnd.id());
-                    if (handleToolEnd(toolEnd, toolName, userInput, listener, stepCount)) {
+                    if (handleToolEnd(toolEnd, toolName, userInput, listener, stepCount, assistantText)) {
                         toolExecuted.set(true);
                     }
 
