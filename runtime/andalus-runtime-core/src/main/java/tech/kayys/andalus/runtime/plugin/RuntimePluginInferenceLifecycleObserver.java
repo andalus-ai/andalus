@@ -30,7 +30,7 @@ public class RuntimePluginInferenceLifecycleObserver
 
     private final DefaultInferenceRuntime inferenceRuntime;
     private final PluginInferenceProviderResolver resolver;
-    private final Duration drainTimeout;
+    private final long drainTimeoutNanos;
     private final ReentrantLock ownershipLock = new ReentrantLock();
     private final ConcurrentMap<String, List<RegisteredAdapter>> adaptersByPlugin =
             new ConcurrentHashMap<>();
@@ -46,10 +46,11 @@ public class RuntimePluginInferenceLifecycleObserver
             Duration drainTimeout) {
         this.inferenceRuntime = java.util.Objects.requireNonNull(inferenceRuntime);
         this.resolver = java.util.Objects.requireNonNull(resolver);
-        this.drainTimeout = java.util.Objects.requireNonNull(drainTimeout);
-        if (drainTimeout.isNegative() || drainTimeout.isZero()) {
+        Duration requiredTimeout = java.util.Objects.requireNonNull(drainTimeout);
+        if (requiredTimeout.isNegative() || requiredTimeout.isZero()) {
             throw new IllegalArgumentException("drainTimeout must be positive");
         }
+        this.drainTimeoutNanos = requiredTimeout.toNanos();
     }
 
     @Override
@@ -81,7 +82,17 @@ public class RuntimePluginInferenceLifecycleObserver
                 }
                 adaptersByPlugin.put(plugin.id(), List.copyOf(registered));
             } catch (RuntimeException registrationFailure) {
-                rollbackRegistration(registered, registrationFailure);
+                List<RegisteredAdapter> rollbackEntries = List.copyOf(registered);
+                if (!rollbackEntries.isEmpty()) {
+                    // Preserve ownership until rollback has actually drained every
+                    // admitted call. The coordinator's shutdown callback retries
+                    // this drain before it is allowed to stop plugin resources.
+                    adaptersByPlugin.put(plugin.id(), rollbackEntries);
+                }
+                boolean drained = rollbackRegistration(rollbackEntries, registrationFailure);
+                if (drained) {
+                    adaptersByPlugin.remove(plugin.id(), rollbackEntries);
+                }
                 throw registrationFailure;
             }
         } finally {
@@ -105,10 +116,13 @@ public class RuntimePluginInferenceLifecycleObserver
                 inferenceRuntime.unregisterProvider(entry.providerId(), entry.adapter());
             }
 
+            long drainStartedAt = System.nanoTime();
             for (RegisteredAdapter entry : affected) {
+                long remainingNanos = Math.max(0L,
+                        drainTimeoutNanos - (System.nanoTime() - drainStartedAt));
                 final boolean drained;
                 try {
-                    drained = entry.adapter().awaitDrained(drainTimeout);
+                    drained = entry.adapter().awaitDrained(Duration.ofNanos(remainingNanos));
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     throw interrupted;
@@ -116,7 +130,7 @@ public class RuntimePluginInferenceLifecycleObserver
                 if (!drained) {
                     throw new IllegalStateException(
                             "Timed out draining inference provider '" + entry.providerId()
-                                    + "'; plugin shutdown is vetoed");
+                                    + "' within the plugin shutdown deadline; plugin shutdown is vetoed");
                 }
             }
         } finally {
@@ -134,25 +148,32 @@ public class RuntimePluginInferenceLifecycleObserver
         }
     }
 
-    private void rollbackRegistration(
+    private boolean rollbackRegistration(
             List<RegisteredAdapter> registered,
             RuntimeException registrationFailure) {
         registered.forEach(entry -> entry.adapter().stopAccepting());
         for (RegisteredAdapter entry : registered) {
             inferenceRuntime.unregisterProvider(entry.providerId(), entry.adapter());
         }
+
+        long drainStartedAt = System.nanoTime();
+        boolean allDrained = true;
         for (RegisteredAdapter entry : registered) {
+            long remainingNanos = Math.max(0L,
+                    drainTimeoutNanos - (System.nanoTime() - drainStartedAt));
             try {
-                if (!entry.adapter().awaitDrained(drainTimeout)) {
+                if (!entry.adapter().awaitDrained(Duration.ofNanos(remainingNanos))) {
+                    allDrained = false;
                     registrationFailure.addSuppressed(new IllegalStateException(
                             "Timed out draining provider after registration rollback: " + entry.providerId()));
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 registrationFailure.addSuppressed(interrupted);
-                break;
+                return false;
             }
         }
+        return allDrained;
     }
 
     private record RegisteredAdapter(
