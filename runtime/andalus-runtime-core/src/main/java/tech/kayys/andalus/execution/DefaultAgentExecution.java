@@ -823,6 +823,18 @@ public class DefaultAgentExecution implements AgentExecution {
                     reactAgent.getMemory().getHistory(), null);
             metadata.put("andalus.runtime.conversation-snapshot", conversation.toValue());
 
+            // The cursor records the exact post-capture transcript boundary and
+            // completed provider-step count. It is descriptive state only; exact
+            // dependency resolution and a continuation entry point remain absent.
+            AgentContinuationSnapshot.ReactCursor reactCursor =
+                    new AgentContinuationSnapshot.ReactCursor(
+                            conversation.messages().size(),
+                            completedModelSteps,
+                            AgentContinuationSnapshot.SafePoint.BETWEEN_PROVIDER_OPERATIONS,
+                            null);
+            metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
+                    reactCursor.toMetadataValue());
+
             ExecutionCheckpoint pausedCheckpoint = new ExecutionCheckpoint(
                     ExecutionCheckpointId.create(), id, ExecutionStatus.PAUSED,
                     current.phase(), current.attempt(), attemptId, completedModelSteps,

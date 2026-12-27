@@ -621,3 +621,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not interleave separate assistant tool-use messages with user tool-result messages for calls emitted in the same provider response.
 - Preserve exact provider tool-call IDs and result order. Checkpoint only after the grouped tool-result message is committed.
 - Keep incomplete or unknown tool outcomes explicit; never fabricate a result to make the transcript appear complete.
+
+
+
+## ReAct continuation cursor guardrails
+
+- Persist a typed, versioned cursor only at a quiesced provider-operation boundary; derive its transcript position from the exact captured Framework ConversationSnapshot.
+- Record completed provider steps separately from transcript message count; do not conflate them.
+- Use `BETWEEN_PROVIDER_OPERATIONS` only when the provider stream and nested tool callbacks have terminated and the next loop action is a model operation.
+- Keep pending operation identity null unless a real durable operation ledger supplies it. Never infer pending tool IDs from transcript shape.
+- Treat the cursor as descriptive continuation state, not proof of resumability. Keep `resume()` fail-closed until immutable dependency resolution, side-effect reconciliation, a restoration entry point, and process-restart tests are complete.
