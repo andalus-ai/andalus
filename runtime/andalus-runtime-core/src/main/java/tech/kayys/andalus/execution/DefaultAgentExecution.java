@@ -676,9 +676,18 @@ public class DefaultAgentExecution implements AgentExecution {
         putIfPresent(metadata, "tenantId", toolExecutionContext.tenantId());
         putIfPresent(metadata, "userId", toolExecutionContext.userId());
         putIfPresent(metadata, "agentId", toolExecutionContext.agentId());
+        putAgentIdentityMetadata(metadata);
         putIfPresent(metadata, "principalType", toolExecutionContext.principalType().name());
         putIfPresent(metadata, "principalId", toolExecutionContext.principalId());
         stateStore.checkpoint(executionId, snapshot, metadata);
+    }
+
+    private void putAgentIdentityMetadata(java.util.Map<String, Object> metadata) {
+        // Keep the legacy agentId/workspace key untouched. These fields make
+        // the logical agent key and generated resource instance ID explicit.
+        metadata.put(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY, agent.identity().id());
+        metadata.put(AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY,
+                agent.id().value().asString());
     }
 
     private static void putIfPresent(java.util.Map<String, Object> metadata, String key, Object value) {
@@ -798,6 +807,7 @@ public class DefaultAgentExecution implements AgentExecution {
             putIfPresent(metadata, "tenantId", toolExecutionContext.tenantId());
             putIfPresent(metadata, "userId", toolExecutionContext.userId());
             putIfPresent(metadata, "agentId", toolExecutionContext.agentId());
+            putAgentIdentityMetadata(metadata);
             putIfPresent(metadata, "principalType", toolExecutionContext.principalType().name());
             putIfPresent(metadata, "principalId", toolExecutionContext.principalId());
             metadata.put("andalus.runtime.react-safe-point", java.util.Map.of(
