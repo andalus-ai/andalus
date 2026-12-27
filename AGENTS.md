@@ -590,3 +590,15 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - During partial provider registration rollback, close admission and unregister exact wrappers, but retain the plugin-to-wrapper ownership record whenever any admitted call remains or the drain is interrupted.
 - The lifecycle coordinator's pre-stop callback must be able to retry that retained drain. Never allow plugin teardown merely because the failed activation path already attempted rollback.
 - Remove retained ownership only after all wrappers have drained or after the coordinator confirms successful plugin stop.
+
+
+## Runtime plugin artifact lifecycle guardrails
+
+- Read docs/architecture/RUNTIME-PLUGIN-ARTIFACT-LIFECYCLE-AUDIT.md before changing external plugin JAR admission, installation, removal, recovery, or classloader ownership.
+- Treat manifest validation as metadata validation, never as artifact trust. Production admission requires an explicit configured trust policy, immutable artifact digest, signer authorization, and revocation policy; unsigned/development bypass must be explicit and auditable.
+- Keep portable artifact identity, verification-result, trust-policy, and installation-store contracts in Framework; keep cryptographic verification, filesystem staging, durable persistence, profile policy, and operational reconciliation in Runtime adapters.
+- Do not add a second plugin loader, registry, lifecycle manager, or classloader framework. Audit consumers before deprecating legacy loaders.
+- Serialize install/enable/disable/uninstall per plugin. Preserve the handle, artifact, registry identity, and cleanup record until lifecycle stop and classloader close both succeed; failed cleanup must remain retryable.
+- Do not claim cross-resource ACID across filesystem, database, registry, plugin callbacks, and classloader close. Use durable operation intent, monotonic state transitions, idempotent side effects, and restart reconciliation.
+- Never auto-enable a restored plugin unless durable desired state requests it and the artifact passes the current trust policy.
+- Do not close a plugin classloader while its extensions, provider calls, plugin-owned threads, or other resources may still be active.
