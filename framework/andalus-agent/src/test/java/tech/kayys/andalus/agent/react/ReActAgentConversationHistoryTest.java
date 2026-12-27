@@ -142,6 +142,36 @@ class ReActAgentConversationHistoryTest {
         assertEquals("call-two", secondResult.toolUseId());
     }
 
+    @Test
+    void recordsAssistantTextEvenWhenNoToolIsRequested() {
+        Provider provider = new Provider() {
+            @Override
+            public String id() {
+                return "assistant-text-history-test";
+            }
+
+            @Override
+            public void streamChat(List<ChatMessage> messages, String systemPrompt, List<ToolSpec> tools,
+                    double temperature, int maxTokens, java.util.function.Consumer<StreamEvent> onEvent) {
+                onEvent.accept(new StreamEvent.TextDelta("hello"));
+                onEvent.accept(new StreamEvent.MessageStop("end_turn"));
+            }
+        };
+
+        InMemoryChatMessageMemory memory = new InMemoryChatMessageMemory();
+        ReActAgent agent = new ReActAgent();
+        agent.setProvider(provider);
+        agent.setMemory(memory);
+
+        AtomicInteger done = new AtomicInteger();
+        agent.send("hi", new TestListener(done));
+
+        assertEquals(2, memory.getHistory().size());
+        assertEquals("hi", memory.getHistory().get(0).textOnly());
+        assertEquals("hello", memory.getHistory().get(1).textOnly());
+        assertEquals(1, done.get());
+    }
+
     private static Tool tool(String name) {
         return (Tool) Proxy.newProxyInstance(Tool.class.getClassLoader(), new Class<?>[] { Tool.class },
                 (proxy, method, args) -> switch (method.getName()) {
