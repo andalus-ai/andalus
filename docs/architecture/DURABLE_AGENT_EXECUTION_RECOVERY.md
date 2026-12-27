@@ -681,7 +681,7 @@ The first additive Framework contract is implemented on branch `feat/m1-4-conver
 ### Deliberate limits
 
 - This is a transcript value contract only. It is not yet written into `ExecutionCheckpoint`, wired to `DefaultAgentExecution`, or attached to the ReAct pause callback.
-- It does not fix the existing ReAct behavior that fails to append the assistant ToolUse message before the ToolResult. The DTO preserves supplied history faithfully; it does not invent missing history.
+- ReAct history fidelity is addressed by the follow-up implementation recorded in section 23: the assistant ToolUse is appended before tool dispatch, followed by its matching ToolResult when the outcome is known. This remains dependent on the provider emitting a valid ToolUseStart/ToolUseEnd pair.
 - It is not a loop cursor: it has no step/turn position, pending-operation identity, pinned dependencies, execution/tenant binding or restore entry point.
 - The Framework module tests were added but have not yet been run in CI. PR #394's earlier workflow failed before Framework/Runtime tests because the external Aljabr dependency did not compile.
 - Do not enable `resume()` or claim process-restart recovery based on this contract alone.
@@ -694,6 +694,29 @@ The first additive Framework contract is implemented on branch `feat/m1-4-conver
 - Rejection of unsupported metadata and unknown schema/content variants.
 - Numeric metadata preservation.
 
+**M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity is addressed by section 23. Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
+
+
+## 23. M1.4 ReAct tool transcript fidelity (2026-12-26)
+
+The additive ReAct history slice is implemented on branch `fix/react-tool-transcript-fidelity-20261226`.
+
+### Behavior
+
+- Track tool names by provider-emitted call ID rather than one callback-wide “current tool” slot. This prevents an interleaved or multi-call stream from accidentally associating a ToolUseEnd with the most recently started, unrelated tool.
+- When a valid ToolUseEnd is received and the tool is resolved, append an assistant message containing `ContentPart.ToolUse` with the exact provider call ID, tool name and parsed input before dispatching the tool.
+- Append the existing user-role ToolResult message only after the tool returns a known result. Its `toolUseId` is the same provider-emitted ID.
+- If dispatch throws or is cancelled before an outcome is known, retain the ToolUse without fabricating a result. This is intentionally an unresolved invocation, not evidence of a failed external side effect.
+- Preserve existing ToolResult role and payload behavior; no provider adapter, Memory SPI, or public DTO contract is changed.
+
+### Validation added
+
+- Framework ReAct test exercises a provider tool-call cycle, verifies assistant ToolUse precedes the matching ToolResult, verifies exact ID/name/input preservation, and checks the next provider request receives that complete history.
+- The test has been added but has not yet been executed. Existing external Aljabr build failures have prevented reliable Framework/Runtime CI validation in the preceding recovery slices.
+
+### Limits
+
+This repairs transcript fidelity for the existing synchronous tool-dispatch path. It does not add a durable invocation ledger, guarantee exactly-once side effects, model parallel tool execution as one grouped assistant message, or enable resume. The typed cursor, dependency pinning, authoritative durable checkpoint adapter and restart tests remain required.
 **M1.4 status:** schema-v1 transcript DTO and codec boundary implemented; ReAct history fidelity, Runtime checkpoint integration, typed loop cursor, continuation restoration, dependency resolution and durable restart verification remain open.
 
 
@@ -707,3 +730,35 @@ The schema-v1 snapshot now rejects credential-like field names recursively in ev
 - Tests cover nested tool input, nested metadata, and non-credential token accounting fields.
 
 This is a structural field-name guard only. It is not secret detection or redaction of free-form message text, tool-result content, or secrets embedded in arbitrary strings. Hosts must classify/redact transcript content before checkpointing according to their data-handling policy. Do not claim that the snapshot contract guarantees all secrets are removed.
+## 23. M1.4 Runtime transcript capture at the cooperative pause barrier (2026-12-26)
+
+The Runtime integration slice is implemented on branch `feat/m1-4-runtime-persist-conversation-on-pause-20261226`.
+
+### Implemented behavior
+
+- Added Framework `InMemoryChatMessageMemory`, a synchronized per-execution `Memory<ChatMessage>` implementation that preserves ordered history and never silently windows or evicts old messages.
+- Runtime now supplies this memory to the ReAct agent it builds. Previously the builder left memory unset, so the agent retained no ordered transcript across provider/tool turns.
+- ReAct now appends assistant text output to memory after provider-stream quiescence. Before dispatching a tool, it appends the assistant message containing any preceding text and the provider-emitted `ToolUse(id,name,input)`; the matching `ToolResult(toolUseId,...)` remains appended after tool completion.
+- At the cooperative safe point, Runtime captures the exact current `Memory<ChatMessage>` history using Framework `ConversationSnapshot` and stores its primitive value representation under `andalus.runtime.conversation-snapshot` in the authoritative PAUSED `ExecutionCheckpoint`.
+- Snapshot capture happens before the PAUSED checkpoint is saved and before the live RUNNING-to-PAUSED lifecycle transition. If capture fails, the PAUSED checkpoint is not published.
+
+### Deliberate limits
+
+- Runtime currently supplies no image-artifact resolver. If the transcript contains image content, `ConversationSnapshot.capture(..., null)` rejects it and the pause commit fails closed; it does not drop the image or store artifact bytes.
+- The transcript is captured from per-execution in-memory history. It is not a replacement for the configured durable `ExecutionCheckpointStore`; the configured store must persist the checkpoint metadata.
+- The new memory implementation is not an eviction/windowing policy. Very long conversations may exceed the snapshot contract's configured bounds and then pause fails rather than truncating history.
+- The snapshot is stored as a separate checkpoint metadata value. It is not yet folded into `AgentContinuationSnapshot` schema evolution, and it does not include a typed ReAct turn/step cursor or exact pinned dependency handles.
+- `resume()` remains fail-closed. No continuation restore entry point, side-effect reconciliation, or process-restart resume test is implemented by this slice.
+
+### Tests added
+
+- Framework memory preserves order and does not evict history.
+- ReAct stores assistant text and the assistant ToolUse event before its matching ToolResult.
+- Runtime integration pauses an active execution and verifies that the authoritative PAUSED checkpoint contains the exact ordered user/assistant transcript while the active execution future remains pending.
+
+**M1.4 status:** the transcript is now present in the pause checkpoint for supported text/tool content. Image artifact resolution, schema integration with the broader continuation snapshot, typed cursor capture/restore, dependency resolution, tool invocation reconciliation, and durable process-restart recovery remain open.
+
+
+### CI dependency blocker observed before this slice
+
+The merged PR #398 workflow run `51904304887` failed before the Runtime Core module was reached. Maven stopped in `andalus-inference-provider-bridge-quarkus` because `AndalusInferenceRuntimeProducer` passes the `InferenceRuntime` interface where `DefaultInferenceRuntime` is required (source lines 47 and 68 in that run); Runtime Core and its tests were skipped. This is an existing reactor compile blocker outside the transcript changes. Do not interpret that workflow as validating or rejecting this slice; rerun targeted Framework Agent and Runtime Core tests after the bridge compilation issue is corrected.

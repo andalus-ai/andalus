@@ -38,3 +38,17 @@ Andalus owns the application-facing workflow contract and in-process graph execu
 The graph service no longer injects `AgentGamelanService`; that dependency was unused. This removes an unnecessary runtime service dependency without deleting the legacy Gamelan response overload or changing existing callers.
 
 This is a targeted consumer migration, not a claim that all Gamelan SDK usage has been removed from `andalus-workflow-runtime`. The legacy agent bridge and graph compatibility overload still require a deliberate later migration before the SDK dependency can be isolated.
+
+
+## Legacy agent bridge migration boundary
+
+`AgentGamelanService` remains a compatibility bridge for callers that depend on Gamelan SDK return types (`RunResponse` and `ExecutionHistory`) and its agent-memory enrichment behavior. Those methods are intentionally retained while callers and external source/binary compatibility are not fully inventoried.
+
+The bridge's tenant-scoped active-run count now delegates through `AgentWorkflowService` rather than invoking `WorkflowBackend` directly. The tenant is still obtained from the configured Gamelan client because that is the existing transport configuration source; the operation itself crosses the Andalus-owned application facade.
+
+New agent/application code should depend on `AgentWorkflowService` and `WorkflowTypes`. Gamelan-specific SDK methods remain only for compatibility until each operation has an equivalent backend-neutral contract and a reviewed migration plan. Do not remove the Gamelan SDK dependency from `andalus-workflow-runtime` yet: `AgentGamelanService` still has direct SDK-backed compatibility methods, history access, query-based metrics, and memory enrichment that require separate migration decisions.
+## Run attribution metadata
+
+The Gamelan adapter preserves SDK run labels in the Andalus `WorkflowRun.metadata` map when converting both newly created and listed runs. This is required because list queries no longer have access to the original create request, while labels such as `agentId` are the persisted attribution source used by legacy workflow metrics.
+
+The adapter merges request metadata first and then overlays non-null backend labels. The returned metadata map is immutable. This does not change the legacy metrics contract: `AgentGamelanService.getMetrics` currently queries a bounded sample of at most 100 runs, and the backend-neutral listing contract does not expose a total count or a capability describing complete pagination. Do not migrate that method to a generic list loop until complete, stable pagination semantics and the intended metric window are explicitly defined.
