@@ -582,3 +582,11 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Capture `ConversationSnapshot` only after provider-stream and nested tool callback quiescence. Persist its primitive value representation in the authoritative PAUSED checkpoint before publishing PAUSED.
 - Until Runtime has an authorized immutable artifact resolver, image-containing transcripts must fail pause capture; never omit image content or embed arbitrary Artifact objects/bytes.
 - Do not treat transcript persistence as a typed ReAct cursor or a complete resume implementation. Keep `resume()` fail-closed until cursor, exact dependency resolution, side-effect reconciliation, continuation entry point and process-restart tests are complete.
+
+
+## Inference provider drain and rollback invariants
+
+- Apply one monotonic drain budget to the complete dependent-first shutdown closure; do not grant a fresh full timeout to every adapter.
+- During partial provider registration rollback, close admission and unregister exact wrappers, but retain the plugin-to-wrapper ownership record whenever any admitted call remains or the drain is interrupted.
+- The lifecycle coordinator's pre-stop callback must be able to retry that retained drain. Never allow plugin teardown merely because the failed activation path already attempted rollback.
+- Remove retained ownership only after all wrappers have drained or after the coordinator confirms successful plugin stop.
