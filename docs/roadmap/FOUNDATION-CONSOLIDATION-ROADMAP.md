@@ -619,3 +619,42 @@ Do not bulk-normalize child POM versions. A child version may represent a delibe
 - Every redundant declaration is removed only after compatibility review and build evidence.
 - No artifact coordinate or published version changes without a migration plan.
 - CI report accurately distinguishes source declarations from Maven's resolved effective model.
+
+
+### FND-014 — Reactor-wide effective Maven model and resolved dependency evidence must be complete and failure-transparent
+
+**Status:** CI capture tooling added; runtime evidence and review pending  
+**Priority:** P0 — build integrity and dependency architecture
+
+**Finding**
+
+The existing workflow captured a root-only effective POM and used shell fallbacks that suppressed failures from effective-POM/dependency-tree generation. This made it difficult to distinguish a complete resolved model from a partial or failed report. The source-level first-party dependency graph is useful but does not expand dependency management, properties, or transitive resolution.
+
+**Implementation**
+
+- Added `scripts/capture_maven_dependency_governance.py` to invoke `help:effective-pom` and `dependency:tree` from the root reactor independently.
+- Captures verbose output for Maven origin comments and dependency mediation details.
+- Writes a JSON manifest with exact commands, output sizes and each command's exit code.
+- Writes a README explaining report interpretation and limitations.
+- Added tests for successful capture, non-zero Maven exit codes, and executable failures.
+- Updated CI to use the capture script instead of the previous root-only effective-POM command and failure-masking shell block.
+
+**Evidence boundary**
+
+The capture step remains non-blocking during baseline review. A report file does not prove all modules resolved; the manifest's exit codes and the Maven output must be inspected. No effective-POM or dependency-tree execution is claimed until CI artifacts are available.
+
+**Remaining work**
+
+- [ ] Verify CI actually emits effective-POM and dependency-tree output for every expected default reactor module.
+- [ ] Review Quarkus platform alignment, Java compiler/toolchain settings, first-party artifact versions, dependency mediation, exclusions and optional edges from the resolved output.
+- [ ] Identify unresolved artifacts and dependencies that are supplied only by stale Maven Local or undeclared external repository state.
+- [ ] Compare resolved first-party dependencies with the source-level module ownership graph.
+- [ ] Run a clean-repository build and repeat resolution without relying on pre-existing local artifacts.
+- [ ] Inventory downstream consumers before changing public artifact versions or dependency contracts.
+
+**Acceptance criteria**
+
+- Both Maven evidence commands exit successfully for the supported reactor.
+- Every expected default reactor module is represented in the generated reports.
+- All unresolved first-party artifacts and unintended Quarkus/platform drift have an owner and remediation decision.
+- No dependency edge is removed or rewritten solely from source-POM heuristics.
