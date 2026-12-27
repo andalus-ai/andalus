@@ -52,6 +52,15 @@ class ReActAgentConversationHistoryTest {
         };
 
         Tool tool = new Tool() {
+            @Override
+            public Metadata metadata() {
+                return Metadata.builder()
+                        .name("lookup")
+                        .description("Test lookup tool")
+                        .version("1")
+                        .build();
+            }
+
             private final ToolDescriptor descriptor = new ToolDescriptor() {
                 @Override public String name() { return "lookup"; }
                 @Override public String description() { return "Test lookup"; }
