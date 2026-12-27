@@ -125,20 +125,26 @@ class ReActAgentConversationHistoryTest {
         agent.send("run both lookups", new TestListener(new AtomicInteger()));
 
         List<ChatMessage> history = memory.getHistory();
-        assertEquals(5, history.size());
+        assertEquals(3, history.size());
 
+        // One assistant message contains all tool-use parts from the provider
+        // response, followed by one user message containing the paired results.
+        assertEquals(ChatMessage.Role.ASSISTANT, history.get(1).role);
+        assertEquals(2, history.get(1).content.size());
         ContentPart.ToolUse firstUse = assertInstanceOf(ContentPart.ToolUse.class, history.get(1).content.get(0));
         assertEquals("call-one", firstUse.id());
         assertEquals("lookup-one", firstUse.name());
+        ContentPart.ToolUse secondUse = assertInstanceOf(ContentPart.ToolUse.class, history.get(1).content.get(1));
+        assertEquals("call-two", secondUse.id());
+        assertEquals("lookup-two", secondUse.name());
+
+        assertEquals(ChatMessage.Role.USER, history.get(2).role);
+        assertEquals(2, history.get(2).content.size());
         ContentPart.ToolResult firstResult = assertInstanceOf(ContentPart.ToolResult.class,
                 history.get(2).content.get(0));
         assertEquals("call-one", firstResult.toolUseId());
-
-        ContentPart.ToolUse secondUse = assertInstanceOf(ContentPart.ToolUse.class, history.get(3).content.get(0));
-        assertEquals("call-two", secondUse.id());
-        assertEquals("lookup-two", secondUse.name());
         ContentPart.ToolResult secondResult = assertInstanceOf(ContentPart.ToolResult.class,
-                history.get(4).content.get(0));
+                history.get(2).content.get(1));
         assertEquals("call-two", secondResult.toolUseId());
     }
 

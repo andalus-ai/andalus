@@ -779,3 +779,16 @@ A follow-up review of the merged transcript work found two competing assistant `
 The correction retains the combined single append path and removes the duplicate declaration/append. Regression coverage now drives one complete ReAct execution and verifies the exact four-message sequence: user request, one assistant message containing text plus one ToolUse, the matching ToolResult, and the final assistant text. A second test covers interleaved provider call IDs. Tests must compile and execute in CI before this correction is considered validated.
 
 This does not change the cursor or recovery contract. It is a transcript integrity and compilation correction only.
+
+
+## 25. Group provider tool calls into protocol-faithful transcript turns
+
+A single provider response may contain multiple tool-use blocks. Runtime transcript history must preserve the provider protocol shape:
+
+- Append one assistant message containing the response text (when present) and every tool-use part from that provider response.
+- Append one following user message containing the corresponding tool-result parts, preserving provider call IDs and result order.
+- Do not split parallel tool-use blocks into separate assistant messages interleaved with tool-result messages. Such a transcript no longer represents the original assistant turn and may be rejected or misinterpreted by provider adapters on the next request.
+- Publish the grouped messages only after the provider stream and its tool callbacks have quiesced. Save the post-tool checkpoint after the grouped result message is appended, not once per individual tool.
+- Preserve the existing fail-closed behavior for incomplete tool dispatch/cancellation. Do not fabricate a successful tool result when no outcome is known.
+
+The ReAct conversation-history regression test now exercises two interleaved provider call IDs and asserts the grouped assistant/tool-result message shape. This test is added but must be executed by CI before this behavior is considered validated.
