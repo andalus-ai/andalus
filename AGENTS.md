@@ -31,6 +31,11 @@ This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GU
 - Keep module dependencies acyclic and as narrow as possible. Avoid depending on another module's internal packages.
 - Preserve tenant, user, security and execution identity across asynchronous boundaries. Never use a null tenant or user as an implicit production default.
 - Treat checkpoints, retries, cancellation, approval and resumption as durable lifecycle concerns; document their consistency and idempotency behavior.
+- Read `docs/architecture/EXECUTION_OWNERSHIP_CONSOLIDATION.md` before changing execution APIs, graph scheduling, lifecycle, checkpointing or recovery.
+- Keep `andalus-execution-api` as the portable invocation/lifecycle contract owner and `andalus-execution-core` as its reusable default pipeline implementation. Do not create parallel invocation pipelines in Runtime.
+- Treat `andalus-engine` graph/node scheduling and its legacy `ExecutionEngine` facade as a distinct compatibility model, not as the authoritative agent lifecycle or durable recovery engine. Do not merge/delete/relocate its public types without a consumer inventory and compatibility plan.
+- Runtime Core owns host orchestration, durable execution state, checkpoint transactions, leases/fencing, provider/tool revision resolution and ReAct continuation. Framework contracts and in-memory implementations are not proof of host durability.
+- Keep graph scheduling, agent invocation and external workflow-engine execution distinct at explicit adapter boundaries. Never infer that their lifecycle enums or state stores are interchangeable.
 - Do not log prompts, secrets, credentials, tokens, personal data or full tool payloads by default.
 
 ## Neutral platform and optional integration rules
