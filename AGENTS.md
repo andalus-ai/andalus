@@ -664,6 +664,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Keep agent-definition history, provider configuration, and tool/plugin installation ownership in their existing host/provider/plugin systems. Runtime consumes and verifies references; do not create parallel registries or fallback-to-latest resolution.
 - Missing, cross-tenant, unverified or unresolved dependency references must block continuation restoration. Never fabricate a revision or resume against whatever happens to be registered now.
 
+
+## Embedding dependency boundary
+
+- Keep provider-neutral embedding service, provider SPI, configuration, cache, tenant strategies and built-in providers free of AQLI/Gamelan imports.
+- Keep AQLI provider implementation and Gamelan workflow executor integration in optional adapter boundaries; do not add their dependencies to generic embedding core.
+- Before extracting or moving existing embedding classes, inventory all internal/external consumers and preserve the existing `andalus-embedding` coordinate and public class compatibility with tests.
+- Do not change embedding default provider/model as a dependency-cleanup shortcut; account for vector dimensions, quality and persisted-vector compatibility.
+- Read `docs/architecture/EMBEDDING-DEPENDENCY-BOUNDARY-REVIEW.md` before modifying embedding dependencies or module boundaries.
 ## Agent logical identity compatibility guardrails
 
 - Keep three identities distinct: stable `AgentDefinition.identity().id()` (logical agent key), generated `AgentDefinition.id()` (definition resource instance ID), and `ExecutionIdentity.executionId()` (one execution).

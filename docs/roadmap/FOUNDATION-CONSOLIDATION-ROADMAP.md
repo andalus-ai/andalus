@@ -693,3 +693,38 @@ Preserve current artifact coordinates, package endpoints and versions until prod
 - No release depends on mutable SNAPSHOT artifacts unless the release policy explicitly allows and pins the exact producer commit.
 - Generic Framework consumers can omit AQLI and Gamelan without classpath linkage or startup failures.
 - Wayang and other consumers compile against published artifacts, not developer-local installations.
+
+
+### FND-016 — Embedding module mixes neutral service, AQLI provider and Gamelan executor
+
+**Status:** Source-level boundary confirmed; additive extraction pending consumer and binary-compatibility inventory  
+**Priority:** P0 — release dependency closure and optional backend architecture
+
+**Evidence**
+- See [Embedding Module Dependency-Boundary Review](../architecture/EMBEDDING-DEPENDENCY-BOUNDARY-REVIEW.md).
+- Provider-neutral service, provider SPI, request/response, configuration, cache, tenant strategies and built-in providers have no AQLI/Gamelan imports in the inspected source.
+- `AqliEmbeddingProvider` imports AQLI SDK/SPI types and uses CDI optional lookup through `Instance<AqliSdk>`.
+- `EmbeddingNodeExecutor` imports Gamelan engine task/result/error and executor SDK types.
+- The module POM declares three AQLI dependencies and two Gamelan dependencies as ordinary compile dependencies.
+- Configuration defaults provider name to `aqli`, while service tests demonstrate built-in deterministic providers.
+
+**Impact**
+Consumers needing only provider-neutral embedding must still resolve AQLI and Gamelan artifacts. Runtime optional lookup does not make Maven compile dependencies optional. Gamelan workflow integration is also coupled to the generic embedding module.
+
+**Decision**
+Target three boundaries: neutral embedding core, optional AQLI provider adapter and optional Gamelan executor adapter. Preserve the existing `andalus-embedding` coordinate and public class compatibility during migration. Do not mechanically change the default provider/model; that requires a separate behavior and vector-compatibility decision.
+
+**Work**
+- [ ] Complete repository-wide and external consumer reference inventory for embedding public types.
+- [ ] Inspect generated effective POM/dependency tree and CDI bean discovery behavior.
+- [ ] Confirm AQLI/Gamelan producer versions and package availability.
+- [ ] Design compatibility packaging for existing artifact consumers, including direct-JAR users if any.
+- [ ] Extract adapters additively and test core-only classpath operation plus adapter combinations.
+- [ ] Verify Wayang and all internal consumers against published artifacts.
+
+**Acceptance criteria**
+- Core embedding artifact has no AQLI/Gamelan dependency or type reference.
+- AQLI and Gamelan integrations can be installed independently.
+- Existing artifact coordinate and public class compatibility are retained through a tested migration path.
+- CDI startup succeeds with neither optional adapter installed.
+- No existing embedding capability, provider, node definition or test is silently removed.
