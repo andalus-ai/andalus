@@ -12,6 +12,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import tech.kayys.andalus.agent.Agent;
+import tech.kayys.andalus.agent.memory.InMemoryChatMessageMemory;
 import tech.kayys.andalus.agent.AgentContext;
 import tech.kayys.andalus.agent.AgentRequest;
 import tech.kayys.andalus.agent.AgentResponse;
@@ -32,6 +33,7 @@ import tech.kayys.andalus.execution.event.EventLedger;
 import tech.kayys.andalus.execution.event.ExecutionEvent;
 import tech.kayys.andalus.execution.event.ExecutionEventType;
 import tech.kayys.andalus.provider.Provider;
+import tech.kayys.andalus.provider.ConversationSnapshot;
 import tech.kayys.andalus.provider.routing.InferencePlan;
 import tech.kayys.andalus.provider.routing.InferencePolicy;
 import tech.kayys.andalus.provider.routing.InferenceRequirements;
@@ -470,6 +472,7 @@ public class DefaultAgentExecution implements AgentExecution {
                 : new tech.kayys.andalus.model.catalog.InstrumentedProvider(provider, orchestrationMetrics);
         Agent reactAgent = AgentBuilder.create("react")
             .withProvider(executionProvider)
+            .withMemory(new InMemoryChatMessageMemory())
             // The Framework creates a distinct invocation ID for each actual
             // provider stream. Supply the exact model selected by this plan.
             .withModelId(activePlan.selectedModel())
@@ -497,7 +500,7 @@ public class DefaultAgentExecution implements AgentExecution {
                 public boolean onSafePoint(int completedModelSteps) {
                     return pauseCoordinator.reachSafePoint(
                             completedModelSteps,
-                            DefaultAgentExecution.this::commitPauseAtSafePoint);
+                            step -> DefaultAgentExecution.this.commitPauseAtSafePoint(step, reactAgent));
                 }
 
                 @Override
@@ -784,7 +787,7 @@ public class DefaultAgentExecution implements AgentExecution {
      * Commits a PAUSED checkpoint only after ReAct has completed the provider
      * stream and any tool callback for the current model step.
      */
-    private void commitPauseAtSafePoint(int completedModelSteps) {
+    private void commitPauseAtSafePoint(int completedModelSteps, Agent activeAgent) {
         synchronized (lifecycleLock) {
             AgentExecutionState current = stateStore.get(id);
             if (current.status() != ExecutionStatus.RUNNING) {
@@ -812,6 +815,14 @@ public class DefaultAgentExecution implements AgentExecution {
             if (agentContext == null) {
                 throw new IllegalStateException("Cannot pause an execution without an AgentContext checkpoint.");
             }
+            if (!(activeAgent instanceof tech.kayys.andalus.agent.react.BaseReActAgent reactAgent)
+                    || reactAgent.getMemory() == null) {
+                throw new IllegalStateException("Cannot pause without an active ReAct conversation memory.");
+            }
+            ConversationSnapshot conversation = ConversationSnapshot.capture(
+                    reactAgent.getMemory().getHistory(), null);
+            metadata.put("andalus.runtime.conversation-snapshot", conversation.toValue());
+
             ExecutionCheckpoint pausedCheckpoint = new ExecutionCheckpoint(
                     ExecutionCheckpointId.create(), id, ExecutionStatus.PAUSED,
                     current.phase(), current.attempt(), attemptId, completedModelSteps,
