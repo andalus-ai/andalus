@@ -143,3 +143,16 @@ CI runs `scripts/audit_maven_project_versions.py` and captures JSON and Markdown
 - `parent-version-unresolved` / `invalid-pom`: source requires investigation.
 
 This is intentionally report-only. It does not treat every explicit child version as a defect, modify POMs, or infer resolved versions from property expressions. Independent publication boundaries and externally consumed coordinates may legitimately require distinct versions. Before normalizing any declaration, inspect the effective POM, artifact publication history, downstream consumers, and release compatibility requirements. Do not remove or rewrite a version declaration solely because it appears redundant in source XML.
+
+
+## Reactor-wide resolved Maven model evidence
+
+CI captures two additional root-reactor reports through `scripts/capture_maven_dependency_governance.py`:
+
+- `effective-pom-reactor.txt`: verbose effective-POM output, including Maven origin comments.
+- `dependency-tree-reactor.txt`: verbose resolved dependency-tree output, including mediation details.
+- `maven-resolved-model-manifest.json`: exact command arguments, exit codes and output sizes.
+
+The capture runs each Maven goal independently. It preserves command output and non-zero exit codes; it does not use shell `|| true` to turn a failed resolution into an apparently successful report. The workflow step remains non-blocking while this baseline is being assessed, so inspect the manifest and Maven logs before treating any output as complete evidence.
+
+The source-POM dependency graph remains useful for first-party ownership review, but it is not a substitute for these resolved reports. Effective POMs show Maven's interpolated model; dependency trees show resolved direct/transitive edges and mediation. Neither alone proves a clean, reproducible build or compatibility for external consumers.
