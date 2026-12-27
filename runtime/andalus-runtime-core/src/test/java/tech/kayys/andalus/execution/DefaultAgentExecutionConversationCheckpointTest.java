@@ -18,6 +18,7 @@ import tech.kayys.andalus.agent.AgentContext;
 import tech.kayys.andalus.agent.AgentRequest;
 import tech.kayys.andalus.core.AgentDefinition;
 import tech.kayys.andalus.extension.Metadata;
+import tech.kayys.andalus.spi.agent.AgentIdentity;
 import tech.kayys.andalus.provider.ChatMessage;
 import tech.kayys.andalus.provider.ConversationSnapshot;
 import tech.kayys.andalus.provider.DefaultModelRouter;
@@ -57,6 +58,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
                 .request(AgentRequest.builder().content("summarize the current state").build())
                 .build();
         AgentDefinition definition = AgentDefinition.builder()
+                .identity(AgentIdentity.of("logical.pause.snapshot"))
                 .metadata(Metadata.builder().name("PauseSnapshotAgent").build())
                 .build();
         DefaultAgentExecution execution = new DefaultAgentExecution(
@@ -111,5 +113,11 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals(AgentContinuationSnapshot.SafePoint.BETWEEN_PROVIDER_OPERATIONS, cursor.safePoint());
         assertEquals(null, cursor.pendingOperationId());
         assertEquals(ExecutionStatus.PAUSED, checkpoint.status());
+        assertEquals("logical.pause.snapshot",
+                checkpoint.metadata().get(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY));
+        assertEquals(definition.id().value().asString(),
+                checkpoint.metadata().get(AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY));
+        // Preserve the pre-existing workspace-facing identifier contract.
+        assertEquals(definition.id().value().asString(), checkpoint.metadata().get("agentId"));
     }
 }
