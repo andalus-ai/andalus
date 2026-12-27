@@ -853,3 +853,32 @@ The next implementation gate is an evidence-based dependency pinning contract. A
 - Resume remains fail-closed. No resolver SPI, generic registry, guessed revision, or fallback-to-latest behavior is approved by this audit.
 
 **M1.6 status:** source audit complete; no new runtime API or resolver is introduced. The next implementation must be a narrow adapter over the existing host/provider/plugin ownership boundaries, after stable agent identity compatibility is resolved.
+
+## M1.7 agent logical identity compatibility audit (2026-12-27)
+
+The M1.6 identity warning has been traced through the current definition, REST selection, Runtime context and workspace boundary. The result is not a safe one-line substitution: the code currently mixes three different identifiers.
+
+### Identifier roles observed
+
+1. **Logical agent identity** — `AgentDefinition.identity().id()` is the stable agent identifier. `AgentIdentity` explicitly defines it independently of tenant, deployment, process and runtime. `RuntimeAgentClient` resolves a requested API `agentId` and rejects a definition whose logical identity does not exactly match that request.
+2. **Definition resource instance ID** — `AgentDefinition` calls `super(new ResourceId.AgentId(Id.random()), ...)`, so every newly constructed definition receives a fresh resource ID. `AgentDefinition.descriptor()` currently exports this generated resource ID as `descriptorId`; it is therefore not stable across reconstruction.
+3. **Execution identity** — `ExecutionIdentity.executionId()` is the per-run identity and is already distinct. It must not be conflated with either agent identifier.
+
+### Compatibility consumers confirmed
+
+- REST agent selection uses the logical ID: `RuntimeAgentClient.execute(..., agentId)` calls the tenant-aware `AgentDefinitionResolver` and verifies `agentId.equals(resolved.identity().id())` before execution.
+- Runtime tool context currently defaults `agentId` from the generated `AgentDefinition.id()` resource ID. That value is passed into `WorkspaceRequest` and therefore becomes an input to application-owned workspace mapping. This differs from the logical ID used by REST selection.
+- `AgentExecutionService.createToolExecutionContext(..., String agentId, ...)` also has an explicit logical-ID-capable overload. Existing workspace resolver tests use this overload with a caller-supplied stable string, so changing the default overload would alter behavior for applications that key workspace mapping on the old generated resource ID.
+- `AgentDefinition.descriptor()` currently uses the generated resource ID. Consumers of descriptor IDs may consequently be relying on an instance identifier, even though API-level agent selection uses the logical ID.
+- `AgentDefinitionTest` asserts logical identity but does not assert resource-ID stability or descriptor-ID semantics. No migration compatibility test currently covers reconstruction of the same logical agent definition.
+
+### Decision: do not silently substitute IDs
+
+- Keep `AgentDefinition.id()` as the existing generated resource/resource-instance ID for now; changing the base `Definition` identity is out of scope.
+- Treat `AgentDefinition.identity().id()` as the canonical logical agent key for API selection, tenant-scoped host lookup and future continuation identity.
+- Before changing the Runtime default workspace key or descriptor ID, introduce an explicit, documented compatibility path. Do not silently reinterpret an existing `agentId` field that application resolvers may persist or use for isolation.
+- For recovery, persist both logical agent ID and definition resource ID only if the latter is actually needed for diagnostics/reference. Bind the logical ID to the immutable host-owned revision; never use a freshly generated resource ID as the revision or as a restart lookup key.
+- Add migration tests for two reconstructed definitions with the same `AgentIdentity` but different generated resource IDs, plus tests proving resolver/workspace and descriptor behavior across the compatibility transition.
+- The host resolver remains responsible for tenant-scoped resolution and authorization. A globally stable logical ID is not itself a tenant boundary or authorization grant.
+
+**M1.7 status:** compatibility audit complete; no runtime ID behavior changed. The next implementation slice should make logical and resource identity explicit in continuation metadata and tests, then migrate only consumers whose contract is confirmed. Do not change workspace resolver semantics or public descriptor IDs until a compatibility strategy is agreed and covered by tests.

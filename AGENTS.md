@@ -672,3 +672,10 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Before extracting or moving existing embedding classes, inventory all internal/external consumers and preserve the existing `andalus-embedding` coordinate and public class compatibility with tests.
 - Do not change embedding default provider/model as a dependency-cleanup shortcut; account for vector dimensions, quality and persisted-vector compatibility.
 - Read `docs/architecture/EMBEDDING-DEPENDENCY-BOUNDARY-REVIEW.md` before modifying embedding dependencies or module boundaries.
+## Agent logical identity compatibility guardrails
+
+- Keep three identities distinct: stable `AgentDefinition.identity().id()` (logical agent key), generated `AgentDefinition.id()` (definition resource instance ID), and `ExecutionIdentity.executionId()` (one execution).
+- REST `RuntimeAgentClient` currently resolves by logical ID, while the default Runtime tool context/workspace mapping and `AgentDefinition.descriptor()` currently expose the generated resource ID. Do not silently swap these contracts.
+- Before changing workspace resolver inputs or descriptor IDs, provide an explicit migration/compatibility path and tests for existing application-owned resolver mappings and descriptor consumers.
+- Recovery must bind the stable logical ID to an immutable host-owned revision. Never use a generated resource ID as a restart-stable agent key or as revision evidence.
+- A stable logical ID is not tenant authorization. Keep tenant-scoped resolution and current-caller authorization at the host boundary.
