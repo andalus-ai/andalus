@@ -207,3 +207,11 @@ fixed to allow the next CI run to reach the Runtime Core tests.
 
 No passing CI or test result is claimed. The new CDI component test and full reactor still
 require execution by GitHub Actions.
+
+
+The CDI component test now exercises plugin activation and disable through the composed
+`PluginLifecycleManager`, proving that an owned provider is registered after activation
+and withdrawn before plugin teardown. The lifecycle observer also retains ownership of
+partially registered adapters when rollback cannot drain them, allowing the coordinator's
+pre-stop callback to retry instead of releasing provider resources prematurely. Drain
+budgets are shared across the complete dependency closure.
