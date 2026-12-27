@@ -679,3 +679,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Before changing workspace resolver inputs or descriptor IDs, provide an explicit migration/compatibility path and tests for existing application-owned resolver mappings and descriptor consumers.
 - Recovery must bind the stable logical ID to an immutable host-owned revision. Never use a generated resource ID as a restart-stable agent key or as revision evidence.
 - A stable logical ID is not tenant authorization. Keep tenant-scoped resolution and current-caller authorization at the host boundary.
+
+
+## Durable execution identity metadata
+
+- Preserve the existing `agentId` lifecycle metadata contract; it is currently supplied by `AgentToolExecutionContext` and may feed application-owned workspace resolution.
+- Persist the stable logical agent key separately as `andalus.runtime.logical-agent-id` from `AgentDefinition.identity().id()`.
+- Persist the generated definition resource instance ID separately as `andalus.runtime.agent-definition-resource-id` from `AgentDefinition.id()`; never treat it as a restart-stable key or immutable revision.
+- Do not use a logical agent ID as tenant authorization. Resume must re-resolve within the tenant and re-authorize the current caller.
+- These metadata additions do not make a paused checkpoint executable. Keep continuation restoration fail-closed until dependency pinning, authorization, fencing and side-effect reconciliation are complete.
