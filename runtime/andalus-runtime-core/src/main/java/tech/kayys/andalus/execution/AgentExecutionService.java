@@ -210,29 +210,47 @@ public class AgentExecutionService {
 
         verifyResumeIdentity(checkpointMetadata, trustedCaller);
 
-        String checkpointAgentId = (String) checkpointMetadata.getOrDefault("agentId", "unknown-agent");
-        ExecutionIdentity identity = new ExecutionIdentity(executionId, executionId, null);
-        AgentToolExecutionContext toolContext = createToolExecutionContext(
-                identity, null, checkpointAgentId, trustedCaller, ExecutionBudget.balanced());
-        DefaultAgentExecution execution = new DefaultAgentExecution(
-            executionId,
-            null,
-            contextOpt.get(),
-            ExecutionBudget.balanced(),
-            checkpointStore,
-            lifecycleStore,
-            toolExecutor,
-            List.of(),
-            resolveModelRouter(),
-            resolveContextPlanner(),
-            resolveMemoryManager(),
-            resolveCache(),
-            trustedCaller.tenantId(), trustedCaller.userId(),
-            resolveEventLedger(),
-            toolContext
-        );
-        execution.resume();
-        return execution;
+        ExecutionCheckpoint authoritativeCheckpoint = lifecycleCheckpoint.orElseThrow(() ->
+                new UnsupportedOperationException(
+                        "Legacy AgentContext checkpoints cannot prove an executable continuation. "
+                                + "A lifecycle checkpoint with a validated continuation snapshot is required."));
+
+        AgentContinuationSnapshot continuation = requireContinuationSnapshot(authoritativeCheckpoint);
+
+        // Do not construct a partially wired execution with a null definition,
+        // empty provider set and synthetic budget. The current ReAct runtime has
+        // no exact revision resolver or cursor-aware continuation entry point.
+        throw new UnsupportedOperationException(
+                "Continuation metadata for agent '" + continuation.agentId()
+                        + "' is valid, but exact agent/provider/model/tool revision resolution "
+                        + "and ReAct cursor restoration are not implemented.");
+    }
+
+    /**
+     * Validates the durable evidence required before any continuation dependencies
+     * may be reconstructed. This is intentionally stricter than loading an
+     * AgentContext: a transcript or legacy context alone is not executable state.
+     */
+    static AgentContinuationSnapshot requireContinuationSnapshot(ExecutionCheckpoint checkpoint) {
+        java.util.Objects.requireNonNull(checkpoint, "checkpoint");
+        if (checkpoint.status() != ExecutionStatus.PAUSED) {
+            throw new IllegalStateException(
+                    "Only a PAUSED execution checkpoint can be considered for continuation.");
+        }
+
+        Object rawSafePoint = checkpoint.metadata().get("andalus.runtime.react-safe-point");
+        if (!(rawSafePoint instanceof java.util.Map<?, ?> safePoint)
+                || !Boolean.TRUE.equals(safePoint.get("continuationRestorationAvailable"))) {
+            throw new UnsupportedOperationException(
+                    "The checkpoint does not explicitly declare an executable ReAct continuation.");
+        }
+
+        AgentContinuationSnapshot continuation = AgentContinuationSnapshot
+                .fromMetadata(checkpoint.metadata())
+                .orElseThrow(() -> new UnsupportedOperationException(
+                        "The checkpoint has no versioned agent continuation snapshot."));
+        continuation.validateAgainst(checkpoint);
+        return continuation;
     }
 
     public void approve(String executionId, AgentDecision decision) {

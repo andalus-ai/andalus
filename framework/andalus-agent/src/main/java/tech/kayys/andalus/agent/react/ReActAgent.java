@@ -4,6 +4,7 @@ import tech.kayys.andalus.agent.AndalusAgentListener;
 import tech.kayys.andalus.provider.ChatMessage;
 import tech.kayys.andalus.provider.StreamEvent;
 import tech.kayys.andalus.provider.ToolSpec;
+import tech.kayys.andalus.resource.ContentPart;
 import tech.kayys.andalus.provider.ProviderStreamHandle;
 import tech.kayys.andalus.tool.Tool;
 import tech.kayys.andalus.tool.ToolInvocation;
@@ -107,10 +108,16 @@ public class ReActAgent extends BaseReActAgent {
         }
 
         // Correlate interleaved provider tool events by their exact call IDs.
-        Map<String, String> toolNamesById = new ConcurrentHashMap<>();
         AtomicReference<String> stopReason = new AtomicReference<>();
         AtomicBoolean toolExecuted = new AtomicBoolean(false);
         StringBuilder assistantText = new StringBuilder();
+        // A provider response may contain several tool calls. Keep their transcript
+        // parts together and publish the assistant/tool-result messages only after
+        // the complete provider response has quiesced.
+        List<String> toolCallOrder = Collections.synchronizedList(new ArrayList<>());
+        Map<String, String> toolNamesById = new ConcurrentHashMap<>();
+        Map<String, ContentPart> assistantToolUsesById = new ConcurrentHashMap<>();
+        Map<String, ContentPart.ToolResult> toolResultsById = new ConcurrentHashMap<>();
 
         try {
             ProviderStreamHandle stream = provider.streamChatCancellable(
@@ -126,11 +133,13 @@ public class ReActAgent extends BaseReActAgent {
 
                 } else if (event instanceof StreamEvent.ToolUseStart toolCall) {
                     listener.onToolCallStart(toolCall.id(), toolCall.name());
+                    toolCallOrder.add(toolCall.id());
                     toolNamesById.put(toolCall.id(), toolCall.name());
 
                 } else if (event instanceof StreamEvent.ToolUseEnd toolEnd) {
                     String toolName = toolNamesById.remove(toolEnd.id());
-                    if (handleToolEnd(toolEnd, toolName, userInput, listener, stepCount, assistantText)) {
+                    if (handleToolEnd(toolEnd, toolName, userInput, listener, stepCount,
+                            assistantText, assistantToolUsesById, toolResultsById)) {
                         toolExecuted.set(true);
                     }
 
@@ -178,9 +187,32 @@ public class ReActAgent extends BaseReActAgent {
             if (stopIfCancelled(listener)) {
                 return;
             }
-            if (memory != null && assistantText.length() > 0) {
-                memory.addMessage(ChatMessage.assistantText(assistantText.toString()));
+            List<ContentPart> assistantParts = new ArrayList<>();
+            if (assistantText.length() > 0) {
+                assistantParts.add(ContentPart.text(assistantText.toString()));
                 assistantText.setLength(0);
+            }
+            List<ContentPart.ToolResult> orderedToolResults = new ArrayList<>();
+            for (String toolCallId : List.copyOf(toolCallOrder)) {
+                ContentPart toolUse = assistantToolUsesById.get(toolCallId);
+                if (toolUse != null) {
+                    assistantParts.add(toolUse);
+                }
+                ContentPart.ToolResult toolResult = toolResultsById.get(toolCallId);
+                if (toolResult != null) {
+                    orderedToolResults.add(toolResult);
+                }
+            }
+            if (memory != null && !assistantParts.isEmpty()) {
+                memory.addMessage(ChatMessage.assistant(assistantParts));
+            }
+            if (memory != null && !orderedToolResults.isEmpty()) {
+                memory.addMessage(ChatMessage.toolResults(List.copyOf(orderedToolResults)));
+            }
+            if (toolExecuted.get()) {
+                // Persist the complete provider turn after all tool results have
+                // been paired with the assistant's grouped tool-use message.
+                saveCheckpoint();
             }
             if (pauseBridge != null && pauseBridge.isPauseRequested()
                     && (toolExecuted.get() || stopReason.get() == null)) {
@@ -234,7 +266,9 @@ public class ReActAgent extends BaseReActAgent {
             String userInput,
             AndalusAgentListener listener,
             int stepCount,
-            StringBuilder assistantText) {
+            StringBuilder assistantText,
+            Map<String, ContentPart> assistantToolUsesById,
+            Map<String, ContentPart.ToolResult> toolResultsById) {
 
         if (stopIfCancelled(listener)) {
             return false;
@@ -247,17 +281,10 @@ public class ReActAgent extends BaseReActAgent {
 
         Map<String, Object> arguments = toolEnd.input().asStringObjectMap();
 
-        // Persist the model's tool request before dispatch so a checkpoint taken
-        // after the tool result contains the matching assistant ToolUse event.
-        if (memory != null) {
-            List<tech.kayys.andalus.resource.ContentPart> assistantParts = new ArrayList<>();
-            if (assistantText.length() > 0) {
-                assistantParts.add(tech.kayys.andalus.resource.ContentPart.text(assistantText.toString()));
-                assistantText.setLength(0);
-            }
-            assistantParts.add(tech.kayys.andalus.resource.ContentPart.toolUse(toolEnd.id(), toolName, arguments));
-            memory.addMessage(ChatMessage.assistant(assistantParts));
-        }
+        // Buffer the provider's tool request. The entire assistant response is
+        // emitted as one message so parallel tool-use parts are not split across
+        // multiple assistant turns.
+        assistantToolUsesById.put(toolEnd.id(), ContentPart.toolUse(toolEnd.id(), toolName, arguments));
 
         Tool matchingTool = tools.stream()
             .filter(t -> t.descriptor().name().equals(toolName))
@@ -279,18 +306,9 @@ public class ReActAgent extends BaseReActAgent {
 
             listener.onToolResult(toolEnd.id(), toolName, result);
 
-            // Append the tool result to conversation history.
-            if (memory != null) {
-                String resultStr = result.getOutputs() != null ? result.getOutputs().toString() : "";
-                memory.addMessage(ChatMessage.toolResults(List.of(
-                    (tech.kayys.andalus.resource.ContentPart.ToolResult) tech.kayys.andalus.resource.ContentPart.toolResult(
-                        toolEnd.id(), resultStr, !result.isSuccess())
-                )));
-            }
-
-            // Post-tool checkpoint. The next model step is scheduled only
-            // after the enclosing provider stream has fully completed.
-            saveCheckpoint();
+            String resultStr = result.getOutputs() != null ? result.getOutputs().toString() : "";
+            toolResultsById.put(toolEnd.id(), (ContentPart.ToolResult) ContentPart.toolResult(
+                    toolEnd.id(), resultStr, !result.isSuccess()));
             return true;
 
         } catch (Exception e) {

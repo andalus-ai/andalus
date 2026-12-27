@@ -32,6 +32,9 @@ jobs:
       - name: Verify canonical Maven publication ownership
         run: python3 scripts/verify-canonical-publication.py
 
+      - name: Audit Maven project-version declarations (report-only)
+        run: python3 scripts/audit_maven_project_versions.py --output-dir governance-reports
+
       - name: Setup GraalVM (Java 25)
         uses: actions/setup-java@v4
         with:
@@ -162,17 +165,12 @@ jobs:
         continue-on-error: true
         run: python3 scripts/dependency-graph-report.py --output-dir governance-reports
 
-      # Report-only dependency baseline. Run after external repositories have been
-      # bootstrapped and the reactor has been built. This is evidence collection,
-      # not a new release gate; M0 will classify intentional version mediation.
-      - name: Capture dependency governance baseline (report-only)
+      # Keep resolved-model evidence separate from the release gate. The capture
+      # script records each Maven command's exit status instead of masking failures.
+      - name: Capture reactor effective POMs and resolved dependency trees
         if: always()
         continue-on-error: true
-        run: |
-          mkdir -p governance-reports
-          ./mvnw -B -ntp -Pci dependency:tree -Dverbose > governance-reports/dependency-tree.txt 2>&1 || true
-          ./mvnw -B -ntp -N help:effective-pom -Doutput=governance-reports/effective-pom.xml > governance-reports/effective-pom.log 2>&1 || true
-          printf 'Generated report-only dependency baseline. Review logs for resolution failures.\\n' > governance-reports/README.txt
+        run: python3 scripts/capture_maven_dependency_governance.py --output-dir governance-reports
 
       - name: Upload dependency governance baseline
         if: always()

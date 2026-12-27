@@ -129,3 +129,30 @@ The initial evidence-based ownership review is maintained in docs/governance/DEP
 This graph is report-only. It scans first-party Maven POMs and identifies direct dependencies between artifacts in this repository. It does not expand Maven properties, parent dependency management, or transitive resolution. Review it alongside the Maven dependency-tree artifact. It is not a substitute for the resolved graph or an SBOM.
 
 The first review classifies andalus-api-rest and andalus-api-grpc as server transport/composition adapters, not lightweight client contract modules. Their runtime implementation dependencies may be valid for deployment composition, but external transport schemas and client-facing contracts should remain independently consumable.
+
+
+## Maven child project-version declaration audit (report-only)
+
+CI runs `scripts/audit_maven_project_versions.py` and captures JSON and Markdown reports under `governance-reports/`. The audit classifies source-POM declarations as:
+
+- `root-or-standalone`: no parent POM; the declaration establishes the project's version.
+- `inherited`: the child omits its own project version and inherits the parent declaration.
+- `redundant-explicit`: the child repeats the exact parent version expression.
+- `literal-override`: the child literal version differs from the parent's literal version.
+- `expression-divergence-review`: child and parent expressions differ; source text cannot establish resolved equality.
+- `parent-version-unresolved` / `invalid-pom`: source requires investigation.
+
+This is intentionally report-only. It does not treat every explicit child version as a defect, modify POMs, or infer resolved versions from property expressions. Independent publication boundaries and externally consumed coordinates may legitimately require distinct versions. Before normalizing any declaration, inspect the effective POM, artifact publication history, downstream consumers, and release compatibility requirements. Do not remove or rewrite a version declaration solely because it appears redundant in source XML.
+
+
+## Reactor-wide resolved Maven model evidence
+
+CI captures two additional root-reactor reports through `scripts/capture_maven_dependency_governance.py`:
+
+- `effective-pom-reactor.txt`: verbose effective-POM output, including Maven origin comments.
+- `dependency-tree-reactor.txt`: verbose resolved dependency-tree output, including mediation details.
+- `maven-resolved-model-manifest.json`: exact command arguments, exit codes and output sizes.
+
+The capture runs each Maven goal independently. It preserves command output and non-zero exit codes; it does not use shell `|| true` to turn a failed resolution into an apparently successful report. The workflow step remains non-blocking while this baseline is being assessed, so inspect the manifest and Maven logs before treating any output as complete evidence.
+
+The source-POM dependency graph remains useful for first-party ownership review, but it is not a substitute for these resolved reports. Effective POMs show Maven's interpolated model; dependency trees show resolved direct/transitive edges and mediation. Neither alone proves a clean, reproducible build or compatibility for external consumers.

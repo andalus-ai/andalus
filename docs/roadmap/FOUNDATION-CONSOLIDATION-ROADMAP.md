@@ -587,3 +587,144 @@ The root monorepo is the single publishing authority. Framework and Runtime rema
 - CI rejects a root publisher missing GitHub Packages write permission, Maven server credentials or the deploy invocation.
 - New releases have one authoritative source and publisher.
 - Legacy packages remain available until consumer migration is demonstrated.
+
+
+### FND-013 — Explicit Maven child project-version declarations need evidence-led classification
+
+**Status:** Report-only source-POM audit added; effective-model and consumer validation remain open  
+**Priority:** P1 — publication and compatibility governance
+
+**Evidence and implementation**
+
+- Added `scripts/audit_maven_project_versions.py`, a standard-library source-POM scanner.
+- Added focused unit tests for inherited versions, exact redundant declarations, literal overrides, differing property expressions, standalone roots, and malformed POMs.
+- CI runs the scanner and emits JSON/Markdown governance reports. Findings do not fail the build.
+- Classifications distinguish root/standalone baselines, inherited versions, exact repeated parent expressions, literal overrides, expression divergence, unresolved parent versions, and invalid POMs.
+
+**Decision**
+
+Do not bulk-normalize child POM versions. A child version may represent a deliberate publication boundary; property expressions cannot be reliably compared from raw XML alone. Preserve all coordinates and declarations until effective-POM output, package publication history, and downstream consumer requirements are reviewed.
+
+**Remaining work**
+
+- [ ] Review the generated report and classify every literal override and expression divergence with owner and rationale.
+- [ ] Generate effective POMs for the full supported reactor and compare resolved child/parent versions.
+- [ ] Inventory published coordinates and external consumers before any coordinate/version normalization.
+- [ ] Add an explicit, reviewed exception manifest only after the initial classifications are understood.
+- [ ] Promote selected invariants to blocking CI only when false positives and legitimate independent versions are accounted for.
+
+**Acceptance criteria**
+
+- Every intentional child version override has a documented reason and consumer/publication boundary.
+- Every redundant declaration is removed only after compatibility review and build evidence.
+- No artifact coordinate or published version changes without a migration plan.
+- CI report accurately distinguishes source declarations from Maven's resolved effective model.
+
+
+### FND-014 — Reactor-wide effective Maven model and resolved dependency evidence must be complete and failure-transparent
+
+**Status:** CI capture tooling added; runtime evidence and review pending  
+**Priority:** P0 — build integrity and dependency architecture
+
+**Finding**
+
+The existing workflow captured a root-only effective POM and used shell fallbacks that suppressed failures from effective-POM/dependency-tree generation. This made it difficult to distinguish a complete resolved model from a partial or failed report. The source-level first-party dependency graph is useful but does not expand dependency management, properties, or transitive resolution.
+
+**Implementation**
+
+- Added `scripts/capture_maven_dependency_governance.py` to invoke `help:effective-pom` and `dependency:tree` from the root reactor independently.
+- Captures verbose output for Maven origin comments and dependency mediation details.
+- Writes a JSON manifest with exact commands, output sizes and each command's exit code.
+- Writes a README explaining report interpretation and limitations.
+- Added tests for successful capture, non-zero Maven exit codes, and executable failures.
+- Updated CI to use the capture script instead of the previous root-only effective-POM command and failure-masking shell block.
+
+**Evidence boundary**
+
+The capture step remains non-blocking during baseline review. A report file does not prove all modules resolved; the manifest's exit codes and the Maven output must be inspected. No effective-POM or dependency-tree execution is claimed until CI artifacts are available.
+
+**Remaining work**
+
+- [ ] Verify CI actually emits effective-POM and dependency-tree output for every expected default reactor module.
+- [ ] Review Quarkus platform alignment, Java compiler/toolchain settings, first-party artifact versions, dependency mediation, exclusions and optional edges from the resolved output.
+- [ ] Identify unresolved artifacts and dependencies that are supplied only by stale Maven Local or undeclared external repository state.
+- [ ] Compare resolved first-party dependencies with the source-level module ownership graph.
+- [ ] Run a clean-repository build and repeat resolution without relying on pre-existing local artifacts.
+- [ ] Inventory downstream consumers before changing public artifact versions or dependency contracts.
+
+**Acceptance criteria**
+
+- Both Maven evidence commands exit successfully for the supported reactor.
+- Every expected default reactor module is represented in the generated reports.
+- All unresolved first-party artifacts and unintended Quarkus/platform drift have an owner and remediation decision.
+- No dependency edge is removed or rewritten solely from source-POM heuristics.
+
+
+### FND-015 — External consumer inventory exposes publication/version drift and optional-backend coupling
+
+**Status:** Source-level consumer inventory recorded; producer publication and resolved dependency evidence remain open  
+**Priority:** P0 — release compatibility and dependency boundaries
+
+**Evidence**
+- See [External Consumer and Publication Inventory](../governance/EXTERNAL_CONSUMER_AND_PUBLICATION_INVENTORY.md), inspected 2026-12-27.
+- Wayang's `wayang-adapter-andalus` consumes `tech.kayys.andalus:andalus-engine` and `tech.kayys.andalus:andalus-plugin-spi` at `andalus.version=0.0.1`.
+- Wayang independently publishes to its own GitHub Packages endpoint and declares Gamelan 0.1.1.
+- The inspected Gamelan root POM publishes `tech.kayys.gamelan:gamelan-parent:0.1.1` to its own endpoint.
+- Andalus root POM currently declares Gamelan 1.0.0-SNAPSHOT; this differs from the inspected Gamelan root and Wayang consumer baselines.
+- `framework/andalus-embedding` directly declares Gamelan and AQLI artifacts, contrary to the intended neutral optional-backend boundary unless source-level review demonstrates these are narrowly isolated/optional dependencies.
+- AQLI and Aljabr build/publication ownership was not established by the inspected Maven POM sample.
+
+**Impact**
+A repository can be consolidated while downstream artifact compatibility remains broken or ambiguous. In particular, a mutable/unpublished Gamelan snapshot and generic Framework coupling to optional backends can make a clean release dependent on unpublished sibling artifacts or pull backend implementations into unrelated consumers.
+
+**Decision**
+Preserve current artifact coordinates, package endpoints and versions until producer publication history, consumer builds and resolved dependency graphs are verified. Keep Gamelan/AQLI/Aljabr independently owned. Review generic embedding coupling before changing module boundaries; any extraction must be additive and preserve APIs/behavior.
+
+**Work**
+- [ ] Verify producer tags, publication workflows and GitHub Packages versions for every first-party dependency.
+- [ ] Inspect AQLI and Aljabr root build systems and publication models.
+- [ ] Resolve Andalus' Gamelan 1.0.0-SNAPSHOT versus Gamelan 0.1.1 baseline with producer evidence.
+- [ ] Trace every AQLI/Gamelan dependency from Framework source imports and public API signatures.
+- [ ] Separate backend adapters only if source and consumer analysis proves a real boundary; retain compatibility facades during migration.
+- [ ] Build Wayang against the intended published Andalus and Gamelan artifacts from a clean Maven repository.
+
+**Acceptance criteria**
+- Every external first-party artifact has a verified producer, version, repository endpoint and consumer compatibility range.
+- No release depends on mutable SNAPSHOT artifacts unless the release policy explicitly allows and pins the exact producer commit.
+- Generic Framework consumers can omit AQLI and Gamelan without classpath linkage or startup failures.
+- Wayang and other consumers compile against published artifacts, not developer-local installations.
+
+
+### FND-016 — Embedding module mixes neutral service, AQLI provider and Gamelan executor
+
+**Status:** Source-level boundary confirmed; additive extraction pending consumer and binary-compatibility inventory  
+**Priority:** P0 — release dependency closure and optional backend architecture
+
+**Evidence**
+- See [Embedding Module Dependency-Boundary Review](../architecture/EMBEDDING-DEPENDENCY-BOUNDARY-REVIEW.md).
+- Provider-neutral service, provider SPI, request/response, configuration, cache, tenant strategies and built-in providers have no AQLI/Gamelan imports in the inspected source.
+- `AqliEmbeddingProvider` imports AQLI SDK/SPI types and uses CDI optional lookup through `Instance<AqliSdk>`.
+- `EmbeddingNodeExecutor` imports Gamelan engine task/result/error and executor SDK types.
+- The module POM declares three AQLI dependencies and two Gamelan dependencies as ordinary compile dependencies.
+- Configuration defaults provider name to `aqli`, while service tests demonstrate built-in deterministic providers.
+
+**Impact**
+Consumers needing only provider-neutral embedding must still resolve AQLI and Gamelan artifacts. Runtime optional lookup does not make Maven compile dependencies optional. Gamelan workflow integration is also coupled to the generic embedding module.
+
+**Decision**
+Target three boundaries: neutral embedding core, optional AQLI provider adapter and optional Gamelan executor adapter. Preserve the existing `andalus-embedding` coordinate and public class compatibility during migration. Do not mechanically change the default provider/model; that requires a separate behavior and vector-compatibility decision.
+
+**Work**
+- [ ] Complete repository-wide and external consumer reference inventory for embedding public types.
+- [ ] Inspect generated effective POM/dependency tree and CDI bean discovery behavior.
+- [ ] Confirm AQLI/Gamelan producer versions and package availability.
+- [ ] Design compatibility packaging for existing artifact consumers, including direct-JAR users if any.
+- [ ] Extract adapters additively and test core-only classpath operation plus adapter combinations.
+- [ ] Verify Wayang and all internal consumers against published artifacts.
+
+**Acceptance criteria**
+- Core embedding artifact has no AQLI/Gamelan dependency or type reference.
+- AQLI and Gamelan integrations can be installed independently.
+- Existing artifact coordinate and public class compatibility are retained through a tested migration path.
+- CDI startup succeeds with neither optional adapter installed.
+- No existing embedding capability, provider, node definition or test is silently removed.

@@ -779,3 +779,106 @@ A follow-up review of the merged transcript work found two competing assistant `
 The correction retains the combined single append path and removes the duplicate declaration/append. Regression coverage now drives one complete ReAct execution and verifies the exact four-message sequence: user request, one assistant message containing text plus one ToolUse, the matching ToolResult, and the final assistant text. A second test covers interleaved provider call IDs. Tests must compile and execute in CI before this correction is considered validated.
 
 This does not change the cursor or recovery contract. It is a transcript integrity and compilation correction only.
+
+
+## 25. Group provider tool calls into protocol-faithful transcript turns
+
+A single provider response may contain multiple tool-use blocks. Runtime transcript history must preserve the provider protocol shape:
+
+- Append one assistant message containing the response text (when present) and every tool-use part from that provider response.
+- Append one following user message containing the corresponding tool-result parts, preserving provider call IDs and result order.
+- Do not split parallel tool-use blocks into separate assistant messages interleaved with tool-result messages. Such a transcript no longer represents the original assistant turn and may be rejected or misinterpreted by provider adapters on the next request.
+- Publish the grouped messages only after the provider stream and its tool callbacks have quiesced. Save the post-tool checkpoint after the grouped result message is appended, not once per individual tool.
+- Preserve the existing fail-closed behavior for incomplete tool dispatch/cancellation. Do not fabricate a successful tool result when no outcome is known.
+
+The ReAct conversation-history regression test now exercises two interleaved provider call IDs and asserts the grouped assistant/tool-result message shape. This test is added but must be executed by CI before this behavior is considered validated.
+
+
+
+## 26. M1.4 typed ReAct cursor capture (2026-12-27)
+
+The pause checkpoint now stores a versioned, typed ReAct cursor under `andalus.runtime.react-cursor`, alongside the exact Framework `ConversationSnapshot`.
+
+The cursor records:
+- `turnIndex`: the number of conversation messages captured at the quiesced checkpoint boundary;
+- `stepIndex`: the completed provider-step count reported by the ReAct safe-point callback;
+- `safePoint`: `BETWEEN_PROVIDER_OPERATIONS`, meaning the provider stream and nested tool callbacks have quiesced and the next loop action would be a model operation;
+- `pendingOperationId`: null at this supported safe point. A non-null value is reserved for a future explicitly modeled pending operation and is never inferred.
+
+The cursor has its own schema version and strict decoder. Unknown cursor versions and unsupported safe-point names fail closed. The cursor is stored separately from `AgentContinuationSnapshot` because the latter still requires immutable agent, provider/model and tool revision references that the current live execution path cannot yet prove.
+
+This is an incremental continuation-position contract, not a complete recovery payload. It does not prove that dependencies can be resolved after restart, authorize replay, reconcile tool side effects, or restore the ReAct loop. `resume()` remains fail-closed.
+
+A Runtime integration regression test asserts the cursor's transcript boundary, completed-step count, safe-point kind and absence of a pending operation in the PAUSED checkpoint.
+
+
+
+## M1.5 continuation-to-checkpoint identity binding (2026-12-27)
+
+`AgentContinuationSnapshot.validateAgainst` now checks more than execution ID. It requires the lifecycle checkpoint to carry matching tenant ID, agent ID, principal type and principal subject metadata, and requires its separately persisted typed ReAct cursor to exactly equal the continuation snapshot cursor.
+
+This is an integrity/binding check, not an authorization decision. A future resume path must still re-authorize the current principal, verify current tenant access, resolve immutable host/agent/provider/tool revisions, and reconcile side effects. Missing identity or cursor evidence fails closed; the method does not fill gaps from defaults or infer identity from the serialized transcript.
+
+Regression tests cover matching identity, a different principal, a different cursor, and missing checkpoint identity evidence. Legacy continuation schemas remain decodable; they cannot pass this stricter lifecycle binding check unless the corresponding checkpoint evidence exists.
+
+## M1.6 immutable dependency identity source audit (2026-12-27)
+
+The next implementation gate is an evidence-based dependency pinning contract. A source audit of the current Runtime/Framework execution path found that the continuation value object can represent revisions, but the normal AgentExecutionService -> DefaultAgentExecution path does not yet supply enough authoritative revision evidence to populate it safely.
+
+### Agent definition identity
+
+- AgentExecutionService.createToolExecutionContext currently records agent.id().value().asString() as the execution's agentId. AgentDefinition separately exposes AgentIdentity.id(), whose contract describes a stable logical identity.
+- AgentDefinition is constructed with a generated ResourceId.AgentId(Id.random()). That resource instance ID is not a safe substitute for the stable logical identity across definition reconstruction or process restart.
+- AgentDefinition.descriptor() exposes metadata version, but a semantic version alone is not an immutable content identity. The continuation requires an agent revision and definition SHA-256; neither should be synthesized from a generated resource ID or display metadata.
+- The existing HostDefinitionRevision value can carry a tenant-scoped published host definition version, document digest and mapper compatibility version. The normal Runtime creation path does not currently resolve and attach that host-owned revision.
+
+### Provider/model identity
+
+- The live path selects a Provider and model through ModelRouter / InferencePlan. The provider contract supplies Provider.id(); the selected model is available from the plan.
+- ProviderInvocationContext already models an optional modelRevision, but its current contract explicitly permits that value to be unknown. The execution builder currently supplies the selected model ID, not a proven immutable model revision or provider configuration revision/digest.
+- Provider IDs and model names identify routing targets; they do not prove that credentials-free provider configuration or model behavior can be reconstructed identically after restart.
+
+### Tool identity
+
+- Runtime obtains callable tools from AgentToolExecutor.ToolAware.availableTools(), filtered by the agent allow-list.
+- ToolDescriptor exposes a tool name/ID, version and input schema. Its default tool ID is derived from the name. Those fields can identify a declared contract, but do not by themselves pin the exact implementation artifact/build or prove that the same implementation will be loaded after restart.
+- The current execution path has no durable, authoritative per-tool implementation revision plus schema digest resolution step. Do not infer implementation identity from Java class name, package, CDI bean name or current registry contents.
+
+### Required boundary and decision
+
+- Keep ownership with the existing systems: the host (including Wayang) owns published agent-definition revisions; provider/configuration owners supply provider and model revision evidence; the authoritative tool/plugin installation catalog supplies tool implementation identity.
+- Runtime should consume immutable references and verify them. It must not become a second agent-definition, provider-configuration or tool/plugin registry.
+- A continuation snapshot may be created only when every required reference is present, tenant-bound where applicable, digest-verified and resolvable by its owning system. Missing or unknown revision evidence is a hard recovery blocker, not a value to fill with a mutable current version.
+- Before implementing the resolver, reconcile the Runtime's current agentId use of generated AgentDefinition.id() with the stable AgentIdentity.id() contract. This is a compatibility-sensitive identity correction: audit existing persistence, policy, workspace, telemetry and API consumers before changing it.
+- Resume remains fail-closed. No resolver SPI, generic registry, guessed revision, or fallback-to-latest behavior is approved by this audit.
+
+**M1.6 status:** source audit complete; no new runtime API or resolver is introduced. The next implementation must be a narrow adapter over the existing host/provider/plugin ownership boundaries, after stable agent identity compatibility is resolved.
+
+## M1.7 agent logical identity compatibility audit (2026-12-27)
+
+The M1.6 identity warning has been traced through the current definition, REST selection, Runtime context and workspace boundary. The result is not a safe one-line substitution: the code currently mixes three different identifiers.
+
+### Identifier roles observed
+
+1. **Logical agent identity** — `AgentDefinition.identity().id()` is the stable agent identifier. `AgentIdentity` explicitly defines it independently of tenant, deployment, process and runtime. `RuntimeAgentClient` resolves a requested API `agentId` and rejects a definition whose logical identity does not exactly match that request.
+2. **Definition resource instance ID** — `AgentDefinition` calls `super(new ResourceId.AgentId(Id.random()), ...)`, so every newly constructed definition receives a fresh resource ID. `AgentDefinition.descriptor()` currently exports this generated resource ID as `descriptorId`; it is therefore not stable across reconstruction.
+3. **Execution identity** — `ExecutionIdentity.executionId()` is the per-run identity and is already distinct. It must not be conflated with either agent identifier.
+
+### Compatibility consumers confirmed
+
+- REST agent selection uses the logical ID: `RuntimeAgentClient.execute(..., agentId)` calls the tenant-aware `AgentDefinitionResolver` and verifies `agentId.equals(resolved.identity().id())` before execution.
+- Runtime tool context currently defaults `agentId` from the generated `AgentDefinition.id()` resource ID. That value is passed into `WorkspaceRequest` and therefore becomes an input to application-owned workspace mapping. This differs from the logical ID used by REST selection.
+- `AgentExecutionService.createToolExecutionContext(..., String agentId, ...)` also has an explicit logical-ID-capable overload. Existing workspace resolver tests use this overload with a caller-supplied stable string, so changing the default overload would alter behavior for applications that key workspace mapping on the old generated resource ID.
+- `AgentDefinition.descriptor()` currently uses the generated resource ID. Consumers of descriptor IDs may consequently be relying on an instance identifier, even though API-level agent selection uses the logical ID.
+- `AgentDefinitionTest` asserts logical identity but does not assert resource-ID stability or descriptor-ID semantics. No migration compatibility test currently covers reconstruction of the same logical agent definition.
+
+### Decision: do not silently substitute IDs
+
+- Keep `AgentDefinition.id()` as the existing generated resource/resource-instance ID for now; changing the base `Definition` identity is out of scope.
+- Treat `AgentDefinition.identity().id()` as the canonical logical agent key for API selection, tenant-scoped host lookup and future continuation identity.
+- Before changing the Runtime default workspace key or descriptor ID, introduce an explicit, documented compatibility path. Do not silently reinterpret an existing `agentId` field that application resolvers may persist or use for isolation.
+- For recovery, persist both logical agent ID and definition resource ID only if the latter is actually needed for diagnostics/reference. Bind the logical ID to the immutable host-owned revision; never use a freshly generated resource ID as the revision or as a restart lookup key.
+- Add migration tests for two reconstructed definitions with the same `AgentIdentity` but different generated resource IDs, plus tests proving resolver/workspace and descriptor behavior across the compatibility transition.
+- The host resolver remains responsible for tenant-scoped resolution and authorization. A globally stable logical ID is not itself a tenant boundary or authorization grant.
+
+**M1.7 status:** compatibility audit complete; no runtime ID behavior changed. The next implementation slice should make logical and resource identity explicit in continuation metadata and tests, then migrate only consumers whose contract is confirmed. Do not change workspace resolver semantics or public descriptor IDs until a compatibility strategy is agreed and covered by tests.

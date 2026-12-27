@@ -31,6 +31,11 @@ This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GU
 - Keep module dependencies acyclic and as narrow as possible. Avoid depending on another module's internal packages.
 - Preserve tenant, user, security and execution identity across asynchronous boundaries. Never use a null tenant or user as an implicit production default.
 - Treat checkpoints, retries, cancellation, approval and resumption as durable lifecycle concerns; document their consistency and idempotency behavior.
+- Read `docs/architecture/EXECUTION_OWNERSHIP_CONSOLIDATION.md` before changing execution APIs, graph scheduling, lifecycle, checkpointing or recovery.
+- Keep `andalus-execution-api` as the portable invocation/lifecycle contract owner and `andalus-execution-core` as its reusable default pipeline implementation. Do not create parallel invocation pipelines in Runtime.
+- Treat `andalus-engine` graph/node scheduling and its legacy `ExecutionEngine` facade as a distinct compatibility model, not as the authoritative agent lifecycle or durable recovery engine. Do not merge/delete/relocate its public types without a consumer inventory and compatibility plan.
+- Runtime Core owns host orchestration, durable execution state, checkpoint transactions, leases/fencing, provider/tool revision resolution and ReAct continuation. Framework contracts and in-memory implementations are not proof of host durability.
+- Keep graph scheduling, agent invocation and external workflow-engine execution distinct at explicit adapter boundaries. Never infer that their lifecycle enums or state stores are interchangeable.
 - Do not log prompts, secrets, credentials, tokens, personal data or full tool payloads by default.
 
 ## Neutral platform and optional integration rules
@@ -613,3 +618,64 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not claim cross-resource ACID across filesystem, database, registry, plugin callbacks, and classloader close. Use durable operation intent, monotonic state transitions, idempotent side effects, and restart reconciliation.
 - Never auto-enable a restored plugin unless durable desired state requests it and the artifact passes the current trust policy.
 - Do not close a plugin classloader while its extensions, provider calls, plugin-owned threads, or other resources may still be active.
+
+
+## ReAct tool transcript grouping
+
+- Preserve a provider response as one assistant conversation message containing its text and all tool-use parts, followed by one user message containing the paired tool-result parts.
+- Do not interleave separate assistant tool-use messages with user tool-result messages for calls emitted in the same provider response.
+- Preserve exact provider tool-call IDs and result order. Checkpoint only after the grouped tool-result message is committed.
+- Keep incomplete or unknown tool outcomes explicit; never fabricate a result to make the transcript appear complete.
+
+
+
+## ReAct continuation cursor guardrails
+
+- Persist a typed, versioned cursor only at a quiesced provider-operation boundary; derive its transcript position from the exact captured Framework ConversationSnapshot.
+- Record completed provider steps separately from transcript message count; do not conflate them.
+- Use `BETWEEN_PROVIDER_OPERATIONS` only when the provider stream and nested tool callbacks have terminated and the next loop action is a model operation.
+- Keep pending operation identity null unless a real durable operation ledger supplies it. Never infer pending tool IDs from transcript shape.
+- Treat the cursor as descriptive continuation state, not proof of resumability. Keep `resume()` fail-closed until immutable dependency resolution, side-effect reconciliation, a restoration entry point, and process-restart tests are complete.
+
+
+
+## Continuation checkpoint binding guardrails
+
+- Before considering any continuation payload, bind it to the lifecycle checkpoint's execution ID, tenant ID, agent ID, principal type and principal subject.
+- Require the typed ReAct cursor stored on the lifecycle checkpoint to match the cursor embedded in the continuation snapshot exactly.
+- Missing or mismatched identity/cursor evidence must fail closed; never reconstruct it from transcript content or defaults.
+- These checks establish checkpoint integrity only. Always re-authorize the current caller and re-resolve immutable definitions and dependencies before any resumed execution.
+
+
+## External consumer and publication inventory
+
+- Read `docs/governance/EXTERNAL_CONSUMER_AND_PUBLICATION_INVENTORY.md` before changing Andalus artifact coordinates, package endpoints, or first-party dependency versions.
+- Wayang is an external Maven consumer of `tech.kayys.andalus:andalus-engine` and `tech.kayys.andalus:andalus-plugin-spi`; preserve these coordinates until a consumer-tested migration is approved.
+- Do not assume Gamelan version properties are aligned across Andalus, Gamelan and Wayang. Verify producer tags, publication metadata, resolved dependency trees and clean consumer builds.
+- Keep AQLI and Gamelan optional at the generic Framework boundary. In particular, review `framework/andalus-embedding` source/API coupling before moving code; make boundary changes additive and preserve compatibility.
+- The inventory is source-level evidence only; do not represent it as proof of package availability or successful consumer builds.
+## Durable recovery dependency identity guardrails
+
+- Read docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md section M1.6 before adding continuation dependency resolution.
+- Do not treat AgentDefinition.id() (the generated resource instance ID) as interchangeable with AgentDefinition.identity().id() (the stable logical identity). Audit compatibility consumers before changing the current Runtime identity mapping.
+- Do not derive an immutable agent revision or definition digest from a display version, generated ID, Java object identity, or mutable in-memory definition.
+- Provider ID and selected model ID are routing identity only. Require explicit immutable provider-configuration and model revision evidence; preserve unknown revision as unknown.
+- A tool descriptor's name, version and schema identify its declared contract, not necessarily its implementation artifact. Require the authoritative installation owner to provide a pinned implementation revision/digest.
+- Keep agent-definition history, provider configuration, and tool/plugin installation ownership in their existing host/provider/plugin systems. Runtime consumes and verifies references; do not create parallel registries or fallback-to-latest resolution.
+- Missing, cross-tenant, unverified or unresolved dependency references must block continuation restoration. Never fabricate a revision or resume against whatever happens to be registered now.
+
+
+## Embedding dependency boundary
+
+- Keep provider-neutral embedding service, provider SPI, configuration, cache, tenant strategies and built-in providers free of AQLI/Gamelan imports.
+- Keep AQLI provider implementation and Gamelan workflow executor integration in optional adapter boundaries; do not add their dependencies to generic embedding core.
+- Before extracting or moving existing embedding classes, inventory all internal/external consumers and preserve the existing `andalus-embedding` coordinate and public class compatibility with tests.
+- Do not change embedding default provider/model as a dependency-cleanup shortcut; account for vector dimensions, quality and persisted-vector compatibility.
+- Read `docs/architecture/EMBEDDING-DEPENDENCY-BOUNDARY-REVIEW.md` before modifying embedding dependencies or module boundaries.
+## Agent logical identity compatibility guardrails
+
+- Keep three identities distinct: stable `AgentDefinition.identity().id()` (logical agent key), generated `AgentDefinition.id()` (definition resource instance ID), and `ExecutionIdentity.executionId()` (one execution).
+- REST `RuntimeAgentClient` currently resolves by logical ID, while the default Runtime tool context/workspace mapping and `AgentDefinition.descriptor()` currently expose the generated resource ID. Do not silently swap these contracts.
+- Before changing workspace resolver inputs or descriptor IDs, provide an explicit migration/compatibility path and tests for existing application-owned resolver mappings and descriptor consumers.
+- Recovery must bind the stable logical ID to an immutable host-owned revision. Never use a generated resource ID as a restart-stable agent key or as revision evidence.
+- A stable logical ID is not tenant authorization. Keep tenant-scoped resolution and current-caller authorization at the host boundary.
