@@ -242,8 +242,7 @@ public class AgentExecutionService {
         if (!(rawSafePoint instanceof java.util.Map<?, ?> safePoint)
                 || !Boolean.TRUE.equals(safePoint.get("continuationRestorationAvailable"))) {
             throw new UnsupportedOperationException(
-                    "The checkpoint records no executable ReAct continuation. "
-                            + "The current safe-point marker is descriptive only.");
+                    "The checkpoint does not explicitly declare an executable ReAct continuation.");
         }
 
         AgentContinuationSnapshot continuation = AgentContinuationSnapshot
