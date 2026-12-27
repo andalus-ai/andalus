@@ -30,6 +30,7 @@ import tech.kayys.andalus.resource.Modality;
 class DefaultAgentExecutionConversationCheckpointTest {
 
     private static final String CONVERSATION_KEY = "andalus.runtime.conversation-snapshot";
+    private static final String CURSOR_KEY = AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY;
 
     @Test
     void pauseCheckpointContainsTheExactQuiescedConversationTranscript() throws Exception {
@@ -101,6 +102,14 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals(2, restored.size());
         assertEquals("summarize the current state", restored.get(0).textOnly());
         assertEquals("partial answer at safe point", restored.get(1).textOnly());
+        Object rawCursor = checkpoint.metadata().get(CURSOR_KEY);
+        assertNotNull(rawCursor);
+        AgentContinuationSnapshot.ReactCursor cursor =
+                AgentContinuationSnapshot.ReactCursor.fromMetadataValue(rawCursor);
+        assertEquals(restored.size(), cursor.turnIndex());
+        assertEquals(1L, cursor.stepIndex());
+        assertEquals(AgentContinuationSnapshot.SafePoint.BETWEEN_PROVIDER_OPERATIONS, cursor.safePoint());
+        assertEquals(null, cursor.pendingOperationId());
         assertEquals(ExecutionStatus.PAUSED, checkpoint.status());
     }
 }

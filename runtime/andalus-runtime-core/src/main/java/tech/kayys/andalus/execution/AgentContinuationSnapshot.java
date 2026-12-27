@@ -309,7 +309,58 @@ public record AgentContinuationSnapshot(
         }
     }
 
-    public enum SafePoint { BETWEEN_MODEL_AND_TOOL, BETWEEN_TOOL_AND_MODEL, AFTER_TOOL_RESULT }
+    public enum SafePoint {
+        BETWEEN_MODEL_AND_TOOL,
+        BETWEEN_TOOL_AND_MODEL,
+        AFTER_TOOL_RESULT,
+        /** Provider stream and nested tool callbacks are quiescent; the next loop action is a model operation. */
+        BETWEEN_PROVIDER_OPERATIONS
+    }
+
+    /**
+     * Encodes the ReAct loop position independently from dependency resolution.
+     * This is a cursor contract only: it does not make the checkpoint resumable.
+     */
+    public static final String REACT_CURSOR_METADATA_KEY = "andalus.runtime.react-cursor";
+
+    public record ReactCursor(long turnIndex, long stepIndex, SafePoint safePoint,
+            String pendingOperationId) {
+        public ReactCursor {
+            if (turnIndex < 0 || stepIndex < 0) {
+                throw new IllegalArgumentException("ReAct cursor indexes must not be negative");
+            }
+            Objects.requireNonNull(safePoint, "safePoint");
+            if (pendingOperationId != null && pendingOperationId.isBlank()) {
+                throw new IllegalArgumentException("pendingOperationId must be null or non-blank");
+            }
+        }
+
+        public Map<String, Object> toMetadataValue() {
+            Map<String, Object> value = new LinkedHashMap<>();
+            value.put("schemaVersion", 1);
+            value.put("turnIndex", turnIndex);
+            value.put("stepIndex", stepIndex);
+            value.put("safePoint", safePoint.name());
+            value.put("pendingOperationId", pendingOperationId == null ? "" : pendingOperationId);
+            return Collections.unmodifiableMap(value);
+        }
+
+        public static ReactCursor fromMetadataValue(Object rawValue) {
+            Map<?, ?> value = requireMap(rawValue, "react cursor");
+            if (number(value, "schemaVersion") != 1) {
+                throw new IllegalArgumentException("Unsupported ReAct cursor schema");
+            }
+            SafePoint safePoint;
+            try {
+                safePoint = SafePoint.valueOf(string(value, "safePoint"));
+            } catch (IllegalArgumentException invalidSafePoint) {
+                throw new IllegalArgumentException("Unsupported ReAct cursor safe point", invalidSafePoint);
+            }
+            String pendingOperationId = string(value, "pendingOperationId");
+            return new ReactCursor(number(value, "turnIndex"), number(value, "stepIndex"),
+                    safePoint, emptyToNull(pendingOperationId));
+        }
+    }
 
     public record ProviderModelReference(String providerId, String modelId,
             String configurationRevision, String configurationSha256) {

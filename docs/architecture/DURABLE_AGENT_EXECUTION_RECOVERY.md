@@ -792,3 +792,21 @@ A single provider response may contain multiple tool-use blocks. Runtime transcr
 - Preserve the existing fail-closed behavior for incomplete tool dispatch/cancellation. Do not fabricate a successful tool result when no outcome is known.
 
 The ReAct conversation-history regression test now exercises two interleaved provider call IDs and asserts the grouped assistant/tool-result message shape. This test is added but must be executed by CI before this behavior is considered validated.
+
+
+
+## 26. M1.4 typed ReAct cursor capture (2026-12-27)
+
+The pause checkpoint now stores a versioned, typed ReAct cursor under `andalus.runtime.react-cursor`, alongside the exact Framework `ConversationSnapshot`.
+
+The cursor records:
+- `turnIndex`: the number of conversation messages captured at the quiesced checkpoint boundary;
+- `stepIndex`: the completed provider-step count reported by the ReAct safe-point callback;
+- `safePoint`: `BETWEEN_PROVIDER_OPERATIONS`, meaning the provider stream and nested tool callbacks have quiesced and the next loop action would be a model operation;
+- `pendingOperationId`: null at this supported safe point. A non-null value is reserved for a future explicitly modeled pending operation and is never inferred.
+
+The cursor has its own schema version and strict decoder. Unknown cursor versions and unsupported safe-point names fail closed. The cursor is stored separately from `AgentContinuationSnapshot` because the latter still requires immutable agent, provider/model and tool revision references that the current live execution path cannot yet prove.
+
+This is an incremental continuation-position contract, not a complete recovery payload. It does not prove that dependencies can be resolved after restart, authorize replay, reconcile tool side effects, or restore the ReAct loop. `resume()` remains fail-closed.
+
+A Runtime integration regression test asserts the cursor's transcript boundary, completed-step count, safe-point kind and absence of a pending operation in the PAUSED checkpoint.
