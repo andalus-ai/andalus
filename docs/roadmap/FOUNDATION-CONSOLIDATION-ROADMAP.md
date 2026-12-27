@@ -728,3 +728,26 @@ Target three boundaries: neutral embedding core, optional AQLI provider adapter 
 - Existing artifact coordinate and public class compatibility are retained through a tested migration path.
 - CDI startup succeeds with neither optional adapter installed.
 - No existing embedding capability, provider, node definition or test is silently removed.
+
+
+### FND-017 — Embedding consumer map identifies cross-module API and unresolved POM edges
+
+**Status:** Focused consumer map recorded; exhaustive source/API and external-consumer inventory remains open  
+**Priority:** P0 — compatibility-safe adapter extraction
+
+**New evidence (2026-12-27)**
+- `framework/andalus-knowledge` directly depends on `andalus-embedding`; `VectorKnowledgeSource` imports and invokes `EmbeddingProvider`.
+- `runtime/andalus-rag-runtime` directly depends on `andalus-embedding`; `EmbeddingServiceRagEmbedder` uses `EmbeddingService`, `EmbeddingRequest` and `EmbeddingResponse`.
+- `runtime/andalus-memory-runtime` and `runtime/andalus-runtime-core` also declare direct POM dependencies, but the focused source sample did not establish corresponding use of the newer embedding package. These edges are unresolved, not proven unused.
+- The embedding artifact registers both an Andalus `NodeProvider` and a Gamelan `NodeExecutor` through `META-INF/services`; discovery compatibility is part of the migration surface.
+- `AqliEmbeddingProvider` and `EmbeddingNodeExecutor` remain the concrete AQLI/Gamelan integration classes in the generic artifact.
+
+**Decision**
+Do not move shared embedding API classes or change artifact contents yet. Preserve the existing package names, public signatures, artifact coordinate and both service registrations. Complete the exhaustive source/test reference map and inspect effective dependencies before an additive adapter extraction.
+
+**Remaining work**
+- [ ] Confirm every main/test source reference to `tech.kayys.andalus.embedding` across the repository; code-search index results were incomplete and cannot prove absence.
+- [ ] Resolve whether the memory-runtime and runtime-core POM edges are used, test-only, or stale.
+- [ ] Inventory external artifact, direct-JAR and non-Maven consumers.
+- [ ] Record public/protected signatures and service-loader contracts before extraction.
+- [ ] Add adapter registration tests and core-only classpath tests before changing module packaging.

@@ -688,3 +688,10 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Persist the generated definition resource instance ID separately as `andalus.runtime.agent-definition-resource-id` from `AgentDefinition.id()`; never treat it as a restart-stable key or immutable revision.
 - Do not use a logical agent ID as tenant authorization. Resume must re-resolve within the tenant and re-authorize the current caller.
 - These metadata additions do not make a paused checkpoint executable. Keep continuation restoration fail-closed until dependency pinning, authorization, fencing and side-effect reconciliation are complete.
+## Embedding consumer compatibility guardrails
+
+- Treat `framework/andalus-knowledge:VectorKnowledgeSource` and `runtime/andalus-rag-runtime:EmbeddingServiceRagEmbedder` as confirmed internal consumers of the current embedding API.
+- Treat `runtime/andalus-memory-runtime` and `runtime/andalus-runtime-core` POM dependencies as unresolved until main and test source usage is established; do not remove them from POM inspection alone.
+- Preserve `META-INF/services` registrations for both Andalus `NodeProvider` and Gamelan `NodeExecutor` when extracting adapters; add discovery tests for each supported installation combination.
+- GitHub code-search returning no matches is not proof of no source consumer. Use a complete checked-out source/build scan before class moves or dependency deletion.
+- Do not change the `andalus-embedding` artifact's published class set or public signatures without a tested compatibility bridge.
