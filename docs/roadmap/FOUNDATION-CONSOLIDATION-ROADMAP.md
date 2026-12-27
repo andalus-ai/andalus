@@ -658,3 +658,38 @@ The capture step remains non-blocking during baseline review. A report file does
 - Every expected default reactor module is represented in the generated reports.
 - All unresolved first-party artifacts and unintended Quarkus/platform drift have an owner and remediation decision.
 - No dependency edge is removed or rewritten solely from source-POM heuristics.
+
+
+### FND-015 — External consumer inventory exposes publication/version drift and optional-backend coupling
+
+**Status:** Source-level consumer inventory recorded; producer publication and resolved dependency evidence remain open  
+**Priority:** P0 — release compatibility and dependency boundaries
+
+**Evidence**
+- See [External Consumer and Publication Inventory](../governance/EXTERNAL_CONSUMER_AND_PUBLICATION_INVENTORY.md), inspected 2026-12-27.
+- Wayang's `wayang-adapter-andalus` consumes `tech.kayys.andalus:andalus-engine` and `tech.kayys.andalus:andalus-plugin-spi` at `andalus.version=0.0.1`.
+- Wayang independently publishes to its own GitHub Packages endpoint and declares Gamelan 0.1.1.
+- The inspected Gamelan root POM publishes `tech.kayys.gamelan:gamelan-parent:0.1.1` to its own endpoint.
+- Andalus root POM currently declares Gamelan 1.0.0-SNAPSHOT; this differs from the inspected Gamelan root and Wayang consumer baselines.
+- `framework/andalus-embedding` directly declares Gamelan and AQLI artifacts, contrary to the intended neutral optional-backend boundary unless source-level review demonstrates these are narrowly isolated/optional dependencies.
+- AQLI and Aljabr build/publication ownership was not established by the inspected Maven POM sample.
+
+**Impact**
+A repository can be consolidated while downstream artifact compatibility remains broken or ambiguous. In particular, a mutable/unpublished Gamelan snapshot and generic Framework coupling to optional backends can make a clean release dependent on unpublished sibling artifacts or pull backend implementations into unrelated consumers.
+
+**Decision**
+Preserve current artifact coordinates, package endpoints and versions until producer publication history, consumer builds and resolved dependency graphs are verified. Keep Gamelan/AQLI/Aljabr independently owned. Review generic embedding coupling before changing module boundaries; any extraction must be additive and preserve APIs/behavior.
+
+**Work**
+- [ ] Verify producer tags, publication workflows and GitHub Packages versions for every first-party dependency.
+- [ ] Inspect AQLI and Aljabr root build systems and publication models.
+- [ ] Resolve Andalus' Gamelan 1.0.0-SNAPSHOT versus Gamelan 0.1.1 baseline with producer evidence.
+- [ ] Trace every AQLI/Gamelan dependency from Framework source imports and public API signatures.
+- [ ] Separate backend adapters only if source and consumer analysis proves a real boundary; retain compatibility facades during migration.
+- [ ] Build Wayang against the intended published Andalus and Gamelan artifacts from a clean Maven repository.
+
+**Acceptance criteria**
+- Every external first-party artifact has a verified producer, version, repository endpoint and consumer compatibility range.
+- No release depends on mutable SNAPSHOT artifacts unless the release policy explicitly allows and pins the exact producer commit.
+- Generic Framework consumers can omit AQLI and Gamelan without classpath linkage or startup failures.
+- Wayang and other consumers compile against published artifacts, not developer-local installations.
