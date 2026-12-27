@@ -105,6 +105,77 @@ class AgentContinuationSnapshotTest {
                 .hasMessageContaining("Unsupported agent continuation schema");
     }
 
+ 
+    @Test
+    void validatesTenantPrincipalAgentAndTypedCursorAgainstLifecycleCheckpoint() {
+        AgentContinuationSnapshot original = snapshot();
+        ExecutionCheckpoint checkpoint = lifecycleCheckpoint(original,
+                original.cursor().toMetadataValue());
+
+        original.validateAgainst(checkpoint);
+    }
+
+    @Test
+    void rejectsLifecycleCheckpointBoundToAnotherPrincipal() {
+        AgentContinuationSnapshot original = snapshot();
+        Map<String, Object> metadata = lifecycleMetadata(original);
+        metadata.put("principalId", "different-subject");
+        ExecutionCheckpoint checkpoint = lifecycleCheckpoint(metadata);
+
+        assertThatThrownBy(() -> original.validateAgainst(checkpoint))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("principalId does not match");
+    }
+
+    @Test
+    void rejectsLifecycleCheckpointWithDifferentReactCursor() {
+        AgentContinuationSnapshot original = snapshot();
+        AgentContinuationSnapshot.ReactCursor otherCursor =
+                new AgentContinuationSnapshot.ReactCursor(
+                        4, 2, AgentContinuationSnapshot.SafePoint.BETWEEN_TOOL_AND_MODEL, "tool-call-9");
+        ExecutionCheckpoint checkpoint = lifecycleCheckpoint(original, otherCursor.toMetadataValue());
+
+        assertThatThrownBy(() -> original.validateAgainst(checkpoint))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cursor does not match");
+    }
+
+    @Test
+    void rejectsLifecycleCheckpointMissingIdentityOrCursorEvidence() {
+        AgentContinuationSnapshot original = snapshot();
+        ExecutionCheckpoint checkpoint = lifecycleCheckpoint(Map.of("tenantId", "tenant-1"));
+
+        assertThatThrownBy(() -> original.validateAgainst(checkpoint))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("missing required identity metadata");
+    }
+
+    private static ExecutionCheckpoint lifecycleCheckpoint(
+            AgentContinuationSnapshot snapshot, Map<String, Object> cursorValue) {
+        Map<String, Object> metadata = lifecycleMetadata(snapshot);
+        metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY, cursorValue);
+        return lifecycleCheckpoint(metadata);
+    }
+
+    private static Map<String, Object> lifecycleMetadata(AgentContinuationSnapshot snapshot) {
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("tenantId", snapshot.tenantId());
+        metadata.put("agentId", snapshot.agentId());
+        metadata.put("principalType", snapshot.principalType());
+        metadata.put("principalId", snapshot.ownerSubject());
+        metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
+                snapshot.cursor().toMetadataValue());
+        return metadata;
+    }
+
+    private static ExecutionCheckpoint lifecycleCheckpoint(Map<String, Object> metadata) {
+        return new ExecutionCheckpoint(
+                ExecutionCheckpointId.create(), "exec-1", ExecutionStatus.PAUSED,
+                ExecutionPhase.INFERENCE, 0, ExecutionAttemptId.of("attempt-1"), 2,
+                tech.kayys.andalus.agent.AgentContext.builder().sessionId("session-1").build(),
+                Instant.parse("2026-12-27T00:00:00Z"), metadata);
+    }
+
     private AgentContinuationSnapshot snapshotWithWayangRevision() {
         return new AgentContinuationSnapshot(
                 AgentContinuationSnapshot.SCHEMA_VERSION,
