@@ -65,6 +65,18 @@ class DefaultAgentToolExecutorToolProviderTest {
     @Test
     void ignoresNullToolEntries() {
         Tool valid = tool("valid.read");
+        Tool invalid = new Tool() {
+            @Override
+            public ToolDescriptor descriptor() {
+                return null;
+            }
+
+            @Override
+            public CompletableFuture<ToolResult> execute(ToolInvocation invocation, ToolContext context) {
+                return CompletableFuture.failedFuture(new UnsupportedOperationException());
+            }
+
+        };
 
         List<Tool> result = DefaultAgentToolExecutor.collectAvailableTools(
                 java.util.Arrays.asList(null, valid),
