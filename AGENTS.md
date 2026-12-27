@@ -663,3 +663,11 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A tool descriptor's name, version and schema identify its declared contract, not necessarily its implementation artifact. Require the authoritative installation owner to provide a pinned implementation revision/digest.
 - Keep agent-definition history, provider configuration, and tool/plugin installation ownership in their existing host/provider/plugin systems. Runtime consumes and verifies references; do not create parallel registries or fallback-to-latest resolution.
 - Missing, cross-tenant, unverified or unresolved dependency references must block continuation restoration. Never fabricate a revision or resume against whatever happens to be registered now.
+
+## Agent logical identity compatibility guardrails
+
+- Keep three identities distinct: stable `AgentDefinition.identity().id()` (logical agent key), generated `AgentDefinition.id()` (definition resource instance ID), and `ExecutionIdentity.executionId()` (one execution).
+- REST `RuntimeAgentClient` currently resolves by logical ID, while the default Runtime tool context/workspace mapping and `AgentDefinition.descriptor()` currently expose the generated resource ID. Do not silently swap these contracts.
+- Before changing workspace resolver inputs or descriptor IDs, provide an explicit migration/compatibility path and tests for existing application-owned resolver mappings and descriptor consumers.
+- Recovery must bind the stable logical ID to an immutable host-owned revision. Never use a generated resource ID as a restart-stable agent key or as revision evidence.
+- A stable logical ID is not tenant authorization. Keep tenant-scoped resolution and current-caller authorization at the host boundary.
