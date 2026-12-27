@@ -18,6 +18,7 @@ import tech.kayys.andalus.agent.PermissionDecision;
 import tech.kayys.andalus.agent.memory.InMemoryChatMessageMemory;
 import tech.kayys.andalus.json.JsonValue;
 import tech.kayys.andalus.provider.ChatMessage;
+import tech.kayys.andalus.provider.ConversationSnapshot;
 import tech.kayys.andalus.provider.Provider;
 import tech.kayys.andalus.provider.StreamEvent;
 import tech.kayys.andalus.provider.ToolSpec;
@@ -148,6 +149,20 @@ class ReActAgentConversationHistoryTest {
         ContentPart.ToolResult secondResult = assertInstanceOf(ContentPart.ToolResult.class,
                 history.get(2).content.get(1));
         assertEquals("call-two", secondResult.toolUseId());
+
+        // The grouped protocol turn must survive the persisted transcript algebra.
+        List<ChatMessage> restored = ConversationSnapshot.fromValue(
+                ConversationSnapshot.capture(history, null).toValue()).restore(null);
+        assertEquals(3, restored.size());
+        assertEquals(2, restored.get(1).content.size());
+        assertEquals("call-one",
+                assertInstanceOf(ContentPart.ToolUse.class, restored.get(1).content.get(0)).id());
+        assertEquals("call-two",
+                assertInstanceOf(ContentPart.ToolUse.class, restored.get(1).content.get(1)).id());
+        assertEquals("call-one",
+                assertInstanceOf(ContentPart.ToolResult.class, restored.get(2).content.get(0)).toolUseId());
+        assertEquals("call-two",
+                assertInstanceOf(ContentPart.ToolResult.class, restored.get(2).content.get(1)).toolUseId());
     }
 
     @Test
