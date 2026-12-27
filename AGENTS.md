@@ -679,3 +679,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Before changing workspace resolver inputs or descriptor IDs, provide an explicit migration/compatibility path and tests for existing application-owned resolver mappings and descriptor consumers.
 - Recovery must bind the stable logical ID to an immutable host-owned revision. Never use a generated resource ID as a restart-stable agent key or as revision evidence.
 - A stable logical ID is not tenant authorization. Keep tenant-scoped resolution and current-caller authorization at the host boundary.
+
+
+## Embedding consumer compatibility guardrails
+
+- Treat `framework/andalus-knowledge:VectorKnowledgeSource` and `runtime/andalus-rag-runtime:EmbeddingServiceRagEmbedder` as confirmed internal consumers of the current embedding API.
+- Treat `runtime/andalus-memory-runtime` and `runtime/andalus-runtime-core` POM dependencies as unresolved until main and test source usage is established; do not remove them from POM inspection alone.
+- Preserve `META-INF/services` registrations for both Andalus `NodeProvider` and Gamelan `NodeExecutor` when extracting adapters; add discovery tests for each supported installation combination.
+- GitHub code-search returning no matches is not proof of no source consumer. Use a complete checked-out source/build scan before class moves or dependency deletion.
+- Do not change the `andalus-embedding` artifact's published class set or public signatures without a tested compatibility bridge.

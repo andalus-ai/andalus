@@ -83,3 +83,36 @@ Keep the existing `andalus-embedding` coordinate as a compatibility entry point 
 ## Decision for this change
 
 Do not move classes or change POM dependencies in this review. The module has public classes, CDI discovery behavior and a compatibility surface; extraction without complete consumer and binary-compatibility evidence would be premature. Record the boundary first, then perform an additive adapter extraction with compatibility coverage.
+
+
+## Consumer inventory update — 2026-12-27
+
+**Evidence level:** Focused source/POM inspection. This is a confirmed minimum consumer map, not yet an exhaustive repository-wide import index. GitHub code-search requests returned no indexed matches, so absence of a search result is not treated as proof that no consumer exists.
+
+### Confirmed direct artifact consumers
+
+| Consumer module | POM edge | Source evidence | Compatibility implication |
+|---|---|---|---|
+| `framework/andalus-knowledge` | Direct dependency on `andalus-embedding` | `knowledge/vector/VectorKnowledgeSource.java` imports `EmbeddingProvider`, accepts it in its protected constructor, and calls `embedAll`. | `EmbeddingProvider` is part of an internal cross-module extension contract. Keep its package and method signature stable during extraction. |
+| `runtime/andalus-rag-runtime` | Direct dependency on `andalus-embedding` | `rag/runtime/embedder/EmbeddingServiceRagEmbedder.java` imports `EmbeddingRequest`, `EmbeddingResponse`, and `EmbeddingService`; it calls `embedForTenant` and awaits the Mutiny result. | Preserve these public types and behavior, or provide a compatibility bridge before changing the dependency. |
+| `runtime/andalus-memory-runtime` | Direct dependency on `andalus-embedding` | Inspected memory sources define and use a separate `tech.kayys.andalus.memory.spi.EmbeddingService`, with local TF-IDF and OpenAI implementations. No use of the newer embedding package was established in the inspected files. | Treat the POM edge as unresolved/possibly stale; do not remove it until the complete source and test import scan confirms it is unused. |
+| `runtime/andalus-runtime-core` | Direct dependency appears in its POM | No corresponding main-source usage was established in this focused inspection. The POM contains comments describing AQLI SPI dependencies as removed because they were not used by source, but this does not itself prove the embedding dependency is unused. | Verify all main/test sources and effective dependency paths before changing or deleting this edge. |
+
+### Additional boundary evidence
+
+- `framework/andalus-embedding` contains two distinct Java service registrations: the Andalus `NodeProvider` and Gamelan `NodeExecutor`. The Gamelan registration is a runtime discovery contract and must be preserved or deliberately migrated with an equivalent registration test.
+- `AqliEmbeddingProvider` is the only inspected source class that imports AQLI embedding SDK/SPI types.
+- `EmbeddingNodeExecutor` is the inspected Gamelan-specific class currently packaged in the generic embedding artifact. Its service registration means extraction must test actual discovery, not only compilation.
+- `runtime/andalus-backend-gamelan` is already a separate Gamelan adapter module. It is not evidence that the embedding executor is already separated; the embedding module still declares its own Gamelan compile dependencies.
+
+### Current disposition
+
+1. Confirmed consumers: `andalus-knowledge` and `andalus-rag-runtime`.
+2. POM-only candidates requiring source/test confirmation: `andalus-memory-runtime` and `andalus-runtime-core`.
+3. External consumers of `andalus-embedding`: not established. The existing Wayang inventory confirms Andalus engine/plugin consumers, not an embedding artifact dependency.
+4. Direct-JAR/non-Maven consumers: not established.
+5. Full binary-compatibility inventory: still open; no public class or package has been moved.
+
+### Extraction constraint
+
+The safest next implementation is not to move `EmbeddingProvider`, `EmbeddingService`, request/response, or the node-provider API yet. First establish the complete class-level reference map and public API signatures. Then extract the AQLI provider and Gamelan executor additively into separate adapter modules while retaining a compatibility artifact/registration path. The existing `andalus-embedding` coordinate must not silently lose classes or service registrations.
