@@ -61,8 +61,12 @@ sources and follow the plugin-owned path.
 ## Verification
 
 The Runtime Core observer tests cover activation publication, shutdown withdrawal/drain,
-and plugins without inference extensions. The Framework producer tests cover exact-instance
-exclusion and preservation of non-plugin CDI providers.
+and plugins without inference extensions. The Runtime Core Quarkus component test verifies
+that PluginRegistry and MutablePluginRegistry resolve to the same instance, that plugin
+management receives the coordinated lifecycle manager, and that DefaultInferenceRuntime
+and InferenceRuntime resolve to the same dispatch instance. The Framework producer tests
+cover exact-instance exclusion and preservation of non-plugin CDI providers.
 
-A complete CDI component test and a successful Maven reactor build remain required before
-this integration is considered release-verified.
+The component test is committed but has not yet been observed passing in CI. A successful
+Maven reactor build and an end-to-end dynamic JAR install/enable/disable/uninstall test
+remain required before this integration is considered release-verified.
