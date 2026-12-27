@@ -645,3 +645,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Require the typed ReAct cursor stored on the lifecycle checkpoint to match the cursor embedded in the continuation snapshot exactly.
 - Missing or mismatched identity/cursor evidence must fail closed; never reconstruct it from transcript content or defaults.
 - These checks establish checkpoint integrity only. Always re-authorize the current caller and re-resolve immutable definitions and dependencies before any resumed execution.
+
+
+## External consumer and publication inventory
+
+- Read `docs/governance/EXTERNAL_CONSUMER_AND_PUBLICATION_INVENTORY.md` before changing Andalus artifact coordinates, package endpoints, or first-party dependency versions.
+- Wayang is an external Maven consumer of `tech.kayys.andalus:andalus-engine` and `tech.kayys.andalus:andalus-plugin-spi`; preserve these coordinates until a consumer-tested migration is approved.
+- Do not assume Gamelan version properties are aligned across Andalus, Gamelan and Wayang. Verify producer tags, publication metadata, resolved dependency trees and clean consumer builds.
+- Keep AQLI and Gamelan optional at the generic Framework boundary. In particular, review `framework/andalus-embedding` source/API coupling before moving code; make boundary changes additive and preserve compatibility.
+- The inventory is source-level evidence only; do not represent it as proof of package availability or successful consumer builds.
