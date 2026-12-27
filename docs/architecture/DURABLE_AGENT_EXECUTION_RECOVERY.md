@@ -770,3 +770,12 @@ The transcript-capture implementation in PR #402 preserves the provider-emitted 
 The correction associates each start event's tool name with its exact provider call ID and removes that mapping when the matching end event arrives. A regression test emits two starts before either end and verifies that both ToolUse names, tool dispatches and ToolResult IDs remain paired.
 
 This hardening is not a durable tool invocation ledger and does not establish exactly-once execution. It also does not implement grouped parallel tool-call message semantics: the current callback path still handles each completed tool event synchronously. The typed continuation cursor, pending-call semantics, side-effect reconciliation and resume gates remain unchanged.
+
+
+## 25. M1.4 transcript append uniqueness correction (2026-12-27)
+
+A follow-up review of the merged transcript work found two competing assistant `ToolUse` append paths in `ReActAgent.handleToolEnd`. The first path already combines any preceding streamed assistant text and the exact provider `ToolUse(id,name,input)` in one assistant message. The second path appended the same tool request again and redeclared the local arguments variable, making the method uncompilable.
+
+The correction retains the combined single append path and removes the duplicate declaration/append. Regression coverage now drives one complete ReAct execution and verifies the exact four-message sequence: user request, one assistant message containing text plus one ToolUse, the matching ToolResult, and the final assistant text. A second test covers interleaved provider call IDs. Tests must compile and execute in CI before this correction is considered validated.
+
+This does not change the cursor or recovery contract. It is a transcript integrity and compilation correction only.
