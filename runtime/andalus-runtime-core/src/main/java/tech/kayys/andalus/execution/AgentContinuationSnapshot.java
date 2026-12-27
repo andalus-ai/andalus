@@ -301,22 +301,6 @@ public record AgentContinuationSnapshot(
         }
     }
 
-    public record ReactCursor(long turnIndex, long stepIndex, SafePoint safePoint,
-            String pendingOperationId) {
-        public ReactCursor {
-            if (turnIndex < 0 || stepIndex < 0) throw new IllegalArgumentException("ReAct cursor indexes must not be negative");
-            Objects.requireNonNull(safePoint, "safePoint");
-        }
-    }
-
-    public enum SafePoint {
-        BETWEEN_MODEL_AND_TOOL,
-        BETWEEN_TOOL_AND_MODEL,
-        AFTER_TOOL_RESULT,
-        /** Provider stream and nested tool callbacks are quiescent; the next loop action is a model operation. */
-        BETWEEN_PROVIDER_OPERATIONS
-    }
-
     /**
      * Encodes the ReAct loop position independently from dependency resolution.
      * This is a cursor contract only: it does not make the checkpoint resumable.
@@ -360,6 +344,14 @@ public record AgentContinuationSnapshot(
             return new ReactCursor(number(value, "turnIndex"), number(value, "stepIndex"),
                     safePoint, emptyToNull(pendingOperationId));
         }
+    }
+
+    public enum SafePoint {
+        BETWEEN_MODEL_AND_TOOL,
+        BETWEEN_TOOL_AND_MODEL,
+        AFTER_TOOL_RESULT,
+        /** Provider stream and nested tool callbacks are quiescent; the next loop action is a model operation. */
+        BETWEEN_PROVIDER_OPERATIONS
     }
 
     public record ProviderModelReference(String providerId, String modelId,
