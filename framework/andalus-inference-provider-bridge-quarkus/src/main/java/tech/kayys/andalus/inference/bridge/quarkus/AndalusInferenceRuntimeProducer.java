@@ -68,7 +68,7 @@ public class AndalusInferenceRuntimeProducer {
         return createRuntime(providers, null);
     }
 
-    static InferenceRuntime createRuntime(
+    static DefaultInferenceRuntime createRuntime(
             Iterable<InferenceProvider> providers,
             PluginRegistry pluginRegistry) {
         Set<InferenceProvider> pluginOwned = pluginOwnedProviders(pluginRegistry);

@@ -2,6 +2,7 @@ package tech.kayys.andalus.agent.react;
 
 import tech.kayys.andalus.agent.AndalusAgentListener;
 import tech.kayys.andalus.provider.ChatMessage;
+import tech.kayys.andalus.resource.ContentPart;
 import tech.kayys.andalus.provider.StreamEvent;
 import tech.kayys.andalus.provider.ToolSpec;
 import tech.kayys.andalus.provider.ProviderStreamHandle;
@@ -25,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
@@ -267,6 +269,15 @@ public class ReActAgent extends BaseReActAgent {
         if (matchingTool == null) {
             listener.onError("Tool not found: " + toolName);
             return false;
+        }
+
+        Map<String, Object> arguments = toolEnd.input().asStringObjectMap();
+
+        // Preserve the provider's exact tool-call identity before dispatch. The
+        // corresponding ToolResult is appended only after the outcome is known.
+        if (memory != null) {
+            memory.addMessage(ChatMessage.assistant(List.of(
+                    new ContentPart.ToolUse(toolEnd.id(), toolName, arguments, Map.of()))));
         }
 
         ToolInvocation invocation = buildInvocation(toolName, arguments);

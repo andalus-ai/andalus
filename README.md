@@ -985,6 +985,10 @@ inference provider lifecycle. See
 and the
 [`Runtime plugin/inference composition audit`](docs/architecture/RUNTIME-PLUGIN-INFERENCE-COMPOSITION-AUDIT.md).
 
+## Runtime plugin artifact lifecycle
+
+The external-JAR admission, trust, durable installation, restart recovery, and cleanup gaps are audited in [`docs/architecture/RUNTIME-PLUGIN-ARTIFACT-LIFECYCLE-AUDIT.md`](docs/architecture/RUNTIME-PLUGIN-ARTIFACT-LIFECYCLE-AUDIT.md). The audit is a gap analysis, not a claim that artifact verification or durable installation is implemented.
+
 ## Provider registry architecture
 
 The proposed neutral provider lifecycle contract is documented in [`docs/architecture/PROVIDER-REGISTRY-CONTRACT.md`](docs/architecture/PROVIDER-REGISTRY-CONTRACT.md). It is a design baseline, not a claim that a unified registry is already implemented.

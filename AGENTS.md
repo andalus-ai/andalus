@@ -8,6 +8,13 @@ This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GU
 - Portable contracts and reusable domain-neutral capabilities belong under `framework/`; concrete execution, adapters, integrations, APIs, CLI, deployment and operational wiring belong in their corresponding repository modules.
 - Do not create a second public contract in Runtime when Framework already owns that concept. If a contract is missing, review the Framework change first.
 
+## Maven publication ownership
+
+- `andalus-ai/andalus` is the canonical source, Maven reactor, and publisher for Framework and Runtime artifacts. Do not publish new artifacts from the archived `andalus-ai/andalus-framework` repository.
+- Keep release and snapshot distribution endpoints aligned with the active root publisher (`https://maven.pkg.github.com/andalus-ai/andalus`) and Maven server id `github`.
+- Before changing artifact coordinates, package endpoints, or release workflows, inspect internal and external consumers and document a compatibility/migration plan. Never delete legacy package versions as a cleanup shortcut.
+- Run `python3 scripts/verify-canonical-publication.py` after changes to the root POM or Maven publish workflow.
+
 ## Before changing code
 
 1. Inspect the target module's `pom.xml`, README, source packages and tests.
@@ -570,8 +577,10 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Use Framework `ConversationSnapshot` as the explicit transcript value contract; do not create a second competing message/memory snapshot SPI.
 - Encode only its schema-versioned primitive/map/list representation through Runtime `CheckpointValueCodec`. Never serialize ChatMessage, ContentPart or Artifact objects directly.
 - Keep message and content ordering, roles, metadata, ToolUse IDs, ToolResult IDs and input values intact. Reject unsupported content/metadata rather than silently dropping it.
+- Recursively reject credential-like map keys in tool inputs and content metadata (password/passphrase, secret, credential, authorization, private/API/access keys, access/refresh/ID/bearer tokens, session cookies, signing/encryption keys). Do not reject benign accounting fields such as max_tokens or token_count.
+- Treat this as a structural key guard, not comprehensive redaction. Hosts must classify/redact free-form message and tool-result text before checkpointing; never claim the snapshot is secret-free.
 - Resolve image artifacts through a host-owned, tenant-authorized immutable artifact reference containing an ID and content digest. Never embed artifact bytes or resolve against an unpinned mutable artifact.
-- This DTO is not a ReAct cursor and does not prove the live ReAct memory includes assistant ToolUse events. Do not wire it into resume until the loop records and restores the exact transcript and cursor.
+- This DTO is not a ReAct cursor. The ReAct loop now records assistant ToolUse before dispatch and the matching ToolResult after a known outcome, preserving the provider call ID; retain regression tests for ordering and IDs. Do not wire it into resume until the loop restores the exact transcript and typed cursor.
 - Keep resume() fail-closed until Runtime checkpoint integration, dependency pinning, continuation entry point and process-restart tests are complete.
 
 
@@ -583,3 +592,23 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Capture `ConversationSnapshot` only after provider-stream and nested tool callback quiescence. Persist its primitive value representation in the authoritative PAUSED checkpoint before publishing PAUSED.
 - Until Runtime has an authorized immutable artifact resolver, image-containing transcripts must fail pause capture; never omit image content or embed arbitrary Artifact objects/bytes.
 - Do not treat transcript persistence as a typed ReAct cursor or a complete resume implementation. Keep `resume()` fail-closed until cursor, exact dependency resolution, side-effect reconciliation, continuation entry point and process-restart tests are complete.
+
+
+## Inference provider drain and rollback invariants
+
+- Apply one monotonic drain budget to the complete dependent-first shutdown closure; do not grant a fresh full timeout to every adapter.
+- During partial provider registration rollback, close admission and unregister exact wrappers, but retain the plugin-to-wrapper ownership record whenever any admitted call remains or the drain is interrupted.
+- The lifecycle coordinator's pre-stop callback must be able to retry that retained drain. Never allow plugin teardown merely because the failed activation path already attempted rollback.
+- Remove retained ownership only after all wrappers have drained or after the coordinator confirms successful plugin stop.
+
+
+## Runtime plugin artifact lifecycle guardrails
+
+- Read docs/architecture/RUNTIME-PLUGIN-ARTIFACT-LIFECYCLE-AUDIT.md before changing external plugin JAR admission, installation, removal, recovery, or classloader ownership.
+- Treat manifest validation as metadata validation, never as artifact trust. Production admission requires an explicit configured trust policy, immutable artifact digest, signer authorization, and revocation policy; unsigned/development bypass must be explicit and auditable.
+- Keep portable artifact identity, verification-result, trust-policy, and installation-store contracts in Framework; keep cryptographic verification, filesystem staging, durable persistence, profile policy, and operational reconciliation in Runtime adapters.
+- Do not add a second plugin loader, registry, lifecycle manager, or classloader framework. Audit consumers before deprecating legacy loaders.
+- Serialize install/enable/disable/uninstall per plugin. Preserve the handle, artifact, registry identity, and cleanup record until lifecycle stop and classloader close both succeed; failed cleanup must remain retryable.
+- Do not claim cross-resource ACID across filesystem, database, registry, plugin callbacks, and classloader close. Use durable operation intent, monotonic state transitions, idempotent side effects, and restart reconciliation.
+- Never auto-enable a restored plugin unless durable desired state requests it and the artifact passes the current trust policy.
+- Do not close a plugin classloader while its extensions, provider calls, plugin-owned threads, or other resources may still be active.
