@@ -613,3 +613,11 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not claim cross-resource ACID across filesystem, database, registry, plugin callbacks, and classloader close. Use durable operation intent, monotonic state transitions, idempotent side effects, and restart reconciliation.
 - Never auto-enable a restored plugin unless durable desired state requests it and the artifact passes the current trust policy.
 - Do not close a plugin classloader while its extensions, provider calls, plugin-owned threads, or other resources may still be active.
+
+
+## ReAct tool transcript grouping
+
+- Preserve a provider response as one assistant conversation message containing its text and all tool-use parts, followed by one user message containing the paired tool-result parts.
+- Do not interleave separate assistant tool-use messages with user tool-result messages for calls emitted in the same provider response.
+- Preserve exact provider tool-call IDs and result order. Checkpoint only after the grouped tool-result message is committed.
+- Keep incomplete or unknown tool outcomes explicit; never fabricate a result to make the transcript appear complete.
