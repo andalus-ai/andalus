@@ -108,15 +108,16 @@ public class ReActAgent extends BaseReActAgent {
         }
 
         // Correlate interleaved provider tool events by their exact call IDs.
-        Map<String, String> toolNamesById = new ConcurrentHashMap<>();
         AtomicReference<String> stopReason = new AtomicReference<>();
         AtomicBoolean toolExecuted = new AtomicBoolean(false);
         StringBuilder assistantText = new StringBuilder();
         // A provider response may contain several tool calls. Keep their transcript
         // parts together and publish the assistant/tool-result messages only after
         // the complete provider response has quiesced.
-        List<ContentPart> assistantToolUses = Collections.synchronizedList(new ArrayList<>());
-        List<ContentPart.ToolResult> toolResults = Collections.synchronizedList(new ArrayList<>());
+        List<String> toolCallOrder = Collections.synchronizedList(new ArrayList<>());
+        Map<String, String> toolNamesById = new ConcurrentHashMap<>();
+        Map<String, ContentPart> assistantToolUsesById = new ConcurrentHashMap<>();
+        Map<String, ContentPart.ToolResult> toolResultsById = new ConcurrentHashMap<>();
 
         try {
             ProviderStreamHandle stream = provider.streamChatCancellable(
@@ -132,12 +133,13 @@ public class ReActAgent extends BaseReActAgent {
 
                 } else if (event instanceof StreamEvent.ToolUseStart toolCall) {
                     listener.onToolCallStart(toolCall.id(), toolCall.name());
+                    toolCallOrder.add(toolCall.id());
                     toolNamesById.put(toolCall.id(), toolCall.name());
 
                 } else if (event instanceof StreamEvent.ToolUseEnd toolEnd) {
                     String toolName = toolNamesById.remove(toolEnd.id());
                     if (handleToolEnd(toolEnd, toolName, userInput, listener, stepCount,
-                            assistantText, assistantToolUses, toolResults)) {
+                            assistantText, assistantToolUsesById, toolResultsById)) {
                         toolExecuted.set(true);
                     }
 
@@ -190,12 +192,22 @@ public class ReActAgent extends BaseReActAgent {
                 assistantParts.add(ContentPart.text(assistantText.toString()));
                 assistantText.setLength(0);
             }
-            assistantParts.addAll(List.copyOf(assistantToolUses));
+            List<ContentPart.ToolResult> orderedToolResults = new ArrayList<>();
+            for (String toolCallId : List.copyOf(toolCallOrder)) {
+                ContentPart toolUse = assistantToolUsesById.get(toolCallId);
+                if (toolUse != null) {
+                    assistantParts.add(toolUse);
+                }
+                ContentPart.ToolResult toolResult = toolResultsById.get(toolCallId);
+                if (toolResult != null) {
+                    orderedToolResults.add(toolResult);
+                }
+            }
             if (memory != null && !assistantParts.isEmpty()) {
                 memory.addMessage(ChatMessage.assistant(assistantParts));
             }
-            if (memory != null && !toolResults.isEmpty()) {
-                memory.addMessage(ChatMessage.toolResults(List.copyOf(toolResults)));
+            if (memory != null && !orderedToolResults.isEmpty()) {
+                memory.addMessage(ChatMessage.toolResults(List.copyOf(orderedToolResults)));
             }
             if (toolExecuted.get()) {
                 // Persist the complete provider turn after all tool results have
@@ -255,8 +267,8 @@ public class ReActAgent extends BaseReActAgent {
             AndalusAgentListener listener,
             int stepCount,
             StringBuilder assistantText,
-            List<ContentPart> assistantToolUses,
-            List<ContentPart.ToolResult> toolResults) {
+            Map<String, ContentPart> assistantToolUsesById,
+            Map<String, ContentPart.ToolResult> toolResultsById) {
 
         if (stopIfCancelled(listener)) {
             return false;
@@ -272,7 +284,7 @@ public class ReActAgent extends BaseReActAgent {
         // Buffer the provider's tool request. The entire assistant response is
         // emitted as one message so parallel tool-use parts are not split across
         // multiple assistant turns.
-        assistantToolUses.add(ContentPart.toolUse(toolEnd.id(), toolName, arguments));
+        assistantToolUsesById.put(toolEnd.id(), ContentPart.toolUse(toolEnd.id(), toolName, arguments));
 
         Tool matchingTool = tools.stream()
             .filter(t -> t.descriptor().name().equals(toolName))
@@ -295,7 +307,7 @@ public class ReActAgent extends BaseReActAgent {
             listener.onToolResult(toolEnd.id(), toolName, result);
 
             String resultStr = result.getOutputs() != null ? result.getOutputs().toString() : "";
-            toolResults.add((ContentPart.ToolResult) ContentPart.toolResult(
+            toolResultsById.put(toolEnd.id(), (ContentPart.ToolResult) ContentPart.toolResult(
                     toolEnd.id(), resultStr, !result.isSuccess()));
             return true;
 

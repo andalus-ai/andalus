@@ -105,10 +105,12 @@ class ReActAgentConversationHistoryTest {
                 if (providerCalls.getAndIncrement() == 0) {
                     onEvent.accept(new StreamEvent.ToolUseStart("call-one", "lookup-one"));
                     onEvent.accept(new StreamEvent.ToolUseStart("call-two", "lookup-two"));
-                    onEvent.accept(new StreamEvent.ToolUseEnd("call-one",
-                            JsonValue.object().put("query", "first")));
+                    // End events arrive in the opposite order to starts. Transcript
+                    // order must still follow the provider's original call order.
                     onEvent.accept(new StreamEvent.ToolUseEnd("call-two",
                             JsonValue.object().put("query", "second")));
+                    onEvent.accept(new StreamEvent.ToolUseEnd("call-one",
+                            JsonValue.object().put("query", "first")));
                     onEvent.accept(new StreamEvent.MessageStop("tool_use"));
                 } else {
                     onEvent.accept(new StreamEvent.MessageStop("end_turn"));
