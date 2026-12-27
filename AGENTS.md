@@ -645,3 +645,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Require the typed ReAct cursor stored on the lifecycle checkpoint to match the cursor embedded in the continuation snapshot exactly.
 - Missing or mismatched identity/cursor evidence must fail closed; never reconstruct it from transcript content or defaults.
 - These checks establish checkpoint integrity only. Always re-authorize the current caller and re-resolve immutable definitions and dependencies before any resumed execution.
+
+## Durable recovery dependency identity guardrails
+
+- Read docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md section M1.6 before adding continuation dependency resolution.
+- Do not treat AgentDefinition.id() (the generated resource instance ID) as interchangeable with AgentDefinition.identity().id() (the stable logical identity). Audit compatibility consumers before changing the current Runtime identity mapping.
+- Do not derive an immutable agent revision or definition digest from a display version, generated ID, Java object identity, or mutable in-memory definition.
+- Provider ID and selected model ID are routing identity only. Require explicit immutable provider-configuration and model revision evidence; preserve unknown revision as unknown.
+- A tool descriptor's name, version and schema identify its declared contract, not necessarily its implementation artifact. Require the authoritative installation owner to provide a pinned implementation revision/digest.
+- Keep agent-definition history, provider configuration, and tool/plugin installation ownership in their existing host/provider/plugin systems. Runtime consumes and verifies references; do not create parallel registries or fallback-to-latest resolution.
+- Missing, cross-tenant, unverified or unresolved dependency references must block continuation restoration. Never fabricate a revision or resume against whatever happens to be registered now.
