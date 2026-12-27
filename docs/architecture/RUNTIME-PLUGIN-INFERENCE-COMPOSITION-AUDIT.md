@@ -187,3 +187,23 @@ single dispatch instance.
   Static CDI provider instances that are intended to be plugin-owned must be registered
   before inference composition; dynamically loaded plugin JARs use the plugin-owned path.
 - No Maven build or tests are claimed as passing until the root reactor workflow completes.
+
+
+## N1.16 — CDI graph verification and build blocker
+
+Added a Quarkus component test that resolves the Runtime Core composition and Framework
+inference producer together. It asserts:
+
+- `PluginRegistry` and `MutablePluginRegistry` are the same registry instance;
+- plugin management and the coordinated lifecycle manager are resolvable;
+- the concrete `DefaultInferenceRuntime` and portable `InferenceRuntime` view are the
+  same dispatch instance.
+
+The latest observed root CI run failed before the Framework + Runtime reactor step. The
+failure was in `framework/andalus-agent` test compilation: an anonymous `Tool` fixture in
+`ReActAgentConversationHistoryTest` did not implement the required `Resource.metadata()`
+method. The fixture now supplies explicit metadata. This is an unrelated compile blocker
+fixed to allow the next CI run to reach the Runtime Core tests.
+
+No passing CI or test result is claimed. The new CDI component test and full reactor still
+require execution by GitHub Actions.
