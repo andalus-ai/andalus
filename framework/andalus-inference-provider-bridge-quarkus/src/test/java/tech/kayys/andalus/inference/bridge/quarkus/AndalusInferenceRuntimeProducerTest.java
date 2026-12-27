@@ -1,6 +1,7 @@
 package tech.kayys.andalus.inference.bridge.quarkus;
 
 import org.junit.jupiter.api.Test;
+import tech.kayys.andalus.harness.inference.DefaultInferenceRuntime;
 import tech.kayys.andalus.harness.inference.InferenceInput;
 import tech.kayys.andalus.harness.inference.InferencePlan;
 import tech.kayys.andalus.harness.inference.InferenceRequest;
@@ -32,7 +33,8 @@ class AndalusInferenceRuntimeProducerTest {
                         List.of(Choice.of(Message.assistant("{\"ok\":true}"))),
                         null, Map.of(), 1)));
 
-        var runtime = AndalusInferenceRuntimeProducer.createRuntime(List.of(provider));
+        DefaultInferenceRuntime runtime = AndalusInferenceRuntimeProducer.createRuntime(List.of(provider));
+        assertNotNull(runtime);
         var request = InferenceRequest.of(
                 InferencePlan.direct("gpt-test", "openai", Set.of("text-generation")),
                 InferenceInput.of("hello"));
