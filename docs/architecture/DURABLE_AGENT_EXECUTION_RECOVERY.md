@@ -820,3 +820,36 @@ A Runtime integration regression test asserts the cursor's transcript boundary, 
 This is an integrity/binding check, not an authorization decision. A future resume path must still re-authorize the current principal, verify current tenant access, resolve immutable host/agent/provider/tool revisions, and reconcile side effects. Missing identity or cursor evidence fails closed; the method does not fill gaps from defaults or infer identity from the serialized transcript.
 
 Regression tests cover matching identity, a different principal, a different cursor, and missing checkpoint identity evidence. Legacy continuation schemas remain decodable; they cannot pass this stricter lifecycle binding check unless the corresponding checkpoint evidence exists.
+
+## M1.6 immutable dependency identity source audit (2026-12-27)
+
+The next implementation gate is an evidence-based dependency pinning contract. A source audit of the current Runtime/Framework execution path found that the continuation value object can represent revisions, but the normal AgentExecutionService -> DefaultAgentExecution path does not yet supply enough authoritative revision evidence to populate it safely.
+
+### Agent definition identity
+
+- AgentExecutionService.createToolExecutionContext currently records agent.id().value().asString() as the execution's agentId. AgentDefinition separately exposes AgentIdentity.id(), whose contract describes a stable logical identity.
+- AgentDefinition is constructed with a generated ResourceId.AgentId(Id.random()). That resource instance ID is not a safe substitute for the stable logical identity across definition reconstruction or process restart.
+- AgentDefinition.descriptor() exposes metadata version, but a semantic version alone is not an immutable content identity. The continuation requires an agent revision and definition SHA-256; neither should be synthesized from a generated resource ID or display metadata.
+- The existing HostDefinitionRevision value can carry a tenant-scoped published host definition version, document digest and mapper compatibility version. The normal Runtime creation path does not currently resolve and attach that host-owned revision.
+
+### Provider/model identity
+
+- The live path selects a Provider and model through ModelRouter / InferencePlan. The provider contract supplies Provider.id(); the selected model is available from the plan.
+- ProviderInvocationContext already models an optional modelRevision, but its current contract explicitly permits that value to be unknown. The execution builder currently supplies the selected model ID, not a proven immutable model revision or provider configuration revision/digest.
+- Provider IDs and model names identify routing targets; they do not prove that credentials-free provider configuration or model behavior can be reconstructed identically after restart.
+
+### Tool identity
+
+- Runtime obtains callable tools from AgentToolExecutor.ToolAware.availableTools(), filtered by the agent allow-list.
+- ToolDescriptor exposes a tool name/ID, version and input schema. Its default tool ID is derived from the name. Those fields can identify a declared contract, but do not by themselves pin the exact implementation artifact/build or prove that the same implementation will be loaded after restart.
+- The current execution path has no durable, authoritative per-tool implementation revision plus schema digest resolution step. Do not infer implementation identity from Java class name, package, CDI bean name or current registry contents.
+
+### Required boundary and decision
+
+- Keep ownership with the existing systems: the host (including Wayang) owns published agent-definition revisions; provider/configuration owners supply provider and model revision evidence; the authoritative tool/plugin installation catalog supplies tool implementation identity.
+- Runtime should consume immutable references and verify them. It must not become a second agent-definition, provider-configuration or tool/plugin registry.
+- A continuation snapshot may be created only when every required reference is present, tenant-bound where applicable, digest-verified and resolvable by its owning system. Missing or unknown revision evidence is a hard recovery blocker, not a value to fill with a mutable current version.
+- Before implementing the resolver, reconcile the Runtime's current agentId use of generated AgentDefinition.id() with the stable AgentIdentity.id() contract. This is a compatibility-sensitive identity correction: audit existing persistence, policy, workspace, telemetry and API consumers before changing it.
+- Resume remains fail-closed. No resolver SPI, generic registry, guessed revision, or fallback-to-latest behavior is approved by this audit.
+
+**M1.6 status:** source audit complete; no new runtime API or resolver is introduced. The next implementation must be a narrow adapter over the existing host/provider/plugin ownership boundaries, after stable agent identity compatibility is resolved.

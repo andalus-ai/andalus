@@ -654,3 +654,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not assume Gamelan version properties are aligned across Andalus, Gamelan and Wayang. Verify producer tags, publication metadata, resolved dependency trees and clean consumer builds.
 - Keep AQLI and Gamelan optional at the generic Framework boundary. In particular, review `framework/andalus-embedding` source/API coupling before moving code; make boundary changes additive and preserve compatibility.
 - The inventory is source-level evidence only; do not represent it as proof of package availability or successful consumer builds.
+## Durable recovery dependency identity guardrails
+
+- Read docs/architecture/DURABLE_AGENT_EXECUTION_RECOVERY.md section M1.6 before adding continuation dependency resolution.
+- Do not treat AgentDefinition.id() (the generated resource instance ID) as interchangeable with AgentDefinition.identity().id() (the stable logical identity). Audit compatibility consumers before changing the current Runtime identity mapping.
+- Do not derive an immutable agent revision or definition digest from a display version, generated ID, Java object identity, or mutable in-memory definition.
+- Provider ID and selected model ID are routing identity only. Require explicit immutable provider-configuration and model revision evidence; preserve unknown revision as unknown.
+- A tool descriptor's name, version and schema identify its declared contract, not necessarily its implementation artifact. Require the authoritative installation owner to provide a pinned implementation revision/digest.
+- Keep agent-definition history, provider configuration, and tool/plugin installation ownership in their existing host/provider/plugin systems. Runtime consumes and verifies references; do not create parallel registries or fallback-to-latest resolution.
+- Missing, cross-tenant, unverified or unresolved dependency references must block continuation restoration. Never fabricate a revision or resume against whatever happens to be registered now.
