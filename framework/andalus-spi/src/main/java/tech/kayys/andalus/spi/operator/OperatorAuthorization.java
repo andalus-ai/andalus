@@ -63,4 +63,14 @@ public interface OperatorAuthorization {
         }
         require(context, permission.id());
     }
+
+    /**
+     * Backwards-compatible platform-scoped overload for OperatorPermission tokens.
+     */
+    default void requirePlatform(OperatorContext context, OperatorPermission permission) {
+        if (permission == null) {
+            throw new IllegalArgumentException("permission is required");
+        }
+        requirePlatform(context, permission.id());
+    }
 }

@@ -7,7 +7,7 @@
     <parent>
         <groupId>tech.kayys.andalus</groupId>
         <artifactId>andalus-guardrails-plugins</artifactId>
-        <version>0.0.1</version>
+        <version>0.1.0</version>
     </parent>
 
     <artifactId>andalus-pii-detector-plugin</artifactId>

@@ -16,12 +16,12 @@
         <repository>
             <id>github</id>
             <name>GitHub Packages — Andalus (Release)</name>
-            <url>https://maven.pkg.github.com/andalus-ai/andalus</url>
+            <url>https://maven.pkg.github.com/bhangun/andalus</url>
         </repository>
         <snapshotRepository>
             <id>github</id>
             <name>GitHub Packages — Andalus (Snapshot)</name>
-            <url>https://maven.pkg.github.com/andalus-ai/andalus</url>
+            <url>https://maven.pkg.github.com/bhangun/andalus</url>
         </snapshotRepository>
     </distributionManagement>
 
@@ -75,9 +75,6 @@
     <modules>
         <!-- Framework is a first-class reactor module; keep its portable modules ahead of runtime consumers. -->
         <module>framework</module>
-        <module>api/andalus-api-grpc</module>
-        <module>api/andalus-api-rest</module>
-        <module>api/andalus-sdk</module>
         <module>runtime/andalus-sandbox</module>
         <module>runtime/andalus-runtime-core</module>
         <module>runtime/andalus-backend-gamelan</module>
@@ -108,9 +105,7 @@
         <module>modules/tool</module>
 
 
-        <!-- CLI -->
-        <module>cli/andalus-tui</module>
-        <module>cli/andalus-cli</module>
+        <!-- CLI (moved to legacy-aqli-sdk profile while coupled to andalus-aqli-sdk / andalus-api-grpc) -->
         <!-- agent-cli: stale ref to tech.kayys.aljabr.spi.model — needs aljabr SPI realignment -->
         <!-- <module>cli/agent-cli</module> -->
     </modules>
@@ -158,6 +153,19 @@
                 <quarkus.datasource.devservices.enabled>false</quarkus.datasource.devservices.enabled>
                 <!-- Some modules may still require explicit DB config; this profile is intended for packaging without starting devservices. -->
             </properties>
+        </profile>
+
+        <!-- Legacy API/CLI modules still coupled to the removed tech.kayys.andalus:andalus-aqli-sdk artifact.
+             Re-enable via -Plegacy-aqli-sdk once migrated off andalus-aqli-sdk. -->
+        <profile>
+            <id>legacy-aqli-sdk</id>
+            <modules>
+                <module>api/andalus-api-grpc</module>
+                <module>api/andalus-api-rest</module>
+                <module>api/andalus-sdk</module>
+                <module>cli/andalus-tui</module>
+                <module>cli/andalus-cli</module>
+            </modules>
         </profile>
     </profiles>
 

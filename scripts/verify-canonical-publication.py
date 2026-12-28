@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 NS = {"m": "http://maven.apache.org/POM/4.0.0"}
-CANONICAL_REPOSITORY = "https://maven.pkg.github.com/andalus-ai/andalus"
+CANONICAL_REPOSITORY = "https://maven.pkg.github.com/bhangun/andalus"
 LEGACY_REPOSITORY = "maven.pkg.github.com/andalus-ai/andalus-framework"
 
 

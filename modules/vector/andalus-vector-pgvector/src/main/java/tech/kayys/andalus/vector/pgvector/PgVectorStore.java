@@ -2,7 +2,7 @@ package tech.kayys.andalus.vector.pgvector;
 
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.pgclient.PgPool;
+import io.vertx.mutiny.sqlclient.Pool;
 import io.vertx.mutiny.sqlclient.Row;
 import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -27,7 +27,7 @@ public class PgVectorStore extends AbstractVectorStore {
     private static final Logger LOG = LoggerFactory.getLogger(PgVectorStore.class);
 
     @Inject
-    PgPool pgPool;
+    Pool pgPool;
 
     @ConfigProperty(name = "andalus.vector.pgvector.dimension", defaultValue = "1536")
     int vectorDimension;

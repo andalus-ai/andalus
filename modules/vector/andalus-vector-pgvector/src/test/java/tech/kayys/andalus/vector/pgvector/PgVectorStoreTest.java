@@ -2,7 +2,7 @@ package tech.kayys.andalus.vector.pgvector;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.pgclient.PgPool;
+import io.vertx.mutiny.sqlclient.Pool;
 import io.vertx.mutiny.sqlclient.SqlClient;
 import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.inject.Inject;
@@ -23,7 +23,7 @@ class PgVectorStoreTest {
     PgVectorStore pgVectorStore;
 
     @Inject
-    PgPool pgPool;
+    Pool pgPool;
 
     @BeforeEach
     void setUp() {
