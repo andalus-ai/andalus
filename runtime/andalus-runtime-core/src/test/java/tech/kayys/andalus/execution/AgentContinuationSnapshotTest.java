@@ -42,6 +42,9 @@ class AgentContinuationSnapshotTest {
         assertThat(restored.hostDefinitionRevision()).isEqualTo(
                 new AgentContinuationSnapshot.HostDefinitionRevision(
                         "wayang", "tenant-1", "AGENT", "agent-1", 7, "a".repeat(64), 1));
+        assertThat(restored.schemaVersion()).isEqualTo(2);
+        assertThat(restored.logicalAgentId()).isNull();
+        assertThat(restored.definitionResourceId()).isNull();
     }
 
     @Test
@@ -60,13 +63,15 @@ class AgentContinuationSnapshotTest {
 
         assertThat(restored.schemaVersion()).isEqualTo(1);
         assertThat(restored.hostDefinitionRevision()).isNull();
+        assertThat(restored.logicalAgentId()).isNull();
+        assertThat(restored.definitionResourceId()).isNull();
     }
 
     @Test
     void rejectsCredentialLikeFieldsAtEveryInvocationDepth() {
         assertThatThrownBy(() -> new AgentContinuationSnapshot(
                 AgentContinuationSnapshot.SCHEMA_VERSION, "exec-1", "tenant-1", "subject-1", "USER",
-                "agent-1", "revision-2", "a".repeat(64), "invocation-1",
+                "workspace-agent-1", "logical-agent-1", "resource-agent-1", "revision-2", "a".repeat(64), "invocation-1",
                 Map.of("options", Map.of("apiKey", "must-not-persist")),
                 new AgentContinuationSnapshot.ExecutionBudgetSnapshot(10, 1000, 1000, null),
                 new AgentContinuationSnapshot.ReactCursor(0, 0,
@@ -116,6 +121,39 @@ class AgentContinuationSnapshotTest {
     }
 
     @Test
+    void schemaThreeRoundTripsDistinctAgentIdentityValues() {
+        AgentContinuationSnapshot original = snapshot();
+        assertThat(original.schemaVersion()).isEqualTo(3);
+
+        AgentContinuationSnapshot restored = AgentContinuationSnapshot.fromMetadata(
+                Map.of(AgentContinuationSnapshot.METADATA_KEY, original.toMetadataValue())).orElseThrow();
+
+        assertThat(restored.logicalAgentId()).isEqualTo("logical-agent-1");
+        assertThat(restored.definitionResourceId()).isEqualTo("resource-agent-1");
+        assertThat(restored.agentId()).isEqualTo("workspace-agent-1");
+    }
+
+    @Test
+    void rejectsCheckpointWithDifferentLogicalOrResourceAgentIdentity() {
+        AgentContinuationSnapshot original = snapshot();
+        Map<String, Object> metadata = lifecycleMetadata(original);
+        metadata.put(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY, "another-logical-agent");
+        ExecutionCheckpoint checkpoint = lifecycleCheckpoint(metadata);
+
+        assertThatThrownBy(() -> original.validateAgainst(checkpoint))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("logical-agent-id does not match");
+
+        metadata = lifecycleMetadata(original);
+        metadata.put(AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY, "another-resource-id");
+        checkpoint = lifecycleCheckpoint(metadata);
+        ExecutionCheckpoint resourceMismatch = checkpoint;
+        assertThatThrownBy(() -> original.validateAgainst(resourceMismatch))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("agent-definition-resource-id does not match");
+    }
+
+    @Test
     void rejectsLifecycleCheckpointBoundToAnotherPrincipal() {
         AgentContinuationSnapshot original = snapshot();
         Map<String, Object> metadata = lifecycleMetadata(original);
@@ -161,6 +199,11 @@ class AgentContinuationSnapshotTest {
         Map<String, Object> metadata = new java.util.LinkedHashMap<>();
         metadata.put("tenantId", snapshot.tenantId());
         metadata.put("agentId", snapshot.agentId());
+        if (snapshot.schemaVersion() >= 3) {
+            metadata.put(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY, snapshot.logicalAgentId());
+            metadata.put(AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY,
+                    snapshot.definitionResourceId());
+        }
         metadata.put("principalType", snapshot.principalType());
         metadata.put("principalId", snapshot.ownerSubject());
         metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
@@ -180,7 +223,7 @@ class AgentContinuationSnapshotTest {
         return new AgentContinuationSnapshot(
                 AgentContinuationSnapshot.SCHEMA_VERSION,
                 "exec-1", "tenant-1", "subject-1", "USER",
-                "agent-1", "revision-7", "a".repeat(64), "invocation-1",
+                "workspace-agent-1", "agent-1", "resource-agent-1", "revision-7", "a".repeat(64), "invocation-1",
                 Map.of("request", "summarize"),
                 new AgentContinuationSnapshot.ExecutionBudgetSnapshot(12, 8000, 2000, null),
                 new AgentContinuationSnapshot.ReactCursor(
@@ -196,7 +239,7 @@ class AgentContinuationSnapshotTest {
         return new AgentContinuationSnapshot(
                 AgentContinuationSnapshot.SCHEMA_VERSION,
                 "exec-1", "tenant-1", "subject-1", "USER",
-                "agent-1", "revision-2", "a".repeat(64), "invocation-1",
+                "workspace-agent-1", "logical-agent-1", "resource-agent-1", "revision-2", "a".repeat(64), "invocation-1",
                 Map.of("request", "summarize", "temperature", 0.2,
                         "filters", List.of("docs", "notes")),
                 new AgentContinuationSnapshot.ExecutionBudgetSnapshot(
