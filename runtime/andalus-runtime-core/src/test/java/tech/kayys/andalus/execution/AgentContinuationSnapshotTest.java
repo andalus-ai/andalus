@@ -152,16 +152,15 @@ class AgentContinuationSnapshotTest {
         AgentContinuationSnapshot original = snapshot();
         Map<String, Object> metadata = lifecycleMetadata(original);
         metadata.put(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY, "another-logical-agent");
-        ExecutionCheckpoint checkpoint = lifecycleCheckpoint(metadata);
+        ExecutionCheckpoint logicalMismatch = lifecycleCheckpoint(metadata);
 
-        assertThatThrownBy(() -> original.validateAgainst(checkpoint))
+        assertThatThrownBy(() -> original.validateAgainst(logicalMismatch))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("logical-agent-id does not match");
 
         metadata = lifecycleMetadata(original);
         metadata.put(AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY, "another-resource-id");
-        checkpoint = lifecycleCheckpoint(metadata);
-        ExecutionCheckpoint resourceMismatch = checkpoint;
+        ExecutionCheckpoint resourceMismatch = lifecycleCheckpoint(metadata);
         assertThatThrownBy(() -> original.validateAgainst(resourceMismatch))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("agent-definition-resource-id does not match");
