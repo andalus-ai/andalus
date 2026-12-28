@@ -166,6 +166,11 @@ class ConversationSnapshotTest {
         return (Artifact) Proxy.newProxyInstance(
                 Artifact.class.getClassLoader(),
                 new Class<?>[] { Artifact.class },
-                (proxy, method, args) -> null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "ArtifactProxy";
+                    default -> null;
+                });
     }
 }
