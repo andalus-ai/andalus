@@ -96,6 +96,20 @@ class AgentContinuationSnapshotTest {
     }
 
     @Test
+    void schemaThreeRequiresBothExplicitAgentIdentityValues() {
+        assertThatThrownBy(() -> new AgentContinuationSnapshot(
+                AgentContinuationSnapshot.SCHEMA_VERSION, "exec-1", "tenant-1", "subject-1", "USER",
+                "workspace-agent-1", "revision-2", "a".repeat(64), "invocation-1", Map.of(),
+                new AgentContinuationSnapshot.ExecutionBudgetSnapshot(10, 1000, 1000, null),
+                new AgentContinuationSnapshot.ReactCursor(0, 0,
+                        AgentContinuationSnapshot.SafePoint.BETWEEN_MODEL_AND_TOOL, null),
+                new AgentContinuationSnapshot.ProviderModelReference(
+                        "provider", "model", "config-3", "c".repeat(64)), List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("logicalAgentId");
+    }
+
+    @Test
     void rejectsUnsupportedSnapshotVersionsAndMissingMetadata() {
         assertThat(AgentContinuationSnapshot.fromMetadata(Map.of())).isEmpty();
         assertThatThrownBy(() -> new AgentContinuationSnapshot(
@@ -221,9 +235,9 @@ class AgentContinuationSnapshotTest {
 
     private AgentContinuationSnapshot snapshotWithWayangRevision() {
         return new AgentContinuationSnapshot(
-                AgentContinuationSnapshot.SCHEMA_VERSION,
+                2,
                 "exec-1", "tenant-1", "subject-1", "USER",
-                "workspace-agent-1", "agent-1", "resource-agent-1", "revision-7", "a".repeat(64), "invocation-1",
+                "agent-1", "revision-7", "a".repeat(64), "invocation-1",
                 Map.of("request", "summarize"),
                 new AgentContinuationSnapshot.ExecutionBudgetSnapshot(12, 8000, 2000, null),
                 new AgentContinuationSnapshot.ReactCursor(
