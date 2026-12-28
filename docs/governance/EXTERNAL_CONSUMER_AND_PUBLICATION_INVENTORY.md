@@ -107,3 +107,36 @@ Implications:
 - [ ] Inspect the generated reactor effective POM and dependency tree for all modules, especially `andalus-embedding`.
 - [ ] Trace source-level use of AQLI/Gamelan from generic Framework modules to identify the minimum safe adapter boundary.
 - [ ] Run consumer builds against published artifacts from a clean Maven local repository.
+
+## Producer publication verification — 2026-12-28
+
+### AQLI
+
+- The AQLI root is a Gradle build (rootProject.name = "aqli-engine"); the inspected root has no Maven aggregator POM.
+- Root Gradle configuration sets group tech.kayys.aqli and version 0.1.0-SNAPSHOT through aqliVersion.
+- The inspected Gradle projects correspond to the Maven coordinates consumed by Andalus: sdk:aqli-sdk, sdk:aqli-sdk-core, and spi:aqli-spi-inference.
+- Root build logic applies maven-publish and creates a MavenPublication from each Java component, but its configured publication repository is mavenLocal() only.
+- The inspected AQLI workflow inventory contains aqli-cli-release.yml, which builds/releases CLI distributions; no checked-in Maven/GitHub Packages publication workflow was found in that inventory. The GitHub Releases API returned no AQLI releases at inspection time.
+
+**Assessment:** the AQLI coordinates and version are declared by a Gradle build, but remote Maven publication is not established by the inspected configuration. A local build can populate a developer's ~/.m2; that does not prove the coordinates are available to clean CI or external consumers. Do not claim AQLI dependencies are remotely consumable until a producer publication workflow/package or another authoritative publication path is demonstrated.
+
+### Gamelan
+
+The inspected source exposes three competing version defaults/lines:
+
+| Source | Version | Meaning |
+|---|---:|---|
+| Maven root and Maven child parent | 0.1.1 | Declared Maven project line; root POM configures GitHub Packages distribution management. |
+| Gradle root default | 0.1.0 | Used when gamelan.version is not supplied. |
+| Gradle GitHub Actions publisher default | 1.0.0-SNAPSHOT | The main-branch publisher explicitly passes this value unless manually overridden. |
+
+Andalus currently sets gamelan.version=1.0.0-SNAPSHOT, while Wayang sets gamelan.version=0.1.1. The Gamelan Maven modules inspected (gamelan-engine-spi, gamelan-plugin-spi, gamelan-sdk-executor-core) inherit the Maven parent version 0.1.1; the Gradle publisher is a separate publication path and its exact published module metadata/classpath parity has not been established here.
+
+**Assessment:** Andalus currently appears to target the Gradle publication line while Wayang targets the Maven line. This may be intentional, but it is not yet a proven compatibility contract. Do not unify or change the version property until both producer publication paths and their consumer builds are validated from clean repositories.
+
+### Evidence limits and next action
+
+- This is source/configuration evidence, not proof that any particular package version currently exists in GitHub Packages.
+- No clean Maven/Gradle consumer resolution was executed.
+- No artifact bytecode, POM metadata, checksums, or binary compatibility was inspected.
+- Next, identify the authoritative publication path for each coordinate, inspect the actual package versions and generated POMs, then build Andalus and Wayang against those exact artifacts from empty local repositories.
