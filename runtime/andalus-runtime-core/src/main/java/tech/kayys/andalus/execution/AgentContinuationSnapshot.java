@@ -100,8 +100,12 @@ public record AgentContinuationSnapshot(
             throw new IllegalArgumentException("Schemas 1 and 2 cannot contain explicit agent identity fields");
         }
         if (schemaVersion == 3) {
-            requireText(logicalAgentId, "logicalAgentId");
-            requireText(definitionResourceId, "definitionResourceId");
+            if (logicalAgentId == null || logicalAgentId.isBlank()) {
+                throw new IllegalArgumentException("logicalAgentId must not be blank");
+            }
+            if (definitionResourceId == null || definitionResourceId.isBlank()) {
+                throw new IllegalArgumentException("definitionResourceId must not be blank");
+            }
         }
         requireText(executionId, "executionId");
         requireText(tenantId, "tenantId");
