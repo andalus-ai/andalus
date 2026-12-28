@@ -116,3 +116,27 @@ Do not move classes or change POM dependencies in this review. The module has pu
 ### Extraction constraint
 
 The safest next implementation is not to move `EmbeddingProvider`, `EmbeddingService`, request/response, or the node-provider API yet. First establish the complete class-level reference map and public API signatures. Then extract the AQLI provider and Gamelan executor additively into separate adapter modules while retaining a compatibility artifact/registration path. The existing `andalus-embedding` coordinate must not silently lose classes or service registrations.
+
+## Producer publication and version-line evidence — 2026-12-28
+
+The provider/executor split must not proceed on the assumption that upstream artifacts are remotely available or version-compatible.
+
+### AQLI producer evidence
+
+- AQLI is a Gradle root build with group tech.kayys.aqli and version 0.1.0-SNAPSHOT.
+- The embedding dependencies map to Gradle projects :sdk:aqli-sdk, :sdk:aqli-sdk-core and :spi:aqli-spi-inference.
+- Root Gradle publication creates Maven publications from Java components but configures only mavenLocal() as a publication repository.
+- The inspected workflow inventory contains a CLI release workflow, not an artifact publication workflow. No AQLI GitHub Release was listed at inspection time.
+
+Remote package availability and generated Maven metadata remain unverified. A local publication is not sufficient for CI or external consumers.
+
+### Gamelan producer evidence
+
+- Maven root/child POMs declare 0.1.1 and root Maven distribution management points to the Gamelan GitHub Packages repository.
+- Gradle root defaults to 0.1.0; its GitHub Actions Gradle publisher defaults to 1.0.0-SNAPSHOT on main.
+- Andalus uses 1.0.0-SNAPSHOT; Wayang uses 0.1.1.
+- Maven modules inspected for the embedding adapter inherit 0.1.1. Exact parity of the Gradle-published artifacts with Maven module POMs has not been established.
+
+### Migration rule
+
+Do not change the existing AQLI/Gamelan dependency versions, remove dependencies, or extract adapters until the exact producer publication paths, package versions, generated POMs and clean-consumer resolution are verified. Keep the distinction between source configuration, package existence, dependency resolution and successful runtime compatibility explicit.
