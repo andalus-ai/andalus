@@ -131,7 +131,8 @@ class WorkflowGraphTest {
                 exclusiveSource, NodeState.SKIPPED
         ));
 
-        assertEquals(Set.of(softTarget, optionalTarget, independent), ready.readyNodes());
+        assertEquals(Set.of(softTarget, optionalTarget, independent),
+                ready.readyNodes().stream().map(ExecutionNode::id).collect(java.util.stream.Collectors.toSet()));
         assertEquals(Set.of(hardTarget, exclusiveTarget), ready.blockedNodeIds());
     }
 
