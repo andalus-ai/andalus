@@ -97,7 +97,6 @@
 
         <!-- Feature Modules -->
         <module>modules/graph</module>
-        <module>modules/guardrails</module>
         <module>modules/rag</module>
         <module>modules/vector</module>
         <module>modules/provider</module>
@@ -165,6 +164,14 @@
                 <module>api/andalus-sdk</module>
                 <module>cli/andalus-tui</module>
                 <module>cli/andalus-cli</module>
+            </modules>
+        </profile>
+        <!-- Guardrails plugins depend on external tech.kayys.andalus:andalus-guardrails:1.0.0-SNAPSHOT.
+             Re-enable via -Plegacy-guardrails when that artifact is published. -->
+        <profile>
+            <id>legacy-guardrails</id>
+            <modules>
+                <module>modules/guardrails</module>
             </modules>
         </profile>
     </profiles>
