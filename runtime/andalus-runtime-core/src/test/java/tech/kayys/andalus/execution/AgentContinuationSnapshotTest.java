@@ -148,6 +148,38 @@ class AgentContinuationSnapshotTest {
     }
 
     @Test
+    void schemaThreeHostRevisionUsesLogicalAgentIdentity() {
+        AgentContinuationSnapshot original = new AgentContinuationSnapshot(
+                AgentContinuationSnapshot.SCHEMA_VERSION,
+                "exec-1", "tenant-1", "subject-1", "USER",
+                "workspace-agent-1", "logical-agent-1", "resource-agent-1",
+                "revision-7", "a".repeat(64), "invocation-1", Map.of(),
+                new AgentContinuationSnapshot.ExecutionBudgetSnapshot(10, 1000, 1000, null),
+                new AgentContinuationSnapshot.ReactCursor(0, 0,
+                        AgentContinuationSnapshot.SafePoint.BETWEEN_MODEL_AND_TOOL, null),
+                new AgentContinuationSnapshot.ProviderModelReference(
+                        "provider", "model", "config-3", "c".repeat(64)),
+                List.of(),
+                new AgentContinuationSnapshot.HostDefinitionRevision(
+                        "wayang", "tenant-1", "AGENT", "logical-agent-1", 7, "a".repeat(64), 1));
+
+        assertThat(original.hostDefinitionRevision().definitionId()).isEqualTo(original.logicalAgentId());
+    }
+
+    @Test
+    void rejectsSchemaThreeCheckpointMissingLogicalIdentityEvidence() {
+        AgentContinuationSnapshot original = snapshot();
+        Map<String, Object> metadata = lifecycleMetadata(original);
+        metadata.remove(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY);
+        ExecutionCheckpoint checkpoint = lifecycleCheckpoint(metadata);
+
+        assertThatThrownBy(() -> original.validateAgainst(checkpoint))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("missing required identity metadata")
+                .hasMessageContaining(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY);
+    }
+
+    @Test
     void rejectsCheckpointWithDifferentLogicalOrResourceAgentIdentity() {
         AgentContinuationSnapshot original = snapshot();
         Map<String, Object> metadata = lifecycleMetadata(original);
