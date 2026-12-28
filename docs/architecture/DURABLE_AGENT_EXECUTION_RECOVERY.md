@@ -896,3 +896,18 @@ The existing `agentId` metadata remains sourced from `AgentToolExecutionContext.
 A focused pause-checkpoint test verifies all three values remain distinct by meaning and that the existing `agentId` contract is unchanged. This is metadata groundwork only: pause still does not construct a complete `AgentContinuationSnapshot`, and resume remains fail-closed until exact dependency resolution, authorization and side-effect reconciliation are implemented.
 
 **M1.8 status:** explicit identity evidence is written to lifecycle checkpoints; no public API, descriptor ID, workspace resolver input, or resume behavior changes.
+
+
+## M1.9 continuation snapshot schema 3 identity binding (2026-12-28)
+
+Continuation schema 3 now carries three distinct agent identifiers:
+
+- `agentId`: the existing workspace-facing/lifecycle identity, retained unchanged for compatibility.
+- `logicalAgentId`: the stable `AgentDefinition.identity().id()` used for tenant-scoped host definition resolution.
+- `definitionResourceId`: the generated `AgentDefinition.id()` resource instance ID, retained only as diagnostic/reference evidence.
+
+Schema 3 requires both new identity fields. Serialization emits them explicitly; decoding schema 1 and 2 leaves them absent rather than inventing values. Schema 1/2 constructor and decoding compatibility is retained. When a schema 3 snapshot is bound to a lifecycle checkpoint, validation requires exact matches for the legacy `agentId`, logical-agent metadata and definition-resource metadata, in addition to execution, tenant, principal and typed cursor evidence.
+
+For a schema 3 snapshot with a host-owned definition revision, `HostDefinitionRevision.definitionId` must match `logicalAgentId`, not the legacy workspace-facing `agentId`. This aligns revision coordinates with the host's stable logical key without changing old schema semantics.
+
+Schema 3 is a data-contract improvement only. It does not resolve a published immutable revision, authorize a caller, or make the current pause path fully resumable. Resume remains fail-closed.
