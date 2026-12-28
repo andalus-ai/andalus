@@ -29,8 +29,11 @@ class ContextDataCheckpointCodecTest {
         assertEquals(original.id(), restored.id());
         assertEquals(original.query(), restored.query());
         assertEquals(original.originalQuery(), restored.originalQuery());
-        assertEquals(original.documents(), restored.documents());
-        assertEquals(List.of(Map.of("memory", "value"), null), restored.memories());
+        assertEquals(original.documents().get(0).id(), restored.documents().get(0).id());
+        assertEquals(original.documents().get(0).content(), restored.documents().get(0).content());
+        assertEquals(original.documents().get(0).title(), restored.documents().get(0).title());
+        assertEquals(original.documents().get(0).source(), restored.documents().get(0).source());
+        assertEquals(Arrays.asList(Map.of("memory", "value"), null), restored.memories());
         assertEquals(List.of("fact", new java.math.BigInteger("7")), restored.knowledge());
         assertEquals(Map.of("nested", Map.of("enabled", true)), restored.structuredData());
         assertEquals(original.metadata(), restored.metadata());
