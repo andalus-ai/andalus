@@ -54,6 +54,17 @@ public record AgentContinuationSnapshot(
                 providerModel, tools, hostDefinitionRevision);
     }
 
+    /** Schema 3 constructor when no host-owned definition revision is available. */
+    public AgentContinuationSnapshot(int schemaVersion, String executionId, String tenantId,
+            String ownerSubject, String principalType, String agentId, String logicalAgentId,
+            String definitionResourceId, String agentRevision, String agentDefinitionSha256,
+            String invocationId, Map<String, Object> normalizedInvocation, ExecutionBudgetSnapshot budget,
+            ReactCursor cursor, ProviderModelReference providerModel, List<ToolReference> tools) {
+        this(schemaVersion, executionId, tenantId, ownerSubject, principalType, agentId, logicalAgentId,
+                definitionResourceId, agentRevision, agentDefinitionSha256, invocationId, normalizedInvocation,
+                budget, cursor, providerModel, tools, null);
+    }
+
     /** Source-compatible constructor for callers without a host revision. */
     public AgentContinuationSnapshot(int schemaVersion, String executionId, String tenantId,
             String ownerSubject, String principalType, String agentId, String agentRevision,
