@@ -39,15 +39,6 @@ public class DefaultOperatorAuthorizationPolicy implements OperatorAuthorization
             );
         }
 
-        Set<String> granted = subjects.permissions(request.context());
-
-        if (!granted.contains("*") && !granted.contains(request.permission())) {
-            return OperatorAuthorizationResult.deny(
-                    "OPERATOR_PERMISSION_DENIED",
-                    "Operator permission denied"
-            );
-        }
-
         if (request.scope() == OperatorScope.TENANT) {
             if (request.context().tenantId() == null || request.context().tenantId().isBlank()) {
                 return OperatorAuthorizationResult.deny(
@@ -55,6 +46,15 @@ public class DefaultOperatorAuthorizationPolicy implements OperatorAuthorization
                         "Tenant context is required for tenant-scoped operations"
                 );
             }
+        }
+
+        Set<String> granted = subjects.permissions(request.context());
+
+        if (!granted.contains("*") && !granted.contains(request.permission())) {
+            return OperatorAuthorizationResult.deny(
+                    "OPERATOR_PERMISSION_DENIED",
+                    "Operator permission denied"
+            );
         }
 
         if (request.scope() == OperatorScope.PLATFORM) {
