@@ -695,3 +695,11 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Preserve `META-INF/services` registrations for both Andalus `NodeProvider` and Gamelan `NodeExecutor` when extracting adapters; add discovery tests for each supported installation combination.
 - GitHub code-search returning no matches is not proof of no source consumer. Use a complete checked-out source/build scan before class moves or dependency deletion.
 - Do not change the `andalus-embedding` artifact's published class set or public signatures without a tested compatibility bridge.
+
+## Upstream producer publication and version guardrails
+
+- Do not assume AQLI Maven coordinates are remotely resolvable because the Gradle build can publish them to mavenLocal(). Verify an authoritative remote publication workflow, package version, generated POM and clean CI resolution first.
+- AQLI's current inspected Gradle version is 0.1.0-SNAPSHOT; its SDK modules are Gradle projects. Keep this distinction explicit when assessing Maven dependency declarations.
+- Gamelan has separate Maven and Gradle publication/version lines: Maven POMs use 0.1.1, Gradle defaults to 0.1.0, and its Gradle publisher workflow defaults to 1.0.0-SNAPSHOT. Andalus and Wayang currently select different lines.
+- Do not normalize Gamelan versions or alter AQLI/Gamelan dependencies until package metadata, producer publication and clean consumer builds prove the supported coordinates.
+- A source POM, Gradle publication configuration, GitHub Package version, successful dependency resolution and runtime compatibility are separate evidence levels; never conflate them.
