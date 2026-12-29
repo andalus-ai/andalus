@@ -1,6 +1,6 @@
 # Jakarta Agentic AI integration audit and roadmap
 
-**Status:** accepted architectural direction; repository audit in progress  
+**Status:** accepted architectural direction; initial Quarkus workflow-scope prototype added; augmentation verification pending  
 **Date:** 2026-12-30  
 **Target:** `andalus-ai/andalus`  
 **Baseline inspected:** `main` at `6df505127984559854dec264db4f7f9221aa7a48`  
@@ -244,7 +244,22 @@ The integration is not complete until all of the following are true:
 - Implementing future Jakarta Agentic AI APIs before they are standardized.
 - Claiming TCK compatibility based only on compiling against the API.
 
-## 9. Current status
+## 9. Initial implementation tranche
+
+The first additive implementation has now been added to the audit branch:
+
+- Root reactor entries for `runtime/andalus-jakarta-agentic-ai` and `runtime/andalus-jakarta-agentic-ai-deployment`.
+- Runtime extension POM with the pinned Jakarta Agentic AI 1.0.0-RC1 API and Quarkus extension descriptor generation.
+- Deployment processor registering `@WorkflowScoped` through Quarkus ArC `ContextRegistrationPhaseBuildItem` and `CustomScopeBuildItem`.
+- Runtime `WorkflowContext` and `WorkflowScopeController` with per-activation instance storage, nested-scope isolation, LIFO closure, owner-thread enforcement, reverse-order destruction, and cleanup of the outermost thread-local.
+- Focused unit tests for inactive context, instance reuse/destruction, nested isolation, LIFO enforcement, cross-thread close rejection, and best-effort destruction.
+- Module README and Jakarta-specific repository engineering guardrails.
+
+**Important limitation:** this is only the CDI scope foundation. The scope is intentionally thread-confined and synchronous, consistent with the RC1 event-triggered execution model. It is not yet connected to a Jakarta lifecycle dispatcher, and no `@Agent` discovery, trigger observer registration, lifecycle runner, LLM facade, Quarkus augmentation test, or Jakarta TCK run is claimed. The activation controller must be called by the future lifecycle dispatcher; merely registering a CDI scope does not activate it.
+
+The implementation deliberately avoids hand-maintaining Quarkus-generated build-step metadata. Quarkus extension tooling must generate the extension descriptors/indexes during build.
+
+## 10. Current status
 
 | Area | Status |
 |---|---|
@@ -255,10 +270,12 @@ The integration is not complete until all of the following are true:
 | Workflow / Gamelan boundary | Verified |
 | Quarkus CDI extension constraint | Verified |
 | Canonical inference dispatch contract | Identified; model-plan and conversation mapping remain open |
-| Quarkus custom context prototype | Not started |
+| Quarkus custom context source prototype | Added; not yet compiled or augmentation-tested |
 | Trigger observer prototype | Not started |
-| Extension modules | Not created |
+| Extension runtime/deployment modules | Added to reactor; build verification pending |
+| Focused workflow-scope unit tests | Added; not executed in this environment |
+| Quarkus augmentation test | Not run |
 | TCK execution | Not run |
 | Compatibility claim | Not made |
 
-No source code, Maven reactor membership, published coordinates or existing module behavior is changed by this audit document.
+The implementation tranche adds two optional runtime modules and focused scope code/tests. Existing modules, public coordinates and native behavior are preserved. The code has not yet been compiled or run; do not treat the prototype as production-ready or TCK-compatible until the validation gates pass.
