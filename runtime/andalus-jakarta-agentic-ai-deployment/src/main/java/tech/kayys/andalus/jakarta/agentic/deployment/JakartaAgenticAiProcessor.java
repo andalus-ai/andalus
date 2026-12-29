@@ -7,6 +7,7 @@ import io.quarkus.arc.deployment.ContextRegistrationPhaseBuildItem.ContextConfig
 import io.quarkus.arc.deployment.CustomScopeBuildItem;
 import org.jboss.jandex.DotName;
 import io.quarkus.deployment.annotations.BuildStep;
+import io.quarkus.deployment.builditem.IndexDependencyBuildItem;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
 
 import tech.kayys.andalus.jakarta.agentic.context.WorkflowContext;
@@ -21,6 +22,11 @@ public class JakartaAgenticAiProcessor {
     @BuildStep
     FeatureBuildItem feature() {
         return new FeatureBuildItem(FEATURE);
+    }
+
+    @BuildStep
+    IndexDependencyBuildItem indexJakartaAgenticAiApi() {
+        return new IndexDependencyBuildItem("jakarta.agentic-ai", "jakarta.agentic-ai-api");
     }
 
     @BuildStep
