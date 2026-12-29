@@ -34,6 +34,7 @@
         <maven.compiler.plugin.version>3.13.0</maven.compiler.plugin.version>
         <jandex.maven.plugin.version>3.2.7</jandex.maven.plugin.version>
         <quarkus.platform.version>4.0.2</quarkus.platform.version>
+        <jakarta.agentic-ai.version>1.0.0-RC1</jakarta.agentic-ai.version>
         <tamboui.version>0.2.0</tamboui.version>
         <assertj.version>3.26.3</assertj.version>
     </properties>
