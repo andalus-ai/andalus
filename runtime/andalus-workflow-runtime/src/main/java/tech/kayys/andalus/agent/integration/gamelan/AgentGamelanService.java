@@ -377,16 +377,23 @@ public class AgentGamelanService {
             return Uni.createFrom().failure(
                 new IllegalArgumentException("agentId must not be blank"));
         }
+        if (workflowService == null) {
+            return Uni.createFrom().failure(new IllegalStateException(
+                "No AgentWorkflowService is available for workflow metrics"));
+        }
 
         logger.infof("Getting workflow metrics for agent %s", agentId);
 
-        // Run labels are persisted by Gamelan and included in its transport-neutral
-        // RunResponse. Workflow outputs are user data and are not an attribution source.
-        // This query intentionally samples at most 100 tenant-scoped runs.
-        return gamelanClient.runs()
-            .query()
-            .size(100)
-            .execute()
+        // Preserve the legacy metric window: first page, at most 100 tenant-scoped runs.
+        // Attribution comes from persisted backend labels mapped into WorkflowRun.metadata.
+        var clientConfig = gamelanClient.config();
+        String tenantId = clientConfig == null ? null : clientConfig.tenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            return Uni.createFrom().failure(new IllegalStateException(
+                "The configured Gamelan client has no tenant scope for workflow metrics"));
+        }
+
+        return workflowService.list(tenantId, 0, 100)
             .map(runs -> runs.stream()
                 .filter(run -> agentId.equals(agentMarker(run)))
                 .toList())
@@ -394,13 +401,15 @@ public class AgentGamelanService {
                 WorkflowMetrics metrics = new WorkflowMetrics();
                 metrics.setTotalRuns(runs.size());
                 metrics.setCompletedRuns((int) runs.stream()
-                    .filter(r -> "COMPLETED".equals(r.getStatus()))
+                    .filter(run -> run.status() != null
+                        && "COMPLETED".equalsIgnoreCase(run.status().state()))
                     .count());
                 metrics.setFailedRuns((int) runs.stream()
-                    .filter(r -> "FAILED".equals(r.getStatus()))
+                    .filter(run -> run.status() != null
+                        && "FAILED".equalsIgnoreCase(run.status().state()))
                     .count());
                 metrics.setAverageDurationMs(runs.stream()
-                    .mapToLong(r -> r.getDurationMs() != null ? r.getDurationMs() : 0)
+                    .mapToLong(run -> run.status() == null ? 0 : run.status().durationMs())
                     .average()
                     .orElse(0.0));
                 metrics.setSuccessRate(metrics.getTotalRuns() > 0
@@ -410,6 +419,11 @@ public class AgentGamelanService {
             })
             .onFailure().invoke(failure ->
                 logger.errorf(failure, "Could not calculate metrics for agent %s", agentId));
+    }
+
+    private String agentMarker(tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRun run) {
+        Object value = run.metadata() == null ? null : run.metadata().get("agentId");
+        return value instanceof String agentMarker ? agentMarker : null;
     }
 
     private String agentMarker(RunResponse run) {
