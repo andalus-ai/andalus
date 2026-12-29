@@ -50,6 +50,26 @@ class AgentWorkflowServiceTest {
     }
 
     @Test
+    void legacyCreateRequestBuilderStillTreatsMetadataAsExecutionInputs() {
+        CreateRunRequest legacy = CreateRunRequest.builder()
+                .workflowId("workflow-a")
+                .metadata(Map.of("prompt", "legacy"))
+                .build();
+
+        assertThat(legacy.inputs()).containsEntry("prompt", "legacy");
+        assertThat(legacy.metadata()).isEmpty();
+
+        CreateRunRequest separated = CreateRunRequest.builder()
+                .workflowId("workflow-a")
+                .inputs(Map.of("prompt", "new"))
+                .runMetadata(Map.of("agentId", "agent-a"))
+                .build();
+
+        assertThat(separated.inputs()).containsEntry("prompt", "new");
+        assertThat(separated.metadata()).containsEntry("agentId", "agent-a");
+    }
+
+    @Test
     void createRequiresExplicitTenantAndWorkflowIdentifiers() {
         AgentWorkflowService service = new AgentWorkflowService(new RecordingBackend());
 
