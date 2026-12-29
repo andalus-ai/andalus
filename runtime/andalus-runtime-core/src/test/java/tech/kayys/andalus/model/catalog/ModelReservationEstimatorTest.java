@@ -18,7 +18,7 @@ class ModelReservationEstimatorTest {
         catalog.register(rate(Optional.empty(), "2", "8", Optional.empty(), NOW, Optional.empty()));
 
         ModelReservationEstimator.Estimate result = estimator(catalog).estimate(request(
-                Optional.empty(), OptionalLong.of(1_000_000), OptionalLong.empty(), OptionalLong.of(500_000)));
+                Optional.empty(), OptionalLong.of(1_000_000), OptionalLong.of(0), OptionalLong.of(500_000)));
 
         assertEquals(ModelReservationEstimator.Status.KNOWN, result.status());
         assertEquals("USD", result.currency().orElseThrow());
