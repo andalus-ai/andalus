@@ -55,9 +55,10 @@ public class GamelanBackendAdapter implements WorkflowBackend {
 
         return gamelanClient.runs()
                 .create(request.workflowId())
-                .inputs(request.metadata())
+                .inputs(request.inputs() == null ? Map.of() : request.inputs())
                 .correlationId(request.runId())
                 .label("tenantId", request.tenantId())
+                .labels(toLabels(request.metadata()))
                 .execute()
                 .map(response -> toWorkflowRun(response, request))
                 .onFailure().transform(error -> {
@@ -285,6 +286,36 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 response.getCreatedAt(),
                 toRunStatus(response),
                 toMetadata(response, request));
+    }
+
+    /**
+     * Gamelan persists run metadata through string-valued labels. Preserve
+     * values without lossy stringification and reject unsupported metadata
+     * explicitly instead of silently dropping or changing it.
+     */
+    private Map<String, String> toLabels(Map<String, Object> metadata) {
+        if (metadata == null || metadata.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> labels = new LinkedHashMap<>();
+        metadata.forEach((key, value) -> {
+            if (key == null || key.isBlank()) {
+                throw new IllegalArgumentException("Workflow metadata keys must not be blank");
+            }
+            if ("tenantId".equals(key)) {
+                throw new IllegalArgumentException(
+                        "Workflow metadata must not override the reserved tenantId label");
+            }
+            if (value == null) {
+                return;
+            }
+            if (!(value instanceof String text)) {
+                throw new IllegalArgumentException(
+                        "Gamelan supports string-valued workflow metadata labels only: " + key);
+            }
+            labels.put(key, text);
+        });
+        return Collections.unmodifiableMap(labels);
     }
 
     /**
