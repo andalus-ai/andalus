@@ -1,6 +1,7 @@
 package tech.kayys.andalus.vector.pgvector;
 
 import io.smallrye.mutiny.Uni;
+import io.vertx.core.json.JsonObject;
 import io.vertx.mutiny.sqlclient.Pool;
 import io.vertx.mutiny.sqlclient.Row;
 import io.vertx.mutiny.sqlclient.SqlClient;
@@ -104,7 +105,7 @@ public class PgVectorStore extends AbstractVectorStore {
                 entry.id(),
                 entry.content(),
                 vectorToString(entry.vector()),
-                toJsonb(entry.metadata())
+                entry.metadata() == null ? new JsonObject() : new JsonObject(entry.metadata())
         );
 
         return client.preparedQuery(sql)
@@ -235,11 +236,14 @@ public class PgVectorStore extends AbstractVectorStore {
      */
     private VectorEntry rowToVectorEntry(Row row) {
         Object rawMetadata = row.getValue("metadata");
+        Map<String, Object> metadata = rawMetadata instanceof JsonObject jsonObject
+                ? jsonObject.getMap()
+                : fromJsonb(rawMetadata == null ? null : rawMetadata.toString());
         return new VectorEntry(
                 row.getString("id"),
                 stringToVector(row.getString("embedding")),
                 row.getString("content"),
-                fromJsonb(rawMetadata == null ? null : rawMetadata.toString())
+                metadata
         );
     }
 
