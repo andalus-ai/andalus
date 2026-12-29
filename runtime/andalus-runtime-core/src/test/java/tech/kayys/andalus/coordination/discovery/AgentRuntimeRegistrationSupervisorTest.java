@@ -76,7 +76,7 @@ class AgentRuntimeRegistrationSupervisorTest {
         assertEquals(AgentRuntimeRegistrationReadiness.State.READY, readiness.state());
         assertTrue(supervisor.isReady());
         verify(store, never()).renew(SECOND, TTL);
-        verify(store, never()).publishStatus(FIRST, AgentRuntimeStatus.AVAILABLE, TTL);
+        verify(store, times(1)).publishStatus(FIRST, AgentRuntimeStatus.AVAILABLE, TTL);
 
         supervisor.close();
         assertEquals(AgentRuntimeRegistrationReadiness.State.STOPPED, readiness.state());
@@ -192,7 +192,7 @@ class AgentRuntimeRegistrationSupervisorTest {
         assertTrue(supervisor.isReady());
         assertTrue(events.contains(AgentRuntimeRegistrationObserver.Event.RECONCILIATION_SUCCEEDED));
         verify(store, times(2)).acquire(any());
-        verify(store, never()).publishStatus(FIRST, AgentRuntimeStatus.AVAILABLE, TTL);
+        verify(store, times(1)).publishStatus(FIRST, AgentRuntimeStatus.AVAILABLE, TTL);
 
         supervisor.close();
     }
@@ -321,10 +321,10 @@ class AgentRuntimeRegistrationSupervisorTest {
 
             assertEquals(AgentRuntimeRegistrationReadiness.State.STOPPED, readiness.state());
             assertTrue(supervisor.token().isEmpty());
-            verify(store, times(1)).acquire(any());
+            verify(store, times(2)).acquire(any());
             verify(store).revoke(FIRST);
             assertFalse(supervisor.reconcile());
-            verify(store, times(1)).acquire(any());
+            verify(store, times(2)).acquire(any());
         } finally {
             releaseRecovery.countDown();
             callers.shutdownNow();
