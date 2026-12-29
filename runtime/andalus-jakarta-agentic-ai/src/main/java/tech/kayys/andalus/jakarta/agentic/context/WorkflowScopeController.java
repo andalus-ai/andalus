@@ -15,8 +15,7 @@ import java.util.Objects;
  */
 public final class WorkflowScopeController {
 
-    private static final ThreadLocal<Deque<WorkflowScopeState>> STATES =
-            ThreadLocal.withInitial(ArrayDeque::new);
+    private static final ThreadLocal<Deque<WorkflowScopeState>> STATES = new ThreadLocal<>();
 
     private WorkflowScopeController() {
     }
@@ -28,6 +27,10 @@ public final class WorkflowScopeController {
      */
     public static Scope activate() {
         Deque<WorkflowScopeState> stack = STATES.get();
+        if (stack == null) {
+            stack = new ArrayDeque<>();
+            STATES.set(stack);
+        }
         WorkflowScopeState state = new WorkflowScopeState(Thread.currentThread());
         stack.push(state);
         return new Scope(state, Thread.currentThread());
@@ -35,7 +38,7 @@ public final class WorkflowScopeController {
 
     static WorkflowScopeState currentState() {
         Deque<WorkflowScopeState> stack = STATES.get();
-        return stack.peek();
+        return stack == null ? null : stack.peek();
     }
 
     /**
