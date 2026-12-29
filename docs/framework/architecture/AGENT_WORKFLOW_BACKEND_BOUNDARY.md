@@ -67,7 +67,7 @@ This removes one direct SDK query from the legacy service, but does not yet make
 
 The backend-neutral `CreateRunRequest` now has distinct `inputs` and `metadata` fields. Inputs are data supplied to workflow execution; metadata is descriptive run context such as agent attribution. The application facade exposes overloads that accept both maps and defensively copies them into immutable request state.
 
-The previous four-argument `CreateRunRequest` constructor remains as a deprecated source-compatibility path. Its final map is treated as legacy execution inputs, matching the former Gamelan adapter behavior. New code should use the five-argument constructor or the explicit builder methods.
+The previous four-argument `CreateRunRequest` constructor remains as a deprecated source-compatibility path. Its final map is treated as legacy execution inputs, matching the former Gamelan adapter behavior. New code should use the five-argument constructor or the explicit builder methods. The builder retains its former `.metadata(...)` method as a deprecated alias for execution inputs; use `.inputs(...)` and `.runMetadata(...)` to populate the separated fields.
 
 The Gamelan SDK represents run metadata as string-valued labels. The adapter maps string metadata values to labels, retains the reserved tenant label, and rejects null/non-string values or attempts to override `tenantId` rather than silently stringify or discard metadata. This is an explicit backend limitation; other workflow backends may support richer metadata values.
 
