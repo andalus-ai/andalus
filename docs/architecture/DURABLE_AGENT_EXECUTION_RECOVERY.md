@@ -911,3 +911,43 @@ Schema 3 requires both new identity fields. Serialization emits them explicitly;
 For a schema 3 snapshot with a host-owned definition revision, `HostDefinitionRevision.definitionId` must match `logicalAgentId`, not the legacy workspace-facing `agentId`. This aligns revision coordinates with the host's stable logical key without changing old schema semantics.
 
 Schema 3 is a data-contract improvement only. It does not resolve a published immutable revision, authorize a caller, or make the current pause path fully resumable. Resume remains fail-closed.
+
+
+## M1.10 host-owned immutable agent revision boundary audit (2026-12-30)
+
+### Source evidence
+
+The repository audit now includes the active Wayang host adapter, not only the Andalus Runtime repository:
+
+- Wayang's `wayang-adapter-andalus/AgentDefinitionRevisionResolver` already captures a revision reference from a published `StoredDefinition`, not a draft.
+- Its reference contains host namespace, tenant, AGENT kind, logical definition ID, published version, canonical document SHA-256 and mapper-compatibility version.
+- Resolution uses `DefinitionStore.getVersion(tenant, kind, id, version)`; it does not use `getLatest`. It verifies the stored tenant/kind/id/version, recomputes the canonical digest, checks mapper compatibility, maps through the existing `AgentSpecLoader`/`AgentSpecMapper`, and verifies the resulting logical Andalus identity.
+- Wayang tests cover historical revision A after B is published, tenant isolation, missing version, digest mismatch, unsupported mapper compatibility and canonical object-key ordering.
+- Wayang's architecture note explicitly says this adapter is not yet wired into Andalus checkpoint creation or `AgentExecutionService.resume`; provider/model and tool implementation revisions remain unpinned, and skill references are not yet revision-pinned.
+- Andalus's `AgentDefinitionResolver` in the REST API resolves a tenant-authorized executable `AgentDefinition` for a new request. Its contract returns only `Optional<AgentDefinition>`; it does not return a host revision coordinate. `RuntimeAgentClient` passes only that mapped definition into `AgentExecutionService.create`.
+- Andalus Runtime's `AgentContinuationSnapshot.HostDefinitionRevision` already models the needed host coordinate, but current normal execution creation does not receive or capture one. The current resume path explicitly fails closed before reconstructing an execution.
+
+### Architectural decision
+
+The authoritative revision store and resolver remain in Wayang. Andalus should consume only a portable immutable revision value and a host-supplied resolution capability. The Wayang adapter must remain the only component that understands `DefinitionStore`, `StoredDefinition`, `AgentSpec` and mapper details.
+
+The missing boundary is not another registry. It is the propagation contract between the host's already-authorized initial resolution and the Runtime execution:
+
+1. The host resolves the requested logical agent and captures its exact published revision in the same tenant-scoped operation.
+2. The host passes both the mapped `AgentDefinition` and the immutable revision coordinate into the Runtime execution creation boundary. Passing only the definition is insufficient; Runtime must not infer a published version or digest from it.
+3. Runtime persists that exact coordinate in schema-3 continuation metadata and validates its tenant, logical agent ID and digest against the snapshot.
+4. On recovery, the host adapter resolves that exact coordinate from its historical store, verifies digest and mapper compatibility, and returns the mapped definition. It must not select latest.
+5. Current caller authorization and host revocation policy are evaluated independently before any provider/tool action.
+
+The revision coordinate is an identity/integrity claim, not an authorization token. Wayang's current DefinitionStore contract does not expose an explicit historical-revision revocation query; the integration must define and enforce current policy rather than imply that content immutability proves continued permission.
+
+### Implementation boundary and sequencing
+
+- Add a minimal portable Runtime contract for a host revision coordinate and host-side exact resolution only where it is needed. Keep it independent of Wayang, CDI transport APIs and Wayang persistence types.
+- Preserve the existing `AgentDefinitionResolver` source contract and the legacy `agentId` semantics. Do not silently change its return type or overload workspace identifiers.
+- Introduce an explicit revision-aware creation handoff (or equivalent host-owned execution adapter) so the captured revision travels with the resolved definition. A plain `AgentDefinition` cannot supply this evidence.
+- Keep the Wayang adapter responsible for translating its `RevisionReference` to/from the portable Runtime value. Do not duplicate canonicalization, historical lookup or mapping logic in Andalus.
+- Test that a newer published version does not change a captured execution; a cross-tenant reference, missing version, digest mismatch or unsupported mapper version fails closed.
+- Do not enable resume from this slice alone. Provider/model configuration, tool implementation and skill revisions, authorization/revocation, durable checkpoint authority, fencing and side-effect reconciliation remain separate prerequisites.
+
+**M1.10 status:** source ownership and the existing Wayang revision resolver are now verified. The revision coordinate is not yet propagated through Andalus execution creation or persisted by the live checkpoint writer. This audit does not claim M1.3 complete and does not enable resume.
