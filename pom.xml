@@ -80,6 +80,9 @@
         <module>api/andalus-sdk</module>
         <module>runtime/andalus-sandbox</module>
         <module>runtime/andalus-runtime-core</module>
+        <!-- Optional Jakarta Agentic AI compatibility extension (Quarkus runtime + deployment). -->
+        <module>runtime/andalus-jakarta-agentic-ai</module>
+        <module>runtime/andalus-jakarta-agentic-ai-deployment</module>
         <module>runtime/andalus-backend-gamelan</module>
         <module>runtime/andalus-agent-runtime</module>
         <module>runtime/andalus-tool-runtime</module>
