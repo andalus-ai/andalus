@@ -52,7 +52,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     @Override
     public Uni<WorkflowRun> createRun(CreateRunRequest request) {
         ensureInitialized();
-        Map<String, String> metadataLabels = toLabels(request.metadata());
+        final Map<String, String> metadataLabels;
+        try {
+            metadataLabels = toLabels(request.metadata());
+        } catch (IllegalArgumentException invalidMetadata) {
+            return Uni.createFrom().failure(invalidMetadata);
+        }
 
         return gamelanClient.runs()
                 .create(request.workflowId())
@@ -309,7 +314,8 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                         "Workflow metadata must not override the reserved tenantId label");
             }
             if (value == null) {
-                return;
+                throw new IllegalArgumentException(
+                        "Gamelan metadata label values must not be null: " + key);
             }
             if (!(value instanceof String text)) {
                 throw new IllegalArgumentException(
