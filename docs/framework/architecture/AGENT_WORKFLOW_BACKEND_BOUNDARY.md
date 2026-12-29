@@ -69,6 +69,6 @@ The backend-neutral `CreateRunRequest` now has distinct `inputs` and `metadata` 
 
 The previous four-argument `CreateRunRequest` constructor remains as a deprecated source-compatibility path. Its final map is treated as legacy execution inputs, matching the former Gamelan adapter behavior. New code should use the five-argument constructor or the explicit builder methods.
 
-The Gamelan SDK represents run metadata as string-valued labels. The adapter maps string metadata values to labels, retains the reserved tenant label, and rejects non-string values or attempts to override `tenantId` rather than silently stringify or discard metadata. This is an explicit backend limitation; other workflow backends may support richer metadata values.
+The Gamelan SDK represents run metadata as string-valued labels. The adapter maps string metadata values to labels, retains the reserved tenant label, and rejects null/non-string values or attempts to override `tenantId` rather than silently stringify or discard metadata. This is an explicit backend limitation; other workflow backends may support richer metadata values.
 
 The Gamelan adapter now sends only `inputs` to the SDK input payload and maps `metadata` separately to labels. This prevents workflow prompts, parameters, and other execution data from being implicitly exposed as run attribution metadata.
