@@ -190,7 +190,6 @@ public final class BoundedAsyncObservabilityPublisher implements ObservabilityPu
             if (!closed.compareAndSet(false, true)) return;
             accepting.set(false);
         }
-        worker.interrupt();
         try { if (shutdownTimeoutMillis > 0) worker.join(shutdownTimeoutMillis); }
         catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
         if (worker.isAlive()) {
