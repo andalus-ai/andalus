@@ -28,6 +28,8 @@ public record AgentContinuationSnapshot(
         String ownerSubject,
         String principalType,
         String agentId,
+        String logicalAgentId,
+        String definitionResourceId,
         String agentRevision,
         String agentDefinitionSha256,
         String invocationId,
@@ -37,6 +39,31 @@ public record AgentContinuationSnapshot(
         ProviderModelReference providerModel,
         List<ToolReference> tools,
         HostDefinitionRevision hostDefinitionRevision) {
+
+    /**
+     * Source-compatible constructor for schema 1/2 callers without the
+     * explicit logical/resource identity fields introduced in schema 3.
+     */
+    public AgentContinuationSnapshot(int schemaVersion, String executionId, String tenantId,
+            String ownerSubject, String principalType, String agentId, String agentRevision,
+            String agentDefinitionSha256, String invocationId, Map<String, Object> normalizedInvocation,
+            ExecutionBudgetSnapshot budget, ReactCursor cursor, ProviderModelReference providerModel,
+            List<ToolReference> tools, HostDefinitionRevision hostDefinitionRevision) {
+        this(schemaVersion, executionId, tenantId, ownerSubject, principalType, agentId, null, null,
+                agentRevision, agentDefinitionSha256, invocationId, normalizedInvocation, budget, cursor,
+                providerModel, tools, hostDefinitionRevision);
+    }
+
+    /** Schema 3 constructor when no host-owned definition revision is available. */
+    public AgentContinuationSnapshot(int schemaVersion, String executionId, String tenantId,
+            String ownerSubject, String principalType, String agentId, String logicalAgentId,
+            String definitionResourceId, String agentRevision, String agentDefinitionSha256,
+            String invocationId, Map<String, Object> normalizedInvocation, ExecutionBudgetSnapshot budget,
+            ReactCursor cursor, ProviderModelReference providerModel, List<ToolReference> tools) {
+        this(schemaVersion, executionId, tenantId, ownerSubject, principalType, agentId, logicalAgentId,
+                definitionResourceId, agentRevision, agentDefinitionSha256, invocationId, normalizedInvocation,
+                budget, cursor, providerModel, tools, null);
+    }
 
     /** Source-compatible constructor for callers without a host revision. */
     public AgentContinuationSnapshot(int schemaVersion, String executionId, String tenantId,
@@ -49,10 +76,15 @@ public record AgentContinuationSnapshot(
                 tools, null);
     }
 
-    /** Latest schema; schema 1 remains readable for existing checkpoints. */
-    public static final int SCHEMA_VERSION = 2;
+    /** Latest schema; schema 1 and 2 remain readable for existing checkpoints. */
+    public static final int SCHEMA_VERSION = 3;
     public static final int MIN_SUPPORTED_SCHEMA_VERSION = 1;
     public static final String METADATA_KEY = "andalus.runtime.agent-continuation";
+    /** Stable logical agent key; distinct from the legacy workspace-facing agentId. */
+    public static final String LOGICAL_AGENT_ID_METADATA_KEY = "andalus.runtime.logical-agent-id";
+    /** Generated AgentDefinition resource instance ID; diagnostic/reference only. */
+    public static final String DEFINITION_RESOURCE_ID_METADATA_KEY =
+            "andalus.runtime.agent-definition-resource-id";
     private static final Pattern SHA_256 = Pattern.compile("[a-f0-9]{64}");
     private static final Pattern SECRET_KEY =
             Pattern.compile("(?i).*(password|passwd|secret|credential|api[-_]?key|access[-_]?token|refresh[-_]?token|private[-_]?key).*");
@@ -63,6 +95,17 @@ public record AgentContinuationSnapshot(
         }
         if (schemaVersion == 1 && hostDefinitionRevision != null) {
             throw new IllegalArgumentException("Schema 1 cannot contain a host definition revision");
+        }
+        if (schemaVersion < 3 && (logicalAgentId != null || definitionResourceId != null)) {
+            throw new IllegalArgumentException("Schemas 1 and 2 cannot contain explicit agent identity fields");
+        }
+        if (schemaVersion == 3) {
+            if (logicalAgentId == null || logicalAgentId.isBlank()) {
+                throw new IllegalArgumentException("logicalAgentId must not be blank");
+            }
+            if (definitionResourceId == null || definitionResourceId.isBlank()) {
+                throw new IllegalArgumentException("definitionResourceId must not be blank");
+            }
         }
         requireText(executionId, "executionId");
         requireText(tenantId, "tenantId");
@@ -79,7 +122,7 @@ public record AgentContinuationSnapshot(
         tools = tools == null ? List.of() : List.copyOf(tools);
         if (hostDefinitionRevision != null
                 && (!tenantId.equals(hostDefinitionRevision.tenantId())
-                || !agentId.equals(hostDefinitionRevision.definitionId())
+                || !(schemaVersion >= 3 ? logicalAgentId : agentId).equals(hostDefinitionRevision.definitionId())
                 || !agentDefinitionSha256.equals(hostDefinitionRevision.documentSha256()))) {
             throw new IllegalArgumentException("Host definition revision does not match snapshot identity");
         }
@@ -102,6 +145,10 @@ public record AgentContinuationSnapshot(
         // not replace fresh authorization at resume time.
         requireCheckpointIdentity(checkpoint, "tenantId", tenantId);
         requireCheckpointIdentity(checkpoint, "agentId", agentId);
+        if (schemaVersion >= 3) {
+            requireCheckpointIdentity(checkpoint, LOGICAL_AGENT_ID_METADATA_KEY, logicalAgentId);
+            requireCheckpointIdentity(checkpoint, DEFINITION_RESOURCE_ID_METADATA_KEY, definitionResourceId);
+        }
         requireCheckpointIdentity(checkpoint, "principalType", principalType);
         requireCheckpointIdentity(checkpoint, "principalId", ownerSubject);
 
@@ -137,6 +184,10 @@ public record AgentContinuationSnapshot(
         value.put("ownerSubject", ownerSubject);
         value.put("principalType", principalType);
         value.put("agentId", agentId);
+        if (schemaVersion >= 3) {
+            value.put("logicalAgentId", logicalAgentId);
+            value.put("definitionResourceId", definitionResourceId);
+        }
         value.put("agentRevision", agentRevision);
         value.put("agentDefinitionSha256", agentDefinitionSha256);
         if (hostDefinitionRevision != null) {
@@ -212,6 +263,8 @@ public record AgentContinuationSnapshot(
                 string(value, "ownerSubject"),
                 string(value, "principalType"),
                 string(value, "agentId"),
+                optionalString(value, "logicalAgentId"),
+                optionalString(value, "definitionResourceId"),
                 string(value, "agentRevision"),
                 string(value, "agentDefinitionSha256"),
                 string(value, "invocationId"),
@@ -297,6 +350,13 @@ public record AgentContinuationSnapshot(
 
     private static String string(Map<?, ?> map, String field) {
         Object value = map.get(field);
+        if (!(value instanceof String text)) throw invalid(field, "a string");
+        return text;
+    }
+
+    private static String optionalString(Map<?, ?> map, String field) {
+        Object value = map.get(field);
+        if (value == null) return null;
         if (!(value instanceof String text)) throw invalid(field, "a string");
         return text;
     }

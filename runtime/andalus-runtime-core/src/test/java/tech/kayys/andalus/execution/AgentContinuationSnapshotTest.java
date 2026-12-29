@@ -42,6 +42,9 @@ class AgentContinuationSnapshotTest {
         assertThat(restored.hostDefinitionRevision()).isEqualTo(
                 new AgentContinuationSnapshot.HostDefinitionRevision(
                         "wayang", "tenant-1", "AGENT", "agent-1", 7, "a".repeat(64), 1));
+        assertThat(restored.schemaVersion()).isEqualTo(2);
+        assertThat(restored.logicalAgentId()).isNull();
+        assertThat(restored.definitionResourceId()).isNull();
     }
 
     @Test
@@ -60,13 +63,15 @@ class AgentContinuationSnapshotTest {
 
         assertThat(restored.schemaVersion()).isEqualTo(1);
         assertThat(restored.hostDefinitionRevision()).isNull();
+        assertThat(restored.logicalAgentId()).isNull();
+        assertThat(restored.definitionResourceId()).isNull();
     }
 
     @Test
     void rejectsCredentialLikeFieldsAtEveryInvocationDepth() {
         assertThatThrownBy(() -> new AgentContinuationSnapshot(
                 AgentContinuationSnapshot.SCHEMA_VERSION, "exec-1", "tenant-1", "subject-1", "USER",
-                "agent-1", "revision-2", "a".repeat(64), "invocation-1",
+                "workspace-agent-1", "logical-agent-1", "resource-agent-1", "revision-2", "a".repeat(64), "invocation-1",
                 Map.of("options", Map.of("apiKey", "must-not-persist")),
                 new AgentContinuationSnapshot.ExecutionBudgetSnapshot(10, 1000, 1000, null),
                 new AgentContinuationSnapshot.ReactCursor(0, 0,
@@ -88,6 +93,20 @@ class AgentContinuationSnapshotTest {
                 -1, 0, AgentContinuationSnapshot.SafePoint.AFTER_TOOL_RESULT, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("must not be negative");
+    }
+
+    @Test
+    void schemaThreeRequiresBothExplicitAgentIdentityValues() {
+        assertThatThrownBy(() -> new AgentContinuationSnapshot(
+                AgentContinuationSnapshot.SCHEMA_VERSION, "exec-1", "tenant-1", "subject-1", "USER",
+                "workspace-agent-1", "revision-2", "a".repeat(64), "invocation-1", Map.of(),
+                new AgentContinuationSnapshot.ExecutionBudgetSnapshot(10, 1000, 1000, null),
+                new AgentContinuationSnapshot.ReactCursor(0, 0,
+                        AgentContinuationSnapshot.SafePoint.BETWEEN_MODEL_AND_TOOL, null),
+                new AgentContinuationSnapshot.ProviderModelReference(
+                        "provider", "model", "config-3", "c".repeat(64)), List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("logicalAgentId");
     }
 
     @Test
@@ -113,6 +132,70 @@ class AgentContinuationSnapshotTest {
                 original.cursor().toMetadataValue());
 
         original.validateAgainst(checkpoint);
+    }
+
+    @Test
+    void schemaThreeRoundTripsDistinctAgentIdentityValues() {
+        AgentContinuationSnapshot original = snapshot();
+        assertThat(original.schemaVersion()).isEqualTo(3);
+
+        AgentContinuationSnapshot restored = AgentContinuationSnapshot.fromMetadata(
+                Map.of(AgentContinuationSnapshot.METADATA_KEY, original.toMetadataValue())).orElseThrow();
+
+        assertThat(restored.logicalAgentId()).isEqualTo("logical-agent-1");
+        assertThat(restored.definitionResourceId()).isEqualTo("resource-agent-1");
+        assertThat(restored.agentId()).isEqualTo("workspace-agent-1");
+    }
+
+    @Test
+    void schemaThreeHostRevisionUsesLogicalAgentIdentity() {
+        AgentContinuationSnapshot original = new AgentContinuationSnapshot(
+                AgentContinuationSnapshot.SCHEMA_VERSION,
+                "exec-1", "tenant-1", "subject-1", "USER",
+                "workspace-agent-1", "logical-agent-1", "resource-agent-1",
+                "revision-7", "a".repeat(64), "invocation-1", Map.of(),
+                new AgentContinuationSnapshot.ExecutionBudgetSnapshot(10, 1000, 1000, null),
+                new AgentContinuationSnapshot.ReactCursor(0, 0,
+                        AgentContinuationSnapshot.SafePoint.BETWEEN_MODEL_AND_TOOL, null),
+                new AgentContinuationSnapshot.ProviderModelReference(
+                        "provider", "model", "config-3", "c".repeat(64)),
+                List.of(),
+                new AgentContinuationSnapshot.HostDefinitionRevision(
+                        "wayang", "tenant-1", "AGENT", "logical-agent-1", 7, "a".repeat(64), 1));
+
+        assertThat(original.hostDefinitionRevision().definitionId()).isEqualTo(original.logicalAgentId());
+    }
+
+    @Test
+    void rejectsSchemaThreeCheckpointMissingLogicalIdentityEvidence() {
+        AgentContinuationSnapshot original = snapshot();
+        Map<String, Object> metadata = lifecycleMetadata(original);
+        metadata.remove(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY);
+        ExecutionCheckpoint checkpoint = lifecycleCheckpoint(metadata);
+
+        assertThatThrownBy(() -> original.validateAgainst(checkpoint))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("missing required identity metadata")
+                .hasMessageContaining(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY);
+    }
+
+    @Test
+    void rejectsCheckpointWithDifferentLogicalOrResourceAgentIdentity() {
+        AgentContinuationSnapshot original = snapshot();
+        Map<String, Object> metadata = lifecycleMetadata(original);
+        metadata.put(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY, "another-logical-agent");
+        ExecutionCheckpoint logicalMismatch = lifecycleCheckpoint(metadata);
+
+        assertThatThrownBy(() -> original.validateAgainst(logicalMismatch))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("logical-agent-id does not match");
+
+        metadata = lifecycleMetadata(original);
+        metadata.put(AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY, "another-resource-id");
+        ExecutionCheckpoint resourceMismatch = lifecycleCheckpoint(metadata);
+        assertThatThrownBy(() -> original.validateAgainst(resourceMismatch))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("agent-definition-resource-id does not match");
     }
 
     @Test
@@ -161,6 +244,11 @@ class AgentContinuationSnapshotTest {
         Map<String, Object> metadata = new java.util.LinkedHashMap<>();
         metadata.put("tenantId", snapshot.tenantId());
         metadata.put("agentId", snapshot.agentId());
+        if (snapshot.schemaVersion() >= 3) {
+            metadata.put(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY, snapshot.logicalAgentId());
+            metadata.put(AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY,
+                    snapshot.definitionResourceId());
+        }
         metadata.put("principalType", snapshot.principalType());
         metadata.put("principalId", snapshot.ownerSubject());
         metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
@@ -178,7 +266,7 @@ class AgentContinuationSnapshotTest {
 
     private AgentContinuationSnapshot snapshotWithWayangRevision() {
         return new AgentContinuationSnapshot(
-                AgentContinuationSnapshot.SCHEMA_VERSION,
+                2,
                 "exec-1", "tenant-1", "subject-1", "USER",
                 "agent-1", "revision-7", "a".repeat(64), "invocation-1",
                 Map.of("request", "summarize"),
@@ -196,7 +284,7 @@ class AgentContinuationSnapshotTest {
         return new AgentContinuationSnapshot(
                 AgentContinuationSnapshot.SCHEMA_VERSION,
                 "exec-1", "tenant-1", "subject-1", "USER",
-                "agent-1", "revision-2", "a".repeat(64), "invocation-1",
+                "workspace-agent-1", "logical-agent-1", "resource-agent-1", "revision-2", "a".repeat(64), "invocation-1",
                 Map.of("request", "summarize", "temperature", 0.2,
                         "filters", List.of("docs", "notes")),
                 new AgentContinuationSnapshot.ExecutionBudgetSnapshot(
