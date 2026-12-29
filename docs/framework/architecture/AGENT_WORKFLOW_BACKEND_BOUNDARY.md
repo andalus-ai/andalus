@@ -46,12 +46,12 @@ This is a targeted consumer migration, not a claim that all Gamelan SDK usage ha
 
 The bridge's tenant-scoped active-run count now delegates through `AgentWorkflowService` rather than invoking `WorkflowBackend` directly. The tenant is still obtained from the configured Gamelan client because that is the existing transport configuration source; the operation itself crosses the Andalus-owned application facade.
 
-New agent/application code should depend on `AgentWorkflowService` and `WorkflowTypes`. Gamelan-specific SDK methods remain only for compatibility until each operation has an equivalent backend-neutral contract and a reviewed migration plan. Do not remove the Gamelan SDK dependency from `andalus-workflow-runtime` yet: `AgentGamelanService` still has direct SDK-backed compatibility methods, history access, query-based metrics, and memory enrichment that require separate migration decisions.
+New agent/application code should depend on `AgentWorkflowService` and `WorkflowTypes`. Gamelan-specific SDK methods remain only for compatibility until each operation has an equivalent backend-neutral contract and a reviewed migration plan. Do not remove the Gamelan SDK dependency from `andalus-workflow-runtime` yet: `AgentGamelanService` still has direct SDK-backed compatibility methods, history access and memory enrichment that require separate migration decisions.
 ## Run attribution metadata
 
 The Gamelan adapter preserves SDK run labels in the Andalus `WorkflowRun.metadata` map when converting both newly created and listed runs. This is required because list queries no longer have access to the original create request, while labels such as `agentId` are the persisted attribution source used by legacy workflow metrics.
 
-The adapter merges request metadata first and then overlays non-null backend labels. The returned metadata map is immutable. This does not change the legacy metrics contract: `AgentGamelanService.getMetrics` currently queries a bounded sample of at most 100 runs, and the backend-neutral listing contract does not expose a total count or a capability describing complete pagination. Do not migrate that method to a generic list loop until complete, stable pagination semantics and the intended metric window are explicitly defined.
+The adapter merges request metadata first and then overlays non-null backend labels. The returned metadata map is immutable. The backend-neutral listing contract does not expose a total count or a capability describing complete pagination, so agent metrics intentionally remain a bounded first-page sample of at most 100 runs and must not be presented as complete historical aggregates. The legacy metrics method has since moved to the backend-neutral facade while preserving that existing window, as documented below.
 
 
 ## Legacy agent metrics migration
