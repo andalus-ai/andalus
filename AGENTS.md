@@ -711,3 +711,11 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Gamelan has separate Maven and Gradle publication/version lines: Maven POMs use 0.1.1, Gradle defaults to 0.1.0, and its Gradle publisher workflow defaults to 1.0.0-SNAPSHOT. Andalus and Wayang currently select different lines.
 - Do not normalize Gamelan versions or alter AQLI/Gamelan dependencies until package metadata, producer publication and clean consumer builds prove the supported coordinates.
 - A source POM, Gradle publication configuration, GitHub Package version, successful dependency resolution and runtime compatibility are separate evidence levels; never conflate them.
+
+## Upstream publication validation gates
+
+- Treat Maven publication to mavenLocal() as local-development support only; it is not evidence that external consumers or clean CI can resolve an artifact.
+- Before relying on AQLI Maven coordinates, verify an authoritative remote publication workflow, generated artifact IDs/POMs, immutable package versions and clean consumer resolution.
+- Treat Gamelan publication and Gamelan test validation as separate gates. Its inspected Gradle publisher uses -x test; never cite a successful publish run as proof that tests passed.
+- Preserve the current Andalus/AQLI/Gamelan coordinates and version properties until actual package metadata and clean Andalus/Wayang consumer builds establish a safe compatibility line.
+- Record source configuration, workflow execution, package availability, generated metadata, dependency resolution, test results and runtime compatibility as distinct evidence levels.
