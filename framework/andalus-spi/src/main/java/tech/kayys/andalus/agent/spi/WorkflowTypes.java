@@ -17,16 +17,53 @@ public final class WorkflowTypes {
 
     public record WorkflowRun(WorkflowRunId runId, String workflowId, String tenantId, Instant createdAt, RunStatus status, Map<String, Object> metadata) {}
 
-    public record CreateRunRequest(String workflowId, String tenantId, String runId, Map<String, Object> metadata) {
+    /**
+     * Request to create a workflow run. Inputs are execution data; metadata is
+     * descriptive run context and must not be substituted for workflow inputs.
+     */
+    public record CreateRunRequest(
+            String workflowId,
+            String tenantId,
+            String runId,
+            Map<String, Object> inputs,
+            Map<String, Object> metadata) {
+
+        /**
+         * Compatibility constructor for the former four-field contract, where
+         * the final map represented workflow inputs despite being named metadata.
+         */
+        @Deprecated
+        public CreateRunRequest(
+                String workflowId,
+                String tenantId,
+                String runId,
+                Map<String, Object> legacyInputs) {
+            this(workflowId, tenantId, runId, legacyInputs, Map.of());
+        }
+
         public static Builder builder() { return new Builder(); }
+
         public static final class Builder {
-            private String workflowId; private String tenantId = "default"; private String runId; private Map<String, Object> metadata;
+            private String workflowId;
+            private String tenantId = "default";
+            private String runId;
+            private Map<String, Object> inputs;
+            private Map<String, Object> metadata;
+
             private Builder() {}
             public Builder workflowId(String v) { this.workflowId = v; return this; }
             public Builder tenantId(String v) { this.tenantId = v; return this; }
             public Builder runId(String v) { this.runId = v; return this; }
+            public Builder inputs(Map<String, Object> v) { this.inputs = v; return this; }
             public Builder metadata(Map<String, Object> v) { this.metadata = v; return this; }
-            public CreateRunRequest build() { return new CreateRunRequest(workflowId, tenantId, runId, metadata != null ? metadata : Map.of()); }
+            public CreateRunRequest build() {
+                return new CreateRunRequest(
+                        workflowId,
+                        tenantId,
+                        runId,
+                        inputs == null ? Map.of() : inputs,
+                        metadata == null ? Map.of() : metadata);
+            }
         }
     }
 
