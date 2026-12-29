@@ -27,8 +27,9 @@ class PgVectorStoreTest {
 
     @BeforeEach
     void setUp() {
-        // Clean up any existing test data
-        pgPool.query("TRUNCATE TABLE andalus_vector_entries").executeAndForget();
+        // Ensure schema exists and clean up any existing test data synchronously
+        pgVectorStore.initialize().await().indefinitely();
+        pgPool.query("TRUNCATE TABLE andalus_vector_entries").execute().await().indefinitely();
     }
 
     @Test
