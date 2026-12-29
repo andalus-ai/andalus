@@ -1,6 +1,8 @@
 package tech.kayys.andalus.agent.spi;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +29,17 @@ public final class WorkflowTypes {
             String runId,
             Map<String, Object> inputs,
             Map<String, Object> metadata) {
+
+        public CreateRunRequest {
+            inputs = immutableCopy(inputs);
+            metadata = immutableCopy(metadata);
+        }
+
+        private static Map<String, Object> immutableCopy(Map<String, Object> values) {
+            return values == null
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new HashMap<>(values));
+        }
 
         /**
          * Compatibility constructor for the former four-field contract, where
