@@ -59,7 +59,7 @@ class ExecutionPauseCoordinatorTest {
 
         assertFalse(coordinator.isPauseRequested());
         assertFalse(coordinator.tryBeginProviderOperation());
-        assertThrows(CompletionException.class, pending::join);
+        assertThrows(java.util.concurrent.CancellationException.class, pending::join);
         assertThrows(CompletionException.class, () -> coordinator.requestPause().join());
     }
 
@@ -71,6 +71,6 @@ class ExecutionPauseCoordinatorTest {
         assertTrue(coordinator.cancelPendingRequest());
         assertFalse(coordinator.isPauseRequested());
         assertTrue(coordinator.tryBeginProviderOperation());
-        assertThrows(CompletionException.class, completion::join);
+        assertThrows(java.util.concurrent.CancellationException.class, completion::join);
     }
 }

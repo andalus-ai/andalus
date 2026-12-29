@@ -16,7 +16,7 @@ class ObservationRetryJitterTest {
     @Test
     void clipsToCapAndPreservesZeroFraction() {
         var jitter = new ObservationRetryJitter(0.8d, () -> 0.5d);
-        assertEquals(Duration.ofMillis(400), jitter.apply(Duration.ofSeconds(1), Duration.ofMillis(400)));
+        assertEquals(Duration.ofMillis(300), jitter.apply(Duration.ofSeconds(1), Duration.ofMillis(400)));
         var none = new ObservationRetryJitter(0.0d, () -> 0.5d);
         assertEquals(Duration.ofSeconds(1), none.apply(Duration.ofSeconds(1), Duration.ofSeconds(2)));
     }

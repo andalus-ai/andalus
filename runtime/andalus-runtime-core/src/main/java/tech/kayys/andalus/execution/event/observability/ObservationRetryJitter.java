@@ -39,10 +39,10 @@ public final class ObservationRetryJitter {
         }
         long baseNanos = base.toNanos();
         long capNanos = cap.toNanos();
-        long lower = Math.max(1L, (long) (baseNanos * (1.0d - fraction)));
+        long lower = Math.max(1L, Math.round(baseNanos * (1.0d - fraction)));
         long upper = Math.min(baseNanos, capNanos);
         if (lower > upper) lower = upper;
-        long result = lower + (long) ((upper - lower) * sample);
+        long result = lower + Math.round((upper - lower) * sample);
         return Duration.ofNanos(Math.max(1L, Math.min(result, capNanos)));
     }
 }
