@@ -61,3 +61,14 @@ The adapter merges request metadata first and then overlays non-null backend lab
 The migration intentionally preserves the existing bounded metric window and calculation semantics; it does not claim that the values represent all historical runs. It also keeps the legacy `WorkflowMetrics` response type and method signature unchanged. The service still reads the configured Gamelan tenant scope because the compatibility bridge continues to expose Gamelan-specific operations elsewhere.
 
 This removes one direct SDK query from the legacy service, but does not yet make `andalus-workflow-runtime` independent of the Gamelan SDK. Remaining SDK-typed lifecycle, history, memory-enrichment, and compatibility methods require separate review before dependency removal.
+
+
+## Separate execution inputs from run metadata
+
+The backend-neutral `CreateRunRequest` now has distinct `inputs` and `metadata` fields. Inputs are data supplied to workflow execution; metadata is descriptive run context such as agent attribution. The application facade exposes overloads that accept both maps and defensively copies them into immutable request state.
+
+The previous four-argument `CreateRunRequest` constructor remains as a deprecated source-compatibility path. Its final map is treated as legacy execution inputs, matching the former Gamelan adapter behavior. New code should use the five-argument constructor or the explicit builder methods.
+
+The Gamelan SDK represents run metadata as string-valued labels. The adapter maps string metadata values to labels, retains the reserved tenant label, and rejects non-string values or attempts to override `tenantId` rather than silently stringify or discard metadata. This is an explicit backend limitation; other workflow backends may support richer metadata values.
+
+The Gamelan adapter now sends only `inputs` to the SDK input payload and maps `metadata` separately to labels. This prevents workflow prompts, parameters, and other execution data from being implicitly exposed as run attribution metadata.
