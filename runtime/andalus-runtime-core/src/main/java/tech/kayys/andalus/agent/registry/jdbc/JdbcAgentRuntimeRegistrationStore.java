@@ -18,6 +18,8 @@ import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -253,17 +255,25 @@ public final class JdbcAgentRuntimeRegistrationStore implements AgentRuntimeRegi
         try (PreparedStatement query = connection.prepareStatement("SELECT CURRENT_TIMESTAMP");
              ResultSet row = query.executeQuery()) {
             row.next();
+            OffsetDateTime odt = row.getObject(1, OffsetDateTime.class);
+            if (odt != null) {
+                return odt.toInstant();
+            }
             return row.getTimestamp(1, utcCalendar()).toInstant();
         }
     }
 
     private static Instant instant(ResultSet rows, String column) throws SQLException {
+        OffsetDateTime odt = rows.getObject(column, OffsetDateTime.class);
+        if (odt != null) {
+            return odt.toInstant();
+        }
         Timestamp timestamp = rows.getTimestamp(column, utcCalendar());
         return timestamp == null ? null : timestamp.toInstant();
     }
 
     private static void setInstant(PreparedStatement statement, int index, Instant instant) throws SQLException {
-        statement.setTimestamp(index, Timestamp.from(instant), utcCalendar());
+        statement.setObject(index, instant.atOffset(ZoneOffset.UTC));
     }
 
     private static java.util.Calendar utcCalendar() {
