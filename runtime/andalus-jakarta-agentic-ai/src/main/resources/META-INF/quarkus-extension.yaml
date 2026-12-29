@@ -1,0 +1,12 @@
+name: Andalus Jakarta Agentic AI
+artifact: tech.kayys.andalus:andalus-jakarta-agentic-ai
+metadata:
+  short-name: andalus-jakarta-agentic-ai
+  keywords:
+    - andalus
+    - jakarta
+    - agentic-ai
+    - cdi
+  categories:
+    - "ai"
+  status: "experimental"
