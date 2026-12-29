@@ -751,3 +751,25 @@ Do not move shared embedding API classes or change artifact contents yet. Preser
 - [ ] Inventory external artifact, direct-JAR and non-Maven consumers.
 - [ ] Record public/protected signatures and service-loader contracts before extraction.
 - [ ] Add adapter registration tests and core-only classpath tests before changing module packaging.
+
+### FND-018 — AQLI publication path and Gamelan version lines are not yet reconciled
+
+**Status:** Producer configuration inspected; remote package availability and consumer resolution unverified  
+**Priority:** P0 — release and dependency integrity
+
+**Evidence (2026-12-28)**
+- AQLI root is Gradle-only in the inspected tree, uses group tech.kayys.aqli and version 0.1.0-SNAPSHOT, and maps the embedding dependencies to :sdk:aqli-sdk, :sdk:aqli-sdk-core and :spi:aqli-spi-inference.
+- AQLI root publication config creates Maven publications but configures mavenLocal() only. The inspected workflow inventory has a CLI release workflow and no artifact publication workflow. Remote Maven availability is therefore unproven.
+- Gamelan Maven POMs declare 0.1.1; Gamelan Gradle root defaults to 0.1.0; its Gradle publisher workflow defaults to 1.0.0-SNAPSHOT.
+- Andalus uses Gamelan 1.0.0-SNAPSHOT, while Wayang uses 0.1.1. Gamelan's Maven modules inspected for the embedding adapter inherit 0.1.1.
+
+**Decision**
+Treat these as unresolved producer/publication inconsistencies, not as permission to switch versions. Preserve current dependency declarations until package existence, generated POMs and clean consumer resolution establish the supported line.
+
+**Remaining work**
+- [ ] Identify and document the authoritative remote publication workflow for AQLI Maven coordinates, or explicitly mark them as local-development-only until one exists.
+- [ ] Inspect GitHub Packages versions and generated POMs for all three AQLI artifacts used by Andalus.
+- [ ] Establish whether Gamelan Maven and Gradle publishers produce the same artifact coordinates, API surface and dependency metadata.
+- [ ] Inspect actual package versions for gamelan-plugin-spi and gamelan-sdk-executor-core at both version lines.
+- [ ] Build Andalus and Wayang against the selected exact artifacts using empty Maven local repositories.
+- [ ] Record CI evidence and runtime/CDI discovery tests before extracting AQLI/Gamelan adapters.

@@ -704,3 +704,10 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Schema 1/2 payloads remain readable without synthesizing new identity fields. Keep old schema host-revision matching semantics intact.
 - For schema 3, bind host-owned definition revision coordinates to the stable logical agent ID and validate both new identity fields against lifecycle checkpoint metadata.
 - Any missing or mismatched schema 3 identity evidence must fail closed. Do not upgrade legacy payloads by guessing identity values.
+## Upstream producer publication and version guardrails
+
+- Do not assume AQLI Maven coordinates are remotely resolvable because the Gradle build can publish them to mavenLocal(). Verify an authoritative remote publication workflow, package version, generated POM and clean CI resolution first.
+- AQLI's current inspected Gradle version is 0.1.0-SNAPSHOT; its SDK modules are Gradle projects. Keep this distinction explicit when assessing Maven dependency declarations.
+- Gamelan has separate Maven and Gradle publication/version lines: Maven POMs use 0.1.1, Gradle defaults to 0.1.0, and its Gradle publisher workflow defaults to 1.0.0-SNAPSHOT. Andalus and Wayang currently select different lines.
+- Do not normalize Gamelan versions or alter AQLI/Gamelan dependencies until package metadata, producer publication and clean consumer builds prove the supported coordinates.
+- A source POM, Gradle publication configuration, GitHub Package version, successful dependency resolution and runtime compatibility are separate evidence levels; never conflate them.
