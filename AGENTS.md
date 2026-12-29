@@ -696,6 +696,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - GitHub code-search returning no matches is not proof of no source consumer. Use a complete checked-out source/build scan before class moves or dependency deletion.
 - Do not change the `andalus-embedding` artifact's published class set or public signatures without a tested compatibility bridge.
 
+
+## Continuation snapshot schema evolution
+
+- Schema 3 must persist both `logicalAgentId` and `definitionResourceId`; never infer either from the legacy `agentId`.
+- Preserve `agentId` semantics for existing workspace/checkpoint consumers.
+- Schema 1/2 payloads remain readable without synthesizing new identity fields. Keep old schema host-revision matching semantics intact.
+- For schema 3, bind host-owned definition revision coordinates to the stable logical agent ID and validate both new identity fields against lifecycle checkpoint metadata.
+- Any missing or mismatched schema 3 identity evidence must fail closed. Do not upgrade legacy payloads by guessing identity values.
 ## Upstream producer publication and version guardrails
 
 - Do not assume AQLI Maven coordinates are remotely resolvable because the Gradle build can publish them to mavenLocal(). Verify an authoritative remote publication workflow, package version, generated POM and clean CI resolution first.
