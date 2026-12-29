@@ -205,6 +205,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                                         response.getWorkflowId(),
                                         tenantId,
                                         null,
+                                        Map.of(),
                                         Map.of())))
                         .toList())
                 .onFailure().transform(error -> {
