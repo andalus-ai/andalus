@@ -52,13 +52,14 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     @Override
     public Uni<WorkflowRun> createRun(CreateRunRequest request) {
         ensureInitialized();
+        Map<String, String> metadataLabels = toLabels(request.metadata());
 
         return gamelanClient.runs()
                 .create(request.workflowId())
                 .inputs(request.inputs() == null ? Map.of() : request.inputs())
                 .correlationId(request.runId())
                 .label("tenantId", request.tenantId())
-                .labels(toLabels(request.metadata()))
+                .labels(metadataLabels)
                 .execute()
                 .map(response -> toWorkflowRun(response, request))
                 .onFailure().transform(error -> {
