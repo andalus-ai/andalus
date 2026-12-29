@@ -25,6 +25,8 @@ The runtime activation controller is intended for the eventual Jakarta lifecycle
 
 The activation handle enforces LIFO closure, rejects cross-thread close, destroys contextual instances in reverse creation order, and removes the thread-local when the outermost workflow ends. Destruction attempts continue after an individual bean's destroy callback fails; failures are reported as suppressed exceptions.
 
+The deployment module also contains a Quarkus 4 `QuarkusExtensionTest` that boots ArC with a test bean using `@WorkflowScoped`. It verifies that the scope is registered, instances are reused within one activation, nested activations are isolated, and scope access fails after deactivation. The test is part of the focused CI verification gate.
+
 Do not use this controller as a general-purpose context propagation mechanism. Async execution requires an explicit, tested context-propagation design before it is supported.
 
 ## Next
