@@ -46,7 +46,7 @@ jobs:
         run: >-
           ./mvnw -B -ntp -Pci
           -pl runtime/andalus-jakarta-agentic-ai-deployment -am
-          test
+          verify
 
       - name: Install FAISS native build dependencies
         run: |
