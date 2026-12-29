@@ -249,7 +249,9 @@ The integration is not complete until all of the following are true:
 The first additive implementation has now been added to the audit branch:
 
 - Root reactor entries for `runtime/andalus-jakarta-agentic-ai` and `runtime/andalus-jakarta-agentic-ai-deployment`.
-- Runtime extension POM with the pinned Jakarta Agentic AI 1.0.0-RC1 API and Quarkus extension descriptor generation.
+- Runtime extension POM with the centrally pinned Jakarta Agentic AI 1.0.0-RC1 API and Quarkus extension descriptor generation.
+- Build-time indexing of the Jakarta Agentic AI API dependency so ArC can discover its stereotype and scope metadata.
+- A focused CI build/test gate for the Jakarta runtime and deployment modules, ahead of the full reactor build.
 - Deployment processor registering `@WorkflowScoped` through Quarkus ArC `ContextRegistrationPhaseBuildItem` and `CustomScopeBuildItem`.
 - Runtime `WorkflowContext` and `WorkflowScopeController` with per-activation instance storage, nested-scope isolation, LIFO closure, owner-thread enforcement, reverse-order destruction, and cleanup of the outermost thread-local.
 - Focused unit tests for inactive context, instance reuse/destruction, nested isolation, LIFO enforcement, cross-thread close rejection, and best-effort destruction.
@@ -257,7 +259,7 @@ The first additive implementation has now been added to the audit branch:
 
 **Important limitation:** this is only the CDI scope foundation. The scope is intentionally thread-confined and synchronous, consistent with the RC1 event-triggered execution model. It is not yet connected to a Jakarta lifecycle dispatcher, and no `@Agent` discovery, trigger observer registration, lifecycle runner, LLM facade, Quarkus augmentation test, or Jakarta TCK run is claimed. The activation controller must be called by the future lifecycle dispatcher; merely registering a CDI scope does not activate it.
 
-The implementation deliberately avoids hand-maintaining Quarkus-generated build-step metadata. Quarkus extension tooling must generate the extension descriptors/indexes during build.
+The implementation deliberately avoids hand-maintaining Quarkus-generated build-step metadata. Quarkus extension tooling must generate the extension descriptors/indexes during build. The repository CI now has a focused Maven gate for these modules; the current branch has no reported workflow run yet, so this gate is configured but not verified as passing.
 
 ## 10. Current status
 
@@ -273,8 +275,8 @@ The implementation deliberately avoids hand-maintaining Quarkus-generated build-
 | Quarkus custom context source prototype | Added; not yet compiled or augmentation-tested |
 | Trigger observer prototype | Not started |
 | Extension runtime/deployment modules | Added to reactor; build verification pending |
-| Focused workflow-scope unit tests | Added; not executed in this environment |
-| Quarkus augmentation test | Not run |
+| Focused workflow-scope unit tests | Added; execution pending CI |
+| Quarkus augmentation test | Not implemented / not run |
 | TCK execution | Not run |
 | Compatibility claim | Not made |
 
