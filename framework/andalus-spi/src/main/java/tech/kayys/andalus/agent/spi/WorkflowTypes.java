@@ -68,7 +68,21 @@ public final class WorkflowTypes {
             public Builder tenantId(String v) { this.tenantId = v; return this; }
             public Builder runId(String v) { this.runId = v; return this; }
             public Builder inputs(Map<String, Object> v) { this.inputs = v; return this; }
-            public Builder metadata(Map<String, Object> v) { this.metadata = v; return this; }
+
+            /**
+             * Legacy alias for workflow inputs. Use {@link #runMetadata(Map)}
+             * for descriptive metadata in the separated request contract.
+             */
+            @Deprecated
+            public Builder metadata(Map<String, Object> v) {
+                this.inputs = v;
+                return this;
+            }
+
+            public Builder runMetadata(Map<String, Object> v) {
+                this.metadata = v;
+                return this;
+            }
             public CreateRunRequest build() {
                 return new CreateRunRequest(
                         workflowId,
