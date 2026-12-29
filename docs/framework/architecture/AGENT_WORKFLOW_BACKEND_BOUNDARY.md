@@ -52,3 +52,12 @@ New agent/application code should depend on `AgentWorkflowService` and `Workflow
 The Gamelan adapter preserves SDK run labels in the Andalus `WorkflowRun.metadata` map when converting both newly created and listed runs. This is required because list queries no longer have access to the original create request, while labels such as `agentId` are the persisted attribution source used by legacy workflow metrics.
 
 The adapter merges request metadata first and then overlays non-null backend labels. The returned metadata map is immutable. This does not change the legacy metrics contract: `AgentGamelanService.getMetrics` currently queries a bounded sample of at most 100 runs, and the backend-neutral listing contract does not expose a total count or a capability describing complete pagination. Do not migrate that method to a generic list loop until complete, stable pagination semantics and the intended metric window are explicitly defined.
+
+
+## Legacy agent metrics migration
+
+`AgentGamelanService.getMetrics` now obtains its first page of at most 100 tenant-scoped runs through `AgentWorkflowService.list`, then filters by the `agentId` value in `WorkflowRun.metadata`. This is possible because the Gamelan adapter preserves persisted run labels in backend-neutral metadata.
+
+The migration intentionally preserves the existing bounded metric window and calculation semantics; it does not claim that the values represent all historical runs. It also keeps the legacy `WorkflowMetrics` response type and method signature unchanged. The service still reads the configured Gamelan tenant scope because the compatibility bridge continues to expose Gamelan-specific operations elsewhere.
+
+This removes one direct SDK query from the legacy service, but does not yet make `andalus-workflow-runtime` independent of the Gamelan SDK. Remaining SDK-typed lifecycle, history, memory-enrichment, and compatibility methods require separate review before dependency removal.
