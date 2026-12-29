@@ -192,7 +192,7 @@
                 <version>3.6.3</version>
                 <executions>
                     <execution>
-                        <id>enforce-sdk-only-dependencies</id>
+                        <id>enforce-build-and-dependency-policy</id>
                         <goals>
                             <goal>enforce</goal>
                         </goals>
