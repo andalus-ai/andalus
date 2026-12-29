@@ -4,7 +4,7 @@
 **Date:** 2026-12-30  
 **Target:** `andalus-ai/andalus`  
 **Baseline inspected:** `main` at `6df505127984559854dec264db4f7f9221aa7a48`  
-**Java / Quarkus baseline:** Java 25 / Quarkus 4.0.2
+**Java / Quarkus baseline:** Java 25 / Quarkus 4.0.2.1
 
 ## 1. Decision
 
@@ -101,7 +101,7 @@ The Jakarta extension must use JSON-B for the specification's prompt parameter a
 
 ### 3.3 Dependency evidence
 
-The root parent currently declares Java 25 and Quarkus 4.0.2.
+The root parent currently declares Java 25 and Quarkus 4.0.2.1.
 
 The Runtime Core POM already declares:
 
@@ -125,7 +125,7 @@ The Quarkus 4 CDI integration guide documents the supported alternatives:
 
 Official reference: https://quarkus.io/guides/cdi-integration/
 
-This is a material design constraint, not a reason to weaken Jakarta semantics. Prototype the custom `@WorkflowScoped` context and `@Trigger` observer registration against the pinned Quarkus 4.0.2 platform before committing to a detailed implementation shape.
+This is a material design constraint, not a reason to weaken Jakarta semantics. Prototype the custom `@WorkflowScoped` context and `@Trigger` observer registration against the pinned Quarkus 4.0.2.1 platform before committing to a detailed implementation shape.
 
 The integration must also verify the Jakarta API's required CDI Lite behavior against ArC's actual supported feature set. Do not assume CDI API presence alone proves compatibility.
 
@@ -138,7 +138,7 @@ Proposed reactor artifacts:
 - `runtime/andalus-jakarta-agentic-ai` — extension runtime artifact: Jakarta API integration, workflow context/runtime services, LLM facade adapter and public extension configuration.
 - `runtime/andalus-jakarta-agentic-ai-deployment` — Quarkus deployment artifact: build-time discovery, metadata validation, custom-scope registration, trigger observer/bridge registration and extension wiring.
 
-The exact module names and packaging metadata must be validated against the Quarkus 4.0.2 extension tooling before the root reactor is changed.
+The exact module names and packaging metadata must be validated against the Quarkus 4.0.2.1 extension tooling before the root reactor is changed.
 
 Dependency direction:
 
@@ -177,7 +177,7 @@ Rules:
 
 ### JAI-1 — Quarkus extension feasibility prototype
 
-- Verify Quarkus 4.0.2 extension packaging and runtime/deployment module conventions.
+- Verify Quarkus 4.0.2.1 extension packaging and runtime/deployment module conventions.
 - Prototype `@WorkflowScoped` context registration and activation/deactivation.
 - Prototype `@Trigger` discovery and CDI event dispatch for trigger methods with and without explicit `@Observes`.
 - Verify bean discovery, inherited lifecycle methods, interceptors and `@ApplicationScoped` concurrent invocation behavior.
@@ -203,7 +203,7 @@ Rules:
 
 ### JAI-4 — TCK and compatibility verification
 
-- Run the Jakarta Agentic AI TCK against the extension and Quarkus 4.0.2.
+- Run the Jakarta Agentic AI TCK against the extension and Quarkus 4.0.2.1.
 - Keep TCK failures visible; do not exclude or weaken tests to obtain a green build.
 - Add focused tests for workflow-scope lifecycle, concurrent workflows, event observation, ordering, parameter resolution, validation, exception specificity, inherited methods, JSON-B conversion and LLM conversation isolation.
 - Add a minimal host test proving Andalus starts without the optional extension.
