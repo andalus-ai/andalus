@@ -80,11 +80,24 @@ Inspected source and POMs show:
 
 ### 3.2 Inference and LLM boundary
 
-The inspected Framework `Provider` contract exposes normalized streaming chat via `streamChat` / `streamChatCancellable`; it is not itself the Jakarta `LargeLanguageModel.query(...)` contract. The current `ModelRouter` also routes using an `AgentRequest` and `AgentDefinition`.
+A deeper source trace identified the current canonical asynchronous dispatch seam:
 
-Therefore, do not implement `LargeLanguageModel` by hard-wiring one `Provider`, by constructing a synthetic `AgentDefinition` from a Jakarta CDI bean, or by calling the ReAct `AgentExecutionService` for every query.
+- `framework/andalus-harness` owns `InferenceRuntime.execute(InferenceRequest)`, returning `CompletionStage<InferenceResult>`.
+- `InferenceRequest` carries an `InferencePlan` and `InferenceInput`.
+- `InferencePlan` requires an explicit model ID and may carry an explicit provider ID, matched capabilities, constraints and metadata.
+- `framework/andalus-inference-provider-bridge-quarkus` provides an application-scoped `DefaultInferenceRuntime` and an `InferenceRuntime`-typed CDI alias resolving to the same dispatch instance.
+- The Quarkus producer composes discovered inference providers and excludes exact plugin-owned instances from global CDI composition.
 
-The implementation must first identify the canonical inference runtime/dispatch contract and its existing CDI composition. The Jakarta LLM adapter should delegate through that established boundary, preserve provider/model policy and usage telemetry, use JSON-B for the specified conversion behavior, and maintain conversation state per workflow. The exact adapter mapping remains an implementation investigation item.
+The inspected Framework `Provider` contract separately exposes normalized streaming chat via `streamChat` / `streamChatCancellable`; it is not the Jakarta `LargeLanguageModel.query(...)` contract. The existing `ModelRouter` also routes using an `AgentRequest` and `AgentDefinition`, so it must not be called by fabricating an `AgentDefinition` for a Jakarta CDI bean.
+
+**Decision:** `InferenceRuntime` is the preferred dispatch boundary for the Jakarta LLM adapter, subject to resolving a real model/provider plan through Andalus's existing model-orchestration policy. Do not bypass policy, provider health, plugin ownership, usage reporting or explicit provider/model selection by injecting an arbitrary `Provider`.
+
+There are two concrete gaps to resolve before claiming the LLM facade is compatible:
+
+1. **Plan selection:** `InferenceRuntime` executes an already planned request; it does not select a default model. The Jakarta implementation's provider/model configuration is implementation-specific in RC1, so Andalus must resolve it through explicit configuration and existing routing/policy services. An absent or ambiguous model/provider must fail clearly rather than inventing a default.
+2. **Conversation representation:** Jakarta requires successive `LargeLanguageModel.query(...)` calls to retain conversational state per workflow. The current `InferenceInput` is a generic content/parameters value, and the inspected `AndalusInferenceProviderAdapter` maps a string to one user message or a map to a system instruction plus one serialized user message. It does not yet prove preservation of a role-tagged multi-turn transcript. Do not flatten a multi-turn transcript or store it on an `@ApplicationScoped` bean. Define and test an explicit conversation-to-inference mapping that preserves workflow isolation and message semantics.
+
+The Jakarta extension must use JSON-B for the specification's prompt parameter and typed response conversion. The existing inference-provider bridge uses Jackson internally; do not silently substitute Jackson behavior for the Jakarta JSON-B contract. The extension can serialize the prompt/context through JSON-B at its boundary, but response conversion and multi-turn semantics still require explicit tests.
 
 ### 3.3 Dependency evidence
 
@@ -241,7 +254,7 @@ The integration is not complete until all of the following are true:
 | Runtime Core / ReAct distinction | Verified |
 | Workflow / Gamelan boundary | Verified |
 | Quarkus CDI extension constraint | Verified |
-| Canonical inference-to-LLM mapping | Further source trace required |
+| Canonical inference dispatch contract | Identified; model-plan and conversation mapping remain open |
 | Quarkus custom context prototype | Not started |
 | Trigger observer prototype | Not started |
 | Extension modules | Not created |
