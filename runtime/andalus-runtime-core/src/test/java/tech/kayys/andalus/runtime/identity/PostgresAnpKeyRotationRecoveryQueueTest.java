@@ -47,6 +47,9 @@ class PostgresAnpKeyRotationRecoveryQueueTest {
                         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         lease_owner VARCHAR(256),
                         lease_until TIMESTAMPTZ,
+                        lease_generation BIGINT NOT NULL DEFAULT 0,
+                        next_attempt_at TIMESTAMPTZ,
+                        dead_lettered_at TIMESTAMPTZ,
                         recovery_attempts BIGINT NOT NULL DEFAULT 0
                     )
                     """);
