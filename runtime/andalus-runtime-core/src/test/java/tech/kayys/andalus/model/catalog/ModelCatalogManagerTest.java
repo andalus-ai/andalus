@@ -81,7 +81,8 @@ class ModelCatalogManagerTest {
         ModelDescriptorSource first = source("source-a", () -> CompletableFuture.completedFuture(
                 batch("source-a", descriptor("provider-a", "model-a"))));
         ModelDescriptorSource second = source("source-b", () -> CompletableFuture.completedFuture(
-                batch("source-b", descriptor("provider-b", conflict.get() ? "model-a" : "model-b"))));
+                batch("source-b", descriptor(conflict.get() ? "provider-a" : "provider-b",
+                        conflict.get() ? "model-a" : "model-b"))));
 
         ModelCatalogManager manager = manager(List.of(first, second));
         manager.refresh().toCompletableFuture().join();
