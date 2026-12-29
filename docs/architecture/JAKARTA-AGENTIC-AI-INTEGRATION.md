@@ -249,7 +249,8 @@ The integration is not complete until all of the following are true:
 The first additive implementation has now been added to the audit branch:
 
 - Root reactor entries for `runtime/andalus-jakarta-agentic-ai` and `runtime/andalus-jakarta-agentic-ai-deployment`.
-- Runtime extension POM with the centrally pinned Jakarta Agentic AI 1.0.0-RC1 API and Quarkus extension descriptor generation.
+- Runtime extension POM with the centrally pinned Jakarta Agentic AI 1.0.0-RC1 API, explicit Quarkus runtime dependencies and extension descriptor generation.
+- Quarkus extension annotation processing configured in both runtime and deployment modules, as required by the Quarkus extension build guide.
 - Build-time indexing of the Jakarta Agentic AI API dependency so ArC can discover its stereotype and scope metadata.
 - A focused CI build/test gate for the Jakarta runtime and deployment modules, ahead of the full reactor build.
 - Deployment processor registering `@WorkflowScoped` through Quarkus ArC `ContextRegistrationPhaseBuildItem` and `CustomScopeBuildItem`.
