@@ -88,6 +88,26 @@ class GamelanBackendAdapterTest {
     }
 
     @Test
+    void rejectsNullGamelanMetadataInsteadOfSilentlyDroppingIt() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+
+        assertThatThrownBy(() -> adapter.createRun(
+                new tech.kayys.andalus.agent.spi.WorkflowTypes.CreateRunRequest(
+                        "workflow.create",
+                        "tenant-a",
+                        null,
+                        Map.of(),
+                        java.util.Collections.singletonMap("agentId", null)))
+                .await().indefinitely())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must not be null");
+
+        org.mockito.Mockito.verify(client, org.mockito.Mockito.never()).runs();
+        adapter.shutdown();
+    }
+
+    @Test
     void healthReportsAdapterLifecycleReadinessWithoutClaimingRemoteReachability() {
         GamelanClient client = mock(GamelanClient.class);
         GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
