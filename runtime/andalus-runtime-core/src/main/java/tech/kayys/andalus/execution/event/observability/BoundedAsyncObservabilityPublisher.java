@@ -196,6 +196,8 @@ public final class BoundedAsyncObservabilityPublisher implements ObservabilityPu
             int abandoned = queue.size(); queue.clear();
             if (abandoned > 0) recordDropped(abandoned);
             worker.interrupt();
+            try { worker.join(250); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
         }
         recordQueueSize();
     }

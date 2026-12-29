@@ -154,7 +154,7 @@ public final class JdbcAgentRuntimeRegistrationStore implements AgentRuntimeRegi
         java.util.Objects.requireNonNull(token, "token must not be null");
         return inTransaction(connection -> {
             Optional<Row> current = lock(connection, token.tenantId(), token.agentId(), token.instanceId());
-            if (!owns(current, token)) {
+            if (!owns(current, token) || !current.orElseThrow().expiresAt().isAfter(databaseNow(connection))) {
                 return false;
             }
             try (PreparedStatement update = connection.prepareStatement("""

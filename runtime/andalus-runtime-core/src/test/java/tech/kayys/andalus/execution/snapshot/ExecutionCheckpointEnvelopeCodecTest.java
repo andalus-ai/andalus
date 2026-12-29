@@ -134,14 +134,11 @@ class ExecutionCheckpointEnvelopeCodecTest {
                 "execution-1", ExecutionStatus.PENDING, ExecutionPhase.INPUT, 0, 0,
                 AgentContext.builder().build());
         ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue encoded = codec.encode(checkpoint);
-        ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue missingAttempt =
-                new ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue(
+        assertThatThrownBy(() -> new ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue(
                         ExecutionCheckpointEnvelopeCodec.SCHEMA_VERSION,
                         encoded.checkpointId(), encoded.executionId(), encoded.status(), encoded.phase(),
                         encoded.attempt(), null, encoded.iteration(), encoded.context(), encoded.createdAt(),
-                        encoded.metadata());
-
-        assertThatThrownBy(() -> codec.decode(missingAttempt))
+                        encoded.metadata()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("requires attemptId");
     }

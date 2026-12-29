@@ -27,6 +27,10 @@ class ObservationDeadLetterRetrySchedulerTest {
 
             assertEquals(ObservationDeadLetterRetryScheduler.ScheduleStatus.SCHEDULED, result.status());
             assertTrue(invoked.await(2, TimeUnit.SECONDS));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (scheduler.availableCapacity() != 1 && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
             assertEquals(1, scheduler.availableCapacity());
         } finally {
             scheduler.close();
