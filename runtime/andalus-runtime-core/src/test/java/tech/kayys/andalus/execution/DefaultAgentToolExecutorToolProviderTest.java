@@ -76,6 +76,21 @@ class DefaultAgentToolExecutorToolProviderTest {
                 return CompletableFuture.failedFuture(new UnsupportedOperationException());
             }
 
+            @Override
+            public tech.kayys.andalus.identity.ResourceId id() {
+                return null;
+            }
+
+            @Override
+            public tech.kayys.andalus.resource.ResourceType type() {
+                return null;
+            }
+
+            @Override
+            public tech.kayys.andalus.extension.Metadata metadata() {
+                return null;
+            }
+
         };
 
         List<Tool> result = DefaultAgentToolExecutor.collectAvailableTools(

@@ -49,18 +49,18 @@ jobs:
           -DskipTests -q
 
       # ── AQLI + Aljabr composite-build bootstrap ────────────────────────────
+      - name: Checkout Aljabr (AQLI source dependency)
+        uses: actions/checkout@v4
+        with:
+          repository: andalus-ai/aljabr
+          path: aljabr
+          ref: main
+
       - name: Checkout AQLI (SPI/SDK bootstrap)
         uses: actions/checkout@v4
         with:
           repository: andalus-ai/aqli
           path: _aqli
-          ref: main
-
-      - name: Checkout Aljabr (AQLI source dependency)
-        uses: actions/checkout@v4
-        with:
-          repository: andalus-ai/aljabr
-          path: _aqli/aljabr
           ref: main
 
       - name: Checkout Suling (AQLI audio dependency)
@@ -70,10 +70,10 @@ jobs:
           path: _aqli/suling
           ref: main
 
-      - name: Setup Gradle for AQLI
+      - name: Setup Gradle 9.6.0 for AQLI
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.4.0"
+          gradle-version: "9.6.0"
 
       - name: Cache Gradle packages (AQLI and Aljabr)
         uses: actions/cache@v4
@@ -81,9 +81,9 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: aqli-gradle-${{ hashFiles('_aqli/gradle/wrapper/gradle-wrapper.properties', '_aqli/build.gradle.kts') }}
+          key: inference-gradle-${{ hashFiles('_aqli/gradle/wrapper/gradle-wrapper.properties', '_aqli/build.gradle.kts', 'aljabr/gradle/wrapper/gradle-wrapper.properties', 'aljabr/build.gradle.kts') }}
           restore-keys: |
-            aqli-gradle-
+            inference-gradle-
 
       - name: Publish aqli SPI & SDK to Maven Local
         working-directory: _aqli
@@ -102,15 +102,12 @@ jobs:
             :sdk:aqli-sdk-protobuf:publishToMavenLocal
             :sdk:aqli-sdk-core:publishToMavenLocal
             :sdk:aqli-sdk:publishToMavenLocal
-            :sdk:aqli-sdk-local:publishToMavenLocal
             :core:aqli-core:publishToMavenLocal
             :tokenizer:aqli-tokenizer-core:publishToMavenLocal
-            :repository:aqli-model-repo-common:publishToMavenLocal
-            :repository:aqli-model-repo-local:publishToMavenLocal
             :repository:aqli-model-database:publishToMavenLocal
             :plugin:aqli-plugin-kernel-core:publishToMavenLocal
           )
-          ./gradlew "${TASKS[@]}" --no-daemon -x test --parallel
+          gradle "${TASKS[@]}" --no-daemon -x test --parallel
       # ────────────────────────────────────────────────────────────────────────
 
       - name: Checkout Gamelan

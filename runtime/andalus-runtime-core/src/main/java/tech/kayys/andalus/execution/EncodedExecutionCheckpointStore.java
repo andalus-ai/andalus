@@ -29,8 +29,21 @@ public final class EncodedExecutionCheckpointStore implements ExecutionCheckpoin
     }
 
     @Override
+    public void save(String tenantId, ExecutionCheckpoint checkpoint) {
+        Objects.requireNonNull(checkpoint, "checkpoint");
+        verifyTenant(tenantId, checkpoint);
+        values.save(tenantId, codec.encode(checkpoint));
+    }
+
+    @Override
     public Optional<ExecutionCheckpoint> load(String executionId) {
         return values.loadLatest(executionId).map(codec::decode);
+    }
+
+    @Override
+    public Optional<ExecutionCheckpoint> load(String tenantId, String executionId) {
+        return values.loadLatest(tenantId, executionId).map(codec::decode)
+                .map(checkpoint -> verifyTenant(tenantId, checkpoint));
     }
 
     @Override
@@ -41,12 +54,44 @@ public final class EncodedExecutionCheckpointStore implements ExecutionCheckpoin
     }
 
     @Override
+    public Optional<ExecutionCheckpoint> load(
+            String tenantId, String executionId, ExecutionCheckpointId checkpointId) {
+        Objects.requireNonNull(checkpointId, "checkpointId");
+        return values.load(tenantId, executionId, checkpointId.value()).map(codec::decode)
+                .map(checkpoint -> verifyTenant(tenantId, checkpoint));
+    }
+
+    @Override
     public List<ExecutionCheckpoint> history(String executionId) {
         return values.history(executionId).stream().map(codec::decode).toList();
+    }
+
+    @Override
+    public List<ExecutionCheckpoint> history(String tenantId, String executionId) {
+        return values.history(tenantId, executionId).stream().map(codec::decode)
+                .map(checkpoint -> verifyTenant(tenantId, checkpoint)).toList();
     }
 
     @Override
     public void delete(String executionId) {
         values.delete(executionId);
     }
+
+    @Override
+    public void delete(String tenantId, String executionId) {
+        values.delete(tenantId, executionId);
+    }
+
+    private static ExecutionCheckpoint verifyTenant(String tenantId, ExecutionCheckpoint checkpoint) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId cannot be blank");
+        }
+        if (!ExecutionCheckpointStore.LEGACY_TENANT_ID.equals(tenantId)
+                && (checkpoint.context() == null
+                    || !Objects.equals(tenantId, checkpoint.context().tenantId()))) {
+            throw new SecurityException("Checkpoint AgentContext tenant does not match storage tenant scope");
+        }
+        return checkpoint;
+    }
+
 }

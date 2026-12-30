@@ -1,0 +1,45 @@
+# Andalus Jakarta Agentic AI Runtime Extension
+
+Optional Quarkus 4 integration for the Jakarta Agentic AI programming model.
+
+## Current prototype
+
+The extension currently provides:
+
+- Quarkus ArC registration for the Jakarta `@WorkflowScoped` normal CDI scope.
+- A synchronous, thread-confined workflow activation controller with nested-scope isolation and reverse-order bean destruction.
+- Build-time discovery of `@Agent` classes through Quarkus's combined Jandex index.
+- Augmentation-time validation of effective trigger/outcome cardinality, phase annotation exclusivity, trigger parameter count, instance-method requirements, void-only terminal methods, and Decision/Action ordering consistency.
+- Inherited phase-method discovery with unannotated overrides suppressing inherited annotations, as required by the RC1 draft.
+- An internal `AgentDefinitionBuildItem` carrying the full Jandex trigger event type, including parameterized type arguments, for subsequent observer registration.
+
+This is still an incremental implementation. Trigger observer registration, lifecycle phase invocation, complete exception hierarchy resolution for unindexed external types, remaining method/parameter validation, LLM integration, async context propagation, and TCK compatibility are **not** implemented or claimed. The Jakarta Agentic AI 1.0.0-RC1 specification remains a draft; compatibility must be tracked against the exact pinned API version.
+
+## Module boundary
+
+- andalus-jakarta-agentic-ai: runtime context implementation and public extension dependency.
+- andalus-jakarta-agentic-ai-deployment: Quarkus build-time scope registration, agent discovery, and declaration validation.
+
+The extension depends on the Jakarta API and Quarkus ArC. It is not a dependency of Andalus Framework or Runtime Core. Applications that do not add the extension retain their existing behavior.
+
+## Workflow context lifecycle
+
+The runtime activation controller is intended for the eventual Jakarta lifecycle dispatcher:
+
+    try (WorkflowScopeController.Scope ignored = WorkflowScopeController.activate()) {
+        // Resolve/invoke CDI workflow-scoped beans within this synchronous workflow.
+    }
+
+The activation handle enforces LIFO closure, rejects cross-thread close, destroys contextual instances in reverse creation order, and removes the thread-local when the outermost workflow ends. Destruction attempts continue after an individual bean's destroy callback fails; failures are reported as suppressed exceptions.
+
+The deployment module contains a Quarkus 4 `QuarkusExtensionTest` that boots ArC with a `@WorkflowScoped` bean and a valid `@Agent` bean. The test exercises scope registration and agent discovery during real Quarkus augmentation. Unit tests cover invalid declarations, cardinality, phase exclusivity, parameterized event metadata, inherited-method override behavior, and explicit ordering consistency across inherited and declared methods (including explicit order = 0 and @Priority). These tests are part of the focused CI verification gate; they must pass before this prototype is treated as verified.
+
+Do not use this controller as a general-purpose context propagation mechanism. Async execution requires an explicit, tested context-propagation design before it is supported.
+
+## Next
+
+1. Verify Quarkus augmentation, ArC scope activation, and build-time agent validation in CI.
+2. Implement synthetic CDI trigger observer registration using Quarkus-supported build-time APIs, consuming the preserved Jandex event type.
+3. Implement the sequential lifecycle runner, parameter resolution, ordering, validation, and exception handling.
+4. Implement the Jakarta LLM facade over Andalus inference routing with JSON-B conversion and per-workflow conversation state.
+5. Run the Jakarta Agentic AI TCK and document every unsupported or conditional requirement.

@@ -32,15 +32,7 @@ jobs:
           java-version: "25"
           cache: maven
 
-      # The framework is a separate Maven reactor. Install the artifacts used by
-      # this repository before asking the root reactor to resolve Javadoc classpaths.
-      - name: Checkout Andalus Framework
-        uses: actions/checkout@v4
-        with:
-          repository: andalus-ai/andalus-framework
-          path: _andalus-framework
-          ref: main
-
+      # Framework is now a first-class module in the monorepo root reactor.
       - name: Install FAISS native build dependencies
         run: |
           sudo apt-get update
@@ -73,14 +65,13 @@ jobs:
       - name: Install Suling audio API to Maven Local
         run: mvn --batch-mode --no-transfer-progress -f _aqli/suling/pom.xml -DskipTests install
 
-      - name: Setup Gradle
+      - name: Setup Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "9.4.0"
+          gradle-version: "9.6.0"
 
       - name: Publish Framework schema contracts to Maven Local
-        working-directory: _andalus-framework
-        run: ./mvnw -B -pl framework/andalus-schema-core -am install -DskipTests -q
+        run: ./mvnw -B -ntp -pl framework/andalus-schema-core -am install -DskipTests -q
 
       - name: Publish AQLI SPI and SDK dependencies to Maven Local
         working-directory: _aqli
@@ -99,11 +90,8 @@ jobs:
             :sdk:aqli-sdk-protobuf:publishToMavenLocal
             :sdk:aqli-sdk-core:publishToMavenLocal
             :sdk:aqli-sdk:publishToMavenLocal
-            :sdk:aqli-sdk-local:publishToMavenLocal
             :core:aqli-core:publishToMavenLocal
             :tokenizer:aqli-tokenizer-core:publishToMavenLocal
-            :repository:aqli-model-repo-common:publishToMavenLocal
-            :repository:aqli-model-repo-local:publishToMavenLocal
             :repository:aqli-model-database:publishToMavenLocal
             :plugin:aqli-plugin-kernel-core:publishToMavenLocal
           )
@@ -135,16 +123,7 @@ jobs:
             -Pgamelan.publish.enabled=true \
             -Pgamelan.version=1.0.0-SNAPSHOT
 
-      - name: Install Framework dependency closure
-        working-directory: _andalus-framework
-        run: >-
-          ./mvnw -B -ntp
-          -f framework/pom.xml
-          -pl andalus-core,andalus-knowledge,andalus-agent,andalus-orchestration,andalus-project,andalus-hitl,andalus-tool,andalus-execution-api,andalus-runtime-spi,andalus-observability,andalus-resilience,andalus-engine,andalus-anp,andalus-harness,andalus-a2a,andalus-memory,andalus-embedding,andalus-provider
-          -am install
-          -Dmaven.test.skip=true
-
-      - name: Install Runtime reactor for aggregate Javadoc
+      - name: Install Framework + Runtime reactor for aggregate Javadoc
         run: |
           ./mvnw -B -ntp \
             -DskipTests \

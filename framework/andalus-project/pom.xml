@@ -6,13 +6,13 @@
     <parent>
           <groupId>tech.kayys.andalus</groupId>
           <artifactId>andalus-framework-parent</artifactId>
-          <version>0.0.1</version>
+          <version>0.1.2-SNAPSHOT</version>
           <relativePath>../pom.xml</relativePath>
     </parent>
 
     <groupId>tech.kayys.andalus</groupId>
     <artifactId>andalus-project</artifactId>
-    <version>0.0.1</version>
+    <version>0.1.2-SNAPSHOT</version>
 
     <properties>
         <maven.compiler.source>25</maven.compiler.source>
@@ -31,7 +31,7 @@
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
             <artifactId>andalus-extension</artifactId>
-            <version>0.0.1</version>
+            <version>0.1.2-SNAPSHOT</version>
         </dependency>
     </dependencies>
 

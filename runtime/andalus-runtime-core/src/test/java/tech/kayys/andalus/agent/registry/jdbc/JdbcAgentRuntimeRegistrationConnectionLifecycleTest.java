@@ -57,7 +57,7 @@ class JdbcAgentRuntimeRegistrationConnectionLifecycleTest {
         AtomicInteger rollbacks = new AtomicInteger();
         AtomicInteger autoCommitChanges = new AtomicInteger();
         JdbcAgentRuntimeRegistrationStore store = new JdbcAgentRuntimeRegistrationStore(
-                wrappedDataSource(false, false, false, commits, rollbacks, autoCommitChanges));
+                wrappedDataSource(false, false, true, commits, rollbacks, autoCommitChanges));
 
         IllegalStateException failure = assertThrows(IllegalStateException.class,
                 () -> store.acquire(request()));

@@ -911,3 +911,216 @@ Schema 3 requires both new identity fields. Serialization emits them explicitly;
 For a schema 3 snapshot with a host-owned definition revision, `HostDefinitionRevision.definitionId` must match `logicalAgentId`, not the legacy workspace-facing `agentId`. This aligns revision coordinates with the host's stable logical key without changing old schema semantics.
 
 Schema 3 is a data-contract improvement only. It does not resolve a published immutable revision, authorize a caller, or make the current pause path fully resumable. Resume remains fail-closed.
+
+
+## M1.10 host-owned immutable agent revision boundary audit (2026-12-30)
+
+### Source evidence
+
+The repository audit now includes the active Wayang host adapter, not only the Andalus Runtime repository:
+
+- Wayang's `wayang-adapter-andalus/AgentDefinitionRevisionResolver` already captures a revision reference from a published `StoredDefinition`, not a draft.
+- Its reference contains host namespace, tenant, AGENT kind, logical definition ID, published version, canonical document SHA-256 and mapper-compatibility version.
+- Resolution uses `DefinitionStore.getVersion(tenant, kind, id, version)`; it does not use `getLatest`. It verifies the stored tenant/kind/id/version, recomputes the canonical digest, checks mapper compatibility, maps through the existing `AgentSpecLoader`/`AgentSpecMapper`, and verifies the resulting logical Andalus identity.
+- Wayang tests cover historical revision A after B is published, tenant isolation, missing version, digest mismatch, unsupported mapper compatibility and canonical object-key ordering.
+- Wayang's architecture note explicitly says this adapter is not yet wired into Andalus checkpoint creation or `AgentExecutionService.resume`; provider/model and tool implementation revisions remain unpinned, and skill references are not yet revision-pinned.
+- Andalus's `AgentDefinitionResolver` in the REST API resolves a tenant-authorized executable `AgentDefinition` for a new request. Its contract returns only `Optional<AgentDefinition>`; it does not return a host revision coordinate. `RuntimeAgentClient` passes only that mapped definition into `AgentExecutionService.create`.
+- Andalus Runtime's `AgentContinuationSnapshot.HostDefinitionRevision` already models the needed host coordinate, but current normal execution creation does not receive or capture one. The current resume path explicitly fails closed before reconstructing an execution.
+
+### Architectural decision
+
+The authoritative revision store and resolver remain in Wayang. Andalus should consume only a portable immutable revision value and a host-supplied resolution capability. The Wayang adapter must remain the only component that understands `DefinitionStore`, `StoredDefinition`, `AgentSpec` and mapper details.
+
+The missing boundary is not another registry. It is the propagation contract between the host's already-authorized initial resolution and the Runtime execution:
+
+1. The host resolves the requested logical agent and captures its exact published revision in the same tenant-scoped operation.
+2. The host passes both the mapped `AgentDefinition` and the immutable revision coordinate into the Runtime execution creation boundary. Passing only the definition is insufficient; Runtime must not infer a published version or digest from it.
+3. Runtime persists that exact coordinate in schema-3 continuation metadata and validates its tenant, logical agent ID and digest against the snapshot.
+4. On recovery, the host adapter resolves that exact coordinate from its historical store, verifies digest and mapper compatibility, and returns the mapped definition. It must not select latest.
+5. Current caller authorization and host revocation policy are evaluated independently before any provider/tool action.
+
+The revision coordinate is an identity/integrity claim, not an authorization token. Wayang's current DefinitionStore contract does not expose an explicit historical-revision revocation query; the integration must define and enforce current policy rather than imply that content immutability proves continued permission.
+
+### Implementation boundary and sequencing
+
+- Add a minimal portable Runtime contract for a host revision coordinate and host-side exact resolution only where it is needed. Keep it independent of Wayang, CDI transport APIs and Wayang persistence types.
+- Preserve the existing `AgentDefinitionResolver` source contract and the legacy `agentId` semantics. Do not silently change its return type or overload workspace identifiers.
+- Introduce an explicit revision-aware creation handoff (or equivalent host-owned execution adapter) so the captured revision travels with the resolved definition. A plain `AgentDefinition` cannot supply this evidence.
+- Keep the Wayang adapter responsible for translating its `RevisionReference` to/from the portable Runtime value. Do not duplicate canonicalization, historical lookup or mapping logic in Andalus.
+- Test that a newer published version does not change a captured execution; a cross-tenant reference, missing version, digest mismatch or unsupported mapper version fails closed.
+- Do not enable resume from this slice alone. Provider/model configuration, tool implementation and skill revisions, authorization/revocation, durable checkpoint authority, fencing and side-effect reconciliation remain separate prerequisites.
+
+**M1.10 status:** source ownership and the existing Wayang revision resolver are now verified. The revision coordinate is not yet propagated through Andalus execution creation or persisted by the live checkpoint writer. This audit does not claim M1.3 complete and does not enable resume.
+
+
+## M1.11 portable host revision handoff (2026-12-30)
+
+### Implemented in this slice
+
+- Added `AgentDefinitionRevision` to `andalus-runtime-spi` as a portable immutable coordinate. It carries host namespace, tenant, definition kind, logical definition ID, published version, canonical document SHA-256 and mapper-compatibility version. Its checkpoint representation contains only these allow-listed values.
+- Added an additive `AgentExecutionService.create(..., AgentCallerContext, AgentDefinitionRevision)` overload. The existing overload remains source-compatible and delegates with no host revision.
+- Runtime rejects a supplied revision unless its tenant equals the trusted caller tenant and its definition ID equals the mapped `AgentDefinition.identity().id()`. It does not derive revision values from the definition.
+- `DefaultAgentExecution` accepts the captured value through an additive constructor overload and writes the exact coordinate to lifecycle checkpoint metadata at pause safe points under `andalus.runtime.host-definition-revision`. Existing constructor overloads remain available.
+- Wayang's resolver now exposes conversion from its `RevisionReference` to the portable Runtime value, and `ResolvedAgentDefinition.runtimeRevision()` provides the handoff value. The adapter declares the Runtime SPI dependency directly.
+
+### Deliberate boundary still outstanding
+
+This is a handoff and checkpoint-evidence slice, not complete end-to-end integration:
+
+- Andalus REST `RuntimeAgentClient` still uses the legacy `AgentDefinitionResolver` result and does not yet receive/pass a revision. The existing resolver interface was intentionally not changed.
+- Wayang's generic `AndalusAgentInvoker` still calls the generic workflow `ExecutionService`; it does not yet use `AgentDefinitionRevisionResolver` or pass the revision to `AgentExecutionService`.
+- The revision is persisted as a typed top-level lifecycle metadata value at pause; it is not yet assembled into a complete `AgentContinuationSnapshot`. Schema-3 snapshot creation and checkpoint binding remain subsequent work.
+- No exact-revision re-resolution, current authorization/revocation decision, provider/model/tool/skill pinning, fencing or side-effect reconciliation is implemented here.
+
+**M1.11 status:** portable revision contract, explicit creation overload, identity/tenant validation and pause-checkpoint persistence are implemented. Wayang can convert its captured coordinate without leaking Wayang types into Runtime. Neither REST nor the generic workflow invoker is yet wired end to end. Resume remains fail-closed.
+
+
+## M1.12 REST revision-aware resolution handoff (2026-12-30)
+
+The REST-to-Runtime path now has an optional, source-compatible revision-aware resolver capability:
+
+- The existing `AgentDefinitionResolver` remains a functional interface with its original `Optional<AgentDefinition>` contract. Existing lambdas and implementations continue to use the legacy path.
+- Hosts that capture an immutable revision during the same tenant-authorized resolution may implement `RevisionAwareAgentDefinitionResolver`. Its result contains the mapped `AgentDefinition` and the portable `AgentDefinitionRevision`.
+- `RuntimeAgentClient` uses the revision-aware result when the configured resolver implements that capability and passes the exact captured coordinate to the additive five-argument `AgentExecutionService.create(..., caller, revision)` overload.
+- Legacy resolvers continue through the existing four-argument creation overload. REST still checks that the requested logical agent ID exactly matches `AgentDefinition.identity().id()`; missing/unauthorized definitions remain indistinguishable as not-found.
+
+This contract does not make a resolver revision-aware automatically. A host integration must implement the capability and capture the revision in the same authorized lookup; resolving a definition first and reading a mutable latest revision later is not equivalent. Wayang's generic workflow invoker remains a separate, outstanding integration path. Snapshot assembly, exact-revision resume resolution and all other recovery prerequisites remain outstanding. Resume remains fail-closed.
+
+**M1.12 status:** the REST transport can now carry a host-owned immutable revision without changing the legacy resolver API. A focused unit test verifies exact object propagation into Runtime creation. This does not claim that Wayang's REST resolver is already registered or that end-to-end recovery is enabled.
+
+
+## M1.13 host revision digest-domain and checkpoint binding correction (2026-12-30)
+
+The schema-3 snapshot previously required the host's canonical published-document SHA-256 to equal `agentDefinitionSha256`. That equality is invalid: the host digest identifies the canonical published Wayang document, while the Runtime digest identifies the mapped Andalus agent definition. Mapping and normalization can legitimately produce different bytes. Neither digest is a substitute for the other.
+
+The snapshot now validates host revision tenant and logical definition ID independently from the Runtime definition digest. It retains both digests in their own fields and serializes the host coordinate through one allow-listed `HostDefinitionRevision.toMetadataValue()` representation.
+
+`validateAgainst(ExecutionCheckpoint)` now binds the complete host revision coordinate to the lifecycle checkpoint's `andalus.runtime.host-definition-revision` metadata:
+- A snapshot with a host revision requires matching checkpoint evidence.
+- A missing or changed host coordinate fails closed.
+- A checkpoint containing a host coordinate when the snapshot has none is rejected as unbound evidence.
+- Equality covers host namespace, tenant, kind, logical definition ID, published version, canonical host-document digest and mapper-compatibility version.
+
+Tests cover distinct host/runtime digests, exact coordinate binding, missing evidence and mismatched coordinates. Schema-1/2 decoding and the existing workspace-facing `agentId` semantics remain unchanged.
+
+This is checkpoint-integrity validation only. It does not resolve the historical revision, establish authorization/revocation, pin provider/tool/skill implementations, or enable continuation. Resume remains fail-closed.
+
+
+
+## M1.14 pause-time continuation snapshot field provenance (2026-12-30)
+
+### Finding
+
+The schema-3 DTO and its strict decoder exist, but the live pause writer does not construct or persist an `AgentContinuationSnapshot` under `AgentContinuationSnapshot.METADATA_KEY`. At the ReAct safe point, `DefaultAgentExecution.commitPauseAtSafePoint(...)` currently persists the conversation transcript, a typed cursor, lifecycle identity metadata and (when supplied) the host-owned definition revision. The safe-point marker still declares `continuationRestorationAvailable=false`. `AgentExecutionService.requireContinuationSnapshot(...)` therefore correctly rejects this checkpoint before dependency reconstruction.
+
+Do not turn this marker on or write a partial schema-3 object merely to make the preflight pass. The schema requires immutable values whose authoritative owners and capture points are not all connected to the execution lifecycle.
+
+### Field provenance and implementation gate
+
+| Snapshot field | Current authoritative source / capture point | Status at pause | Required next integration |
+|---|---|---|---|
+| `executionId`, tenant and principal identity | Execution identity plus trusted `AgentCallerContext` / `AgentToolExecutionContext`; lifecycle checkpoint metadata | Captured and checkpoint-bound | Reuse the exact lifecycle values; do not reconstruct caller identity from request payloads. |
+| `agentId` | Existing workspace-facing `AgentToolExecutionContext.agentId()` | Captured; retain legacy meaning | Keep separate from logical and resource IDs. |
+| `logicalAgentId`, `definitionResourceId` | Resolved `AgentDefinition.identity().id()` and generated `AgentDefinition.id()` | Captured in lifecycle metadata | Bind exactly as schema 3 already requires. |
+| `hostDefinitionRevision` | Host-owned published revision captured by the adapter and passed through `AgentExecutionService.create(..., hostRevision)` | Optional; persisted when supplied | Keep host namespace/version/document digest/mapper version separate from Runtime mapped-definition digest. |
+| `agentRevision`, `agentDefinitionSha256` | No immutable mapped-definition revision/digest is currently resolved by the normal Runtime creation path | Missing | Add only when the authoritative definition owner supplies a stable revision and canonical mapped-document digest; do not derive them from descriptor version, generated resource ID or host document digest. |
+| `invocationId` | No independent durable invocation identity is currently propagated into `DefaultAgentExecution` | Missing | Introduce/propagate an invocation identity only from the owning request/execution boundary. Do not alias it to execution ID without an explicit contract. |
+| `normalizedInvocation` | `AgentContext` retains the request, but no canonical, versioned normalization contract is wired into pause | Not proven checkpoint-safe | Define normalization, size limits and sensitive-field policy at the request boundary; do not serialize arbitrary request objects or assume key-name filtering alone removes secrets. |
+| `budget` | Effective `ExecutionBudget` is captured by `AgentExecutionService` and held by `DefaultAgentExecution` | Available in memory; not yet projected into the snapshot | Map only the actual configured limits/deadline with explicit units and null semantics; test round-trip and deadline expiry behavior. |
+| `cursor` | ReAct safe-point callback plus captured `ConversationSnapshot` | Captured and separately checkpoint-bound | Keep descriptive cursor separate from an executable restoration capability; transcript and cursor must be restored together. |
+| `providerModel` | Provider selection occurs in the inference path; execution creation only receives the available provider set | No immutable selected provider/model configuration revision and digest are bound to pause | Capture the actual selected invocation and its authoritative immutable configuration revision/digest; never use provider/model routing IDs as revisions. |
+| `tools` | Tool descriptors and dispatch are owned by tool/catalog and invocation paths | No durable implementation revision, schema digest and invocation outcome ledger are assembled | Capture only catalog-pinned implementation/schema identities and reconcile pending/unknown side effects; an empty list is valid only when the execution proves no tool dependencies were used. |
+
+### Required sequence
+
+1. Keep the existing pause checkpoint descriptive and keep `continuationRestorationAvailable=false`.
+2. Wire authoritative capture for the missing definition, invocation, normalized request, selected provider/model and tool dependency data at their owning boundaries.
+3. Introduce a small Runtime-owned assembly component only after those immutable values can be supplied without reaching into host persistence or live provider/tool instances. It must reject missing required evidence rather than invent defaults.
+4. Assemble schema 3 from those captured values at the quiescent pause safe point; persist it in the existing allow-listed checkpoint metadata codec and validate it against the same lifecycle checkpoint.
+5. Only after an actual continuation entry point restores the transcript/cursor and exact dependencies, change the safe-point capability marker and add restart/negative tests.
+
+This slice is a source-provenance audit and implementation gate, not a claim that continuation has been implemented. The existing `AgentContinuationSnapshot` remains a data contract only. Resume remains fail-closed.
+
+
+
+## M1.15 provider-call identity is not the continuation invocation identity (2026-12-30)
+
+A focused trace of the current provider invocation path establishes the following facts:
+
+- `BaseReActAgent.streamChatCancellable(...)` creates a fresh `ProviderInvocationContext` for every provider stream, including follow-up model calls in a ReAct execution.
+- Its `invocationId` is a random UUID generated at the provider-call boundary. Its `executionId` is the owning execution ID.
+- It passes the selected `modelId` into the context, but currently supplies `Optional.empty()` for `modelRevision` on every call.
+- The context exists only as a local variable in the provider-call method. No invocation-context observer or lifecycle callback currently forwards it to `DefaultAgentExecution` or the pause checkpoint writer.
+- The `Provider` compatibility overload validates the provider ID and delegates to the older streaming API. It does not supply an immutable provider configuration revision or configuration digest.
+- `AgentRequest` has its own generated-or-caller-supplied `id`, plus content, metadata, artifacts and parameters. That request ID is not the provider-call UUID, and the current source does not define it as the continuation snapshot's top-level `invocationId`.
+
+Therefore the earlier field-provenance matrix needs a sharper distinction:
+
+| Identity/value | Current meaning | Can populate snapshot `invocationId`? |
+|---|---|---|
+| Lifecycle `executionId` | One agent execution, shared across ReAct model/tool rounds | No; different scope. |
+| `AgentRequest.id` | One inbound agent request | Not without an explicit contract defining snapshot invocation identity as request identity and preserving it through all entry points. |
+| `ProviderInvocationContext.invocationId` | One actual provider stream call; a new UUID per ReAct model round | No; it identifies a child operation, not the enclosing agent invocation. It is also not currently persisted or observed by Runtime. |
+| `AgentContext.id()` | Context resource identity | No; it is a separate resource identifier. |
+
+The provider-model field is also not ready to populate: the current call site knows the selected provider and selected model ID, but explicitly supplies no model revision. There is no immutable provider configuration revision or SHA-256 in this path. Provider ID and model ID are routing coordinates, not configuration pins.
+
+### Correct next integration
+
+1. Define the continuation-level invocation identity at the Runtime request boundary. Decide explicitly whether it is a dedicated ID or the inbound `AgentRequest.id`; do not silently conflate it with execution or provider-call IDs.
+2. Add a narrow, additive provider-invocation observation bridge from `BaseReActAgent` to the owning execution. It should report the exact immutable `ProviderInvocationContext` for each provider call and preserve existing provider implementations and streaming overloads.
+3. Keep provider-call records as child operations in an execution-owned collection/ledger. Do not overwrite one provider invocation with the next; a ReAct execution can have several.
+4. Resolve provider/model configuration pins from the authoritative provider/configuration owner. Until that owner can provide an immutable revision and canonical configuration digest, the continuation provider-model reference remains unavailable and snapshot assembly must fail closed.
+5. Add tests proving distinct provider-call IDs across rounds, correct execution association, observer behavior on stream success/failure/cancellation, and no accidental persistence of credentials or mutable provider objects.
+
+This audit does not add a provider revision registry or make provider configuration reconstructible. It identifies the exact capture seam and identity semantics needed before that implementation can be safe. Resume remains fail-closed.
+
+
+
+## M1.16 capture provider-call identities at the pause safe point (2026-12-30)
+
+The first narrow implementation slice now connects the existing provider-call identity to the Runtime lifecycle without changing the Provider streaming contract:
+
+- `BaseReActAgent` exposes an optional `Consumer<ProviderInvocationContext>` observer. Existing users that do not register an observer retain the same behavior.
+- The observer receives the exact immutable context created for each provider stream, immediately before dispatch. It receives no provider instance, request body, prompt, credentials or response content.
+- `DefaultAgentExecution` registers an execution-scoped thread-safe collector and writes all observed calls into the paused lifecycle checkpoint under `andalus.runtime.provider-invocations`.
+- The allow-listed metadata envelope has schema version 1 and stores provider ID, model ID, explicitly optional model revision, execution ID, provider-call invocation UUID and start timestamp. Missing optional model revision is represented as an empty string, not guessed.
+- The checkpoint is written only at the existing quiescent pause safe point, after the active provider operation and its tool callback have ended. All provider rounds observed before that boundary are retained; later ReAct rounds do not overwrite earlier records.
+
+A focused pause-checkpoint test now verifies the envelope, provider/execution association, nonblank provider-call UUID/model ID, and explicit unknown model revision.
+
+### Scope and remaining gaps
+
+This is a durable record of provider-call identities, not an executable provider dependency pin:
+- The observer fires immediately before dispatch, so it records a provider-call attempt. The pause boundary proves the active call has quiesced, but the record does not yet contain a per-call terminal outcome.
+- The current ReAct call site still supplies no model revision.
+- Provider configuration revision and canonical configuration digest are still not available from the authoritative provider/configuration owner.
+- The records do not authorize replay, reconstruct credentials, or prove that a provider configuration remains available.
+- The top-level continuation `invocationId` remains distinct and unresolved; these child provider-call UUIDs must not be substituted for it.
+- The safe-point capability remains `continuationRestorationAvailable=false`; no `AgentContinuationSnapshot` is assembled and resume remains fail-closed.
+
+Next, add a separately modeled terminal outcome to provider-call observations and capture immutable provider/model configuration coordinates from the configuration owner. Do not mark the snapshot provider dependency complete until both are bound and tested.
+
+
+## M1.17 provider-call lifecycle outcomes (2026-12-30)
+
+The provider observation seam now records terminal lifecycle state in addition to child-call identity. BaseReActAgent retains the original Consumer observer and adds a separate optional lifecycle observer; Provider streaming signatures remain unchanged. A normal ProviderStreamHandle.completion() is the only source of COMPLETED. Synchronous dispatch failures and exceptional stream completion become FAILED; cancellation-token cancellation, provider cancellation and thread interruption become CANCELLED. The observer receives terminal timestamps and, for failures, only the exception class name. Observer failures are isolated from provider execution. Runtime stores one ordered record per provider-call UUID in schema version 2, including start/finish timestamps, outcome and safe failure type. No prompt, response, credential, provider object, exception message or stack trace is persisted.
+
+The pause checkpoint test asserts successful completion, finish timestamp and absence of sensitive payload fields. Dedicated failure/cancellation/interruption tests remain outstanding. Provider/model configuration revision and canonical digest remain unavailable from the authoritative configuration owner. No provider dependency pin is complete, no schema-3 continuation snapshot is assembled, and continuationRestorationAvailable remains false. Resume remains fail-closed.
+
+
+## M1.18 wire lifecycle outcomes through the active ReAct execution path (2026-12-30)
+
+A follow-up source trace found that the production `ReActAgent.executeLoop(...)` path invokes `Provider.streamChatCancellable(...)` directly; it does not call the protected convenience method on `BaseReActAgent`. The lifecycle observer introduced in M1.17 was therefore not reached by ordinary ReAct provider calls, despite the Runtime registration and metadata writer being present. The pause-checkpoint assertion alone was not sufficient evidence that every active execution path reported outcomes.
+
+The active ReAct path now emits lifecycle callbacks around its provider handle:
+
+- `STARTED` is emitted before provider dispatch, so synchronous dispatch exceptions are recorded as `FAILED`.
+- `COMPLETED` is emitted only after the completion stage returns normally and the execution has not requested cancellation.
+- Cooperative cancellation, provider cancellation and interruption are classified as `CANCELLED`.
+- I/O and runtime dispatch/stream failures are classified as `FAILED`; the persisted failure field remains the exception class name only.
+- The BaseReActAgent notification methods are protected final so concrete ReAct implementations share observer isolation and timestamp behavior.
+
+Focused tests cover normal completion, synchronous dispatch failure, exceptional stream completion, cooperative cancellation and interruption. The independent embedding source scanner also classifies references discovered in resource roots as resource/configuration evidence rather than Java textual references; its regression fixture asserts this distinction explicitly.
+
+The provider configuration revision/digest remains unavailable. The continuation restoration capability remains false and resume remains fail-closed.

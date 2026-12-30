@@ -52,18 +52,32 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     @Override
     public Uni<WorkflowRun> createRun(CreateRunRequest request) {
         ensureInitialized();
+        final Map<String, String> metadataLabels;
+        try {
+            metadataLabels = toLabels(request.metadata());
+            requireConfiguredTenant(request.tenantId());
+        } catch (RuntimeException invalidRequest) {
+            return Uni.createFrom().failure(invalidRequest);
+        }
 
         return gamelanClient.runs()
                 .create(request.workflowId())
-                .inputs(request.metadata())
+                .inputs(request.inputs() == null ? Map.of() : request.inputs())
                 .correlationId(request.runId())
                 .label("tenantId", request.tenantId())
+                .labels(metadataLabels)
                 .execute()
                 .map(response -> toWorkflowRun(response, request))
                 .onFailure().transform(error -> {
                     LOG.errorf(error, "Failed to create Gamelan workflow run for workflow %s", request.workflowId());
                     return new RuntimeException("Failed to create workflow run: " + error.getMessage(), error);
                 });
+    }
+
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> startRun(
+            String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
+        return tenantBound(tenantId, () -> startRun(runId, inputs));
     }
 
     @Override
@@ -87,6 +101,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     }
 
     @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> suspendRun(
+            String tenantId, WorkflowRunId runId, String reason) {
+        return tenantBound(tenantId, () -> suspendRun(runId, reason));
+    }
+
+    @Override
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> suspendRun(WorkflowRunId runId) {
         ensureInitialized();
 
@@ -96,6 +116,27 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 .execute()
                 .map(this::toRunResponse)
                 .onFailure().transform(error -> wrap("suspend", runId, error));
+    }
+
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> suspendRun(
+            WorkflowRunId runId, String reason) {
+        ensureInitialized();
+        if (reason == null || reason.isBlank()) {
+            return Uni.createFrom().failure(new IllegalArgumentException("reason must not be blank"));
+        }
+        return gamelanClient.runs()
+                .suspend(runId.id())
+                .reason(reason)
+                .execute()
+                .map(this::toRunResponse)
+                .onFailure().transform(error -> wrap("suspend", runId, error));
+    }
+
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> resumeRun(
+            String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
+        return tenantBound(tenantId, () -> resumeRun(runId, inputs));
     }
 
     @Override
@@ -114,6 +155,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
 
     @Override
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> cancelRun(
+            String tenantId, WorkflowRunId runId, String reason) {
+        return tenantBound(tenantId, () -> cancelRun(runId, reason));
+    }
+
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> cancelRun(
             WorkflowRunId runId,
             String reason) {
         ensureInitialized();
@@ -123,6 +170,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 .flatMap(ignored -> gamelanClient.runs().get(runId.id()))
                 .map(this::toRunResponse)
                 .onFailure().transform(error -> wrap("cancel", runId, error));
+    }
+
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> signalRun(
+            String tenantId, WorkflowRunId runId, Signal signal) {
+        return tenantBound(tenantId, () -> signalRun(runId, signal));
     }
 
     @Override
@@ -142,6 +195,11 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     }
 
     @Override
+    public Uni<RunHistory> getRunHistory(String tenantId, WorkflowRunId runId) {
+        return tenantBound(tenantId, () -> getRunHistory(runId));
+    }
+
+    @Override
     public Uni<RunHistory> getRunHistory(WorkflowRunId runId) {
         ensureInitialized();
 
@@ -149,6 +207,11 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 .getHistory(runId.id())
                 .map(this::toRunHistory)
                 .onFailure().transform(error -> wrap("history", runId, error));
+    }
+
+    @Override
+    public Uni<RunStatus> getRunStatus(String tenantId, WorkflowRunId runId) {
+        return tenantBound(tenantId, () -> getRunStatus(runId));
     }
 
     @Override
@@ -203,6 +266,7 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                                         response.getWorkflowId(),
                                         tenantId,
                                         null,
+                                        Map.of(),
                                         Map.of())))
                         .toList())
                 .onFailure().transform(error -> {
@@ -285,6 +349,37 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 response.getCreatedAt(),
                 toRunStatus(response),
                 toMetadata(response, request));
+    }
+
+    /**
+     * Gamelan persists run metadata through string-valued labels. Preserve
+     * values without lossy stringification and reject unsupported metadata
+     * explicitly instead of silently dropping or changing it.
+     */
+    private Map<String, String> toLabels(Map<String, Object> metadata) {
+        if (metadata == null || metadata.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> labels = new LinkedHashMap<>();
+        metadata.forEach((key, value) -> {
+            if (key == null || key.isBlank()) {
+                throw new IllegalArgumentException("Workflow metadata keys must not be blank");
+            }
+            if ("tenantId".equals(key)) {
+                throw new IllegalArgumentException(
+                        "Workflow metadata must not override the reserved tenantId label");
+            }
+            if (value == null) {
+                throw new IllegalArgumentException(
+                        "Gamelan metadata label values must not be null: " + key);
+            }
+            if (!(value instanceof String text)) {
+                throw new IllegalArgumentException(
+                        "Gamelan supports string-valued workflow metadata labels only: " + key);
+            }
+            labels.put(key, text);
+        });
+        return Collections.unmodifiableMap(labels);
     }
 
     /**
@@ -439,6 +534,27 @@ public class GamelanBackendAdapter implements WorkflowBackend {
             }
         }
         return null;
+    }
+
+    private <T> Uni<T> tenantBound(String tenantId, java.util.function.Supplier<Uni<T>> operation) {
+        try {
+            ensureInitialized();
+            requireConfiguredTenant(tenantId);
+            return operation.get();
+        } catch (RuntimeException failure) {
+            return Uni.createFrom().failure(failure);
+        }
+    }
+
+    private void requireConfiguredTenant(String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId must not be blank");
+        }
+        GamelanClientConfig clientConfig = gamelanClient.config();
+        if (clientConfig == null || !tenantId.equals(clientConfig.tenantId())) {
+            throw new SecurityException(
+                    "Authenticated tenant does not match the configured Gamelan client tenant");
+        }
     }
 
     private void ensureInitialized() {

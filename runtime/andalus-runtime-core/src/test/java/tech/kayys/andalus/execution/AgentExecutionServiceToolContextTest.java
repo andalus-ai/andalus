@@ -10,6 +10,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class AgentExecutionServiceToolContextTest {
 
     @Test
+    void hostDefinitionRevisionMustMatchResolvedLogicalAgentAndCallerTenant() {
+        tech.kayys.andalus.core.AgentDefinition definition =
+                tech.kayys.andalus.core.AgentDefinition.builder()
+                        .identity(tech.kayys.andalus.spi.agent.AgentIdentity.of("logical-agent-a"))
+                        .metadata(tech.kayys.andalus.extension.Metadata.builder().name("Agent A").build())
+                        .build();
+        AgentCallerContext caller = AgentCallerContext.user(
+                "tenant-a", "user-a", java.util.Set.of("agent:run"), java.util.Set.of());
+        AgentDefinitionRevision revision = new AgentDefinitionRevision(
+                "wayang", "tenant-a", "AGENT", "logical-agent-a", 2, "b".repeat(64), 1);
+
+        assertDoesNotThrow(() ->
+                AgentExecutionService.validateHostDefinitionRevision(definition, caller, revision));
+        assertThrows(IllegalArgumentException.class, () ->
+                AgentExecutionService.validateHostDefinitionRevision(definition,
+                        AgentCallerContext.user("tenant-b", "user-a", java.util.Set.of(), java.util.Set.of()),
+                        revision));
+        AgentDefinitionRevision wrongAgent = new AgentDefinitionRevision(
+                "wayang", "tenant-a", "AGENT", "another-agent", 2, "b".repeat(64), 1);
+        assertThrows(IllegalArgumentException.class, () ->
+                AgentExecutionService.validateHostDefinitionRevision(definition, caller, wrongAgent));
+    }
+
+    @Test
     void createsIndependentToolBudgetsForConcurrentExecutions() {
         ToolBudgetLedger ledger = new ToolBudgetLedger();
         ledger.register(new ToolBudget("tenant-a", null, 2, -1.0, -1));

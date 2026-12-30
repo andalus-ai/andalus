@@ -140,3 +140,44 @@ Andalus currently sets gamelan.version=1.0.0-SNAPSHOT, while Wayang sets gamelan
 - No clean Maven/Gradle consumer resolution was executed.
 - No artifact bytecode, POM metadata, checksums, or binary compatibility was inspected.
 - Next, identify the authoritative publication path for each coordinate, inspect the actual package versions and generated POMs, then build Andalus and Wayang against those exact artifacts from empty local repositories.
+
+## Publication workflow gate review — 2026-12-30
+
+This follow-up inspects producer Gradle publishing blocks and the Gamelan Gradle publisher workflow.
+
+### AQLI producer gate
+
+- The current AQLI root build.gradle.kts applies maven-publish to subprojects and creates a mavenJava publication from each Java component.
+- The only repository configured in that publishing block is mavenLocal().
+- The current recursive workflow inventory contains the AQLI CLI release, CI, benchmark and support workflows; it does not show a Maven/GitHub Packages publisher.
+- The three Andalus-consumed coordinates are Gradle project paths in AQLI settings, but their generated publication artifact IDs and POM dependency metadata still need inspection from actual publication output.
+
+**Conclusion:** AQLI currently has a local Maven publication mechanism in the inspected source. It does not establish remote publication for clean Andalus CI or downstream consumers. Treat those dependencies as unresolved external prerequisites until a remote publication contract is added or another authoritative source is proven. Do not solve this by silently adding AQLI source as a mandatory Andalus composite build; that would couple independent product release lifecycles.
+
+### Gamelan Gradle publisher gate
+
+The current .github/workflows/publish-gradle.yml:
+
+- runs on pushes to main and manual dispatch;
+- installs Temurin JDK 25 and Gradle 9.6.0 directly because the repository wrapper JAR is absent;
+- defaults the publisher version to 1.0.0-SNAPSHOT, passing it as -Pgamelan.version;
+- invokes the publish profile with -x test, explicitly excluding tests from this publication job;
+- grants packages: write and supplies the GitHub token to the publishing task.
+
+The root Gradle build fallback version remains 0.1.0, while Maven POMs remain on 0.1.1. The Gradle publisher's explicit override is the active intended version for that workflow, but it does not prove the published module set is equivalent to the Maven artifacts or that packages are available and consumable.
+
+**Conclusion:** publication is configured, but the publication workflow itself is not a test gate. A successful publish run must not be treated as evidence that Gamelan tests passed. Artifact identity and dependency metadata still require package inspection and clean consumer resolution.
+
+### Required release gate improvements
+
+1. AQLI: decide and implement an authoritative remote Maven publication path before treating its artifacts as normal external release dependencies. Publish immutable versioned artifacts and verify generated POMs.
+2. Gamelan: keep tests in a required CI workflow independent of publication; make the publisher depend on successful required CI or enforce equivalent branch protection. Do not rely on -x test publication as test evidence.
+3. For both producers: capture exact artifact IDs, versions, package URLs, generated POMs and checksums; then resolve from an empty Maven local repository in Andalus and Wayang.
+4. Keep all existing coordinates and consumer dependencies unchanged until those gates are met.
+
+
+## Source repository and Maven package owner clarification — 2026-12-30
+
+The active source repository is `andalus-ai/andalus`, but the current root POM publishes release and snapshot artifacts to `https://maven.pkg.github.com/bhangun/andalus`. The root publisher workflow supplies credentials for Maven server id `github` and invokes `./mvnw deploy`; the root POM supplies the destination. The canonical-publication verifier also expects the `bhangun/andalus` endpoint.
+
+Earlier statements in this inventory that described the current package endpoint as `andalus-ai/andalus` were incorrect. Do not migrate the endpoint until actual package versions, downstream consumers, access permissions, generated POMs and clean-repository resolution have been verified. No package inventory or consumer build was performed as part of this documentation correction.

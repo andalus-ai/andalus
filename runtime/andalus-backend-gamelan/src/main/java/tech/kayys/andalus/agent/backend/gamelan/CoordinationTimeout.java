@@ -1,10 +1,10 @@
 package tech.kayys.andalus.agent.backend.gamelan;
 
+import io.smallrye.mutiny.TimeoutException;
 import io.smallrye.mutiny.Uni;
 
 import java.time.Duration;
 import java.util.Objects;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /**

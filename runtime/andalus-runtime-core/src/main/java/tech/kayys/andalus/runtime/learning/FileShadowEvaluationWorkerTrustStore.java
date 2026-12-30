@@ -50,7 +50,7 @@ public final class FileShadowEvaluationWorkerTrustStore
             String line = raw.trim();
             if (line.isEmpty() || line.startsWith("#")) continue;
             int separator = line.indexOf('=');
-            if (separator < 1 || separator == line.length() - 1 || line.indexOf('=', separator + 1) >= 0) {
+            if (separator < 1 || separator == line.length() - 1) {
                 throw new IOException("invalid worker trust bundle line " + lineNumber);
             }
             String signerId = line.substring(0, separator).trim();
