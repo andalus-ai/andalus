@@ -10,6 +10,7 @@ import tech.kayys.gamelan.engine.run.RunResponse;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
 import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowService;
+import tech.kayys.andalus.agent.integration.workflow.WorkflowTenantContext;
 
 import java.time.Instant;
 import java.util.*;
@@ -44,6 +45,9 @@ public class AgentGamelanService {
 
     @Inject
     AgentWorkflowService workflowService;
+
+    @Inject
+    WorkflowTenantContext tenantContext;
 
     /**
      * Creates and starts a workflow run with agent context.
@@ -395,13 +399,10 @@ public class AgentGamelanService {
     }
 
     private String requireTenantId() {
-        var clientConfig = gamelanClient.config();
-        String tenantId = clientConfig == null ? null : clientConfig.tenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new IllegalStateException(
-                    "The configured workflow backend has no tenant scope for agent workflow operations");
+        if (tenantContext == null) {
+            throw new IllegalStateException("No WorkflowTenantContext is available for agent workflow operations");
         }
-        return tenantId;
+        return tenantContext.requireTenantId();
     }
 
     private static tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId workflowRunId(String runId) {
@@ -422,11 +423,11 @@ public class AgentGamelanService {
                 "No AgentWorkflowService is available for active workflow counting"));
         }
 
-        var clientConfig = gamelanClient.config();
-        String tenantId = clientConfig == null ? null : clientConfig.tenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            return Uni.createFrom().failure(new IllegalStateException(
-                "The configured Gamelan client has no tenant scope for active workflow counting"));
+        final String tenantId;
+        try {
+            tenantId = tenantContext.requireTenantId();
+        } catch (RuntimeException failure) {
+            return Uni.createFrom().failure(failure);
         }
 
         return workflowService.countActive(tenantId)
@@ -535,11 +536,11 @@ public class AgentGamelanService {
 
         // Preserve the legacy metric window: first page, at most 100 tenant-scoped runs.
         // Attribution comes from persisted backend labels mapped into WorkflowRun.metadata.
-        var clientConfig = gamelanClient.config();
-        String tenantId = clientConfig == null ? null : clientConfig.tenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            return Uni.createFrom().failure(new IllegalStateException(
-                "The configured Gamelan client has no tenant scope for workflow metrics"));
+        final String tenantId;
+        try {
+            tenantId = tenantContext.requireTenantId();
+        } catch (RuntimeException failure) {
+            return Uni.createFrom().failure(failure);
         }
 
         return workflowService.list(tenantId, 0, 100)
