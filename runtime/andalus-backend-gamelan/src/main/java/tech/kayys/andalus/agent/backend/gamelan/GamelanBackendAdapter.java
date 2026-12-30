@@ -123,6 +123,21 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     }
 
     @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> suspendRun(
+            WorkflowRunId runId, String reason) {
+        ensureInitialized();
+        if (reason == null || reason.isBlank()) {
+            return Uni.createFrom().failure(new IllegalArgumentException("reason must not be blank"));
+        }
+        return gamelanClient.runs()
+                .suspend(runId.id())
+                .reason(reason)
+                .execute()
+                .map(this::toRunResponse)
+                .onFailure().transform(error -> wrap("suspend", runId, error));
+    }
+
+    @Override
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> resumeRun(
             String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
         return tenantBound(tenantId, () -> resumeRun(runId, inputs));
