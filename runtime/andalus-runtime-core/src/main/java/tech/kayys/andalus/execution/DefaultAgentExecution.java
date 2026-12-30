@@ -429,8 +429,15 @@ public class DefaultAgentExecution implements AgentExecution {
                         ModelOrchestrationMetrics.RoutingMode.RUNTIME,
                         ModelOrchestrationMetrics.RoutingOutcome.ROUTING_ERROR);
             }
-            stateStore.fail(id, new RuntimeException("Routing failed: " + e.getMessage(), e));
-            stubComplete(future, "Routing failed: " + e.getMessage());
+            RuntimeException routingFailure = new RuntimeException("Routing failed: " + e.getMessage(), e);
+            stateStore.fail(id, routingFailure);
+            AgentExecutionState outcome = stateStore.get(id);
+            this.status = outcome.status();
+            if (outcome.status() == ExecutionStatus.CANCELLED) {
+                completeCancelled(future);
+            } else {
+                future.completeExceptionally(routingFailure);
+            }
             return;
         }
         final InferencePlan activePlan = inferencePlan;

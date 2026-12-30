@@ -109,7 +109,7 @@ class JdbcFeedbackAdaptationApprovalStoreTest {
                                      String snapshotId, String disposition, String assessment) throws Exception {
         try (Connection connection = source.getConnection()) {
             try (PreparedStatement snapshot = connection.prepareStatement(
-                    "INSERT INTO andalus_feedback_aggregation_snapshot VALUES (?, 'TASK', ?)")) {
+                    "MERGE INTO andalus_feedback_aggregation_snapshot (snapshot_id, subject_kind, subject_id) KEY (snapshot_id) VALUES (?, 'TASK', ?)")) {
                 snapshot.setString(1, snapshotId);
                 snapshot.setString(2, subjectId);
                 snapshot.executeUpdate();

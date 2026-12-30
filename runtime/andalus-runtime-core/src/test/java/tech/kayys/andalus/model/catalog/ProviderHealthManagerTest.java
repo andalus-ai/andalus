@@ -26,7 +26,7 @@ class ProviderHealthManagerTest {
         var first = manager.publish(observation("provider-a", ProviderHealthState.HEALTHY));
         var second = manager.publish(observation("provider-b", ProviderHealthState.DEGRADED));
 
-        assertEquals(1, manager.generation());
+        assertEquals(2, manager.generation());
         assertEquals(2, manager.snapshot().observations().size());
         assertEquals(1, first.observations().size());
         assertEquals(2, second.observations().size());

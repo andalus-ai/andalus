@@ -63,6 +63,9 @@ public final class ObservationDeadLetterParkingRecovery {
         if (ambiguous != null) {
             return record(new RecoveryResult(Status.DUPLICATE_POSSIBLE, ambiguous));
         }
+        if (store instanceof LeasedObservationDeadLetterParkingStore leasedStore) {
+            return recoverWithLease(id, leasedStore);
+        }
         return recoverLegacy(id);
     }
 

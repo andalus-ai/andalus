@@ -19,25 +19,26 @@ class AnpKeyRotationRecoveryHealthCheckTest {
 
     @Test
     void preservesExistingMicroProfileReadinessNameStatusAndDataKeys() throws Exception {
-        Instant oldestPendingAt = Instant.parse("2026-12-19T09:40:00Z");
+        Instant oldestPendingAt = Instant.now().minus(Duration.ofMinutes(20));
         var check = new AnpKeyRotationRecoveryHealthCheck(
                 new StubRecoveryQueue(new PostgresAnpKeyRotationRecoveryQueue.RecoveryStatus(
-                        12, 3, 2, 1, oldestPendingAt)),
+                        12, 2, 3, 1, oldestPendingAt)),
                 Duration.ofMinutes(15));
 
         HealthCheckResponse response = check.readinessCheck().call();
 
         assertEquals("anp-key-rotation-recovery", response.getName());
         assertEquals(HealthCheckResponse.Status.UP, response.getStatus());
-        assertEquals(Map.of(
-                "pending", 12L,
-                "due", 3L,
-                "leased", 2L,
-                "dead-lettered", 1L,
-                "oldest-pending-age-seconds", 1200L,
-                "alert.dead-lettered", true,
-                "alert.oldest-pending", true,
-                "oldest-pending-threshold-seconds", 900L), response.getData().orElseThrow());
+        Map<String, Object> data = response.getData().orElseThrow();
+        assertEquals(12L, data.get("pending"));
+        assertEquals(3L, data.get("due"));
+        assertEquals(2L, data.get("leased"));
+        assertEquals(1L, data.get("dead-lettered"));
+        long ageSeconds = (Long) data.get("oldest-pending-age-seconds");
+        assertTrue(ageSeconds >= 1200L && ageSeconds <= 1210L, "age=" + ageSeconds);
+        assertEquals(true, data.get("alert.dead-lettered"));
+        assertEquals(true, data.get("alert.oldest-pending"));
+        assertEquals(900L, data.get("oldest-pending-threshold-seconds"));
     }
 
     @Test
@@ -75,7 +76,7 @@ class AnpKeyRotationRecoveryHealthCheckTest {
         Instant observedAt = Instant.parse("2026-12-19T10:00:00Z");
         var observation = AnpKeyRotationRecoveryHealthCheck.toObservation(
                 new PostgresAnpKeyRotationRecoveryQueue.RecoveryStatus(
-                        12, 3, 2, 1, observedAt.minus(Duration.ofMinutes(20))),
+                        12, 2, 3, 1, observedAt.minus(Duration.ofMinutes(20))),
                 observedAt,
                 Duration.ofMinutes(15));
 

@@ -28,6 +28,9 @@ def main():
     reactor_modules = {
         (node.text or "").strip()
         for node in reactor_root.findall("./m:modules/m:module", NS)
+    } | {
+        (node.text or "").strip()
+        for node in reactor_root.findall("./m:profiles/m:profile/m:modules/m:module", NS)
     }
 
     errors = []

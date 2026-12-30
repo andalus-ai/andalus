@@ -31,6 +31,7 @@ class PostgresAnpKeyRotationRecoveryQueueTest {
         dataSource.setPassword(POSTGRES.getPassword());
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS andalus_anp_key_rotation_audit");
             statement.execute("DROP TABLE IF EXISTS andalus_anp_key_rotations");
             statement.execute("""
                     CREATE TABLE andalus_anp_key_rotations (
@@ -46,8 +47,19 @@ class PostgresAnpKeyRotationRecoveryQueueTest {
                         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         lease_owner VARCHAR(256),
                         lease_until TIMESTAMPTZ,
+                        lease_generation BIGINT NOT NULL DEFAULT 0,
+                        next_attempt_at TIMESTAMPTZ,
+                        dead_lettered_at TIMESTAMPTZ,
                         recovery_attempts BIGINT NOT NULL DEFAULT 0
                     )
+                    """);
+            statement.execute("""
+                    CREATE TABLE andalus_anp_key_rotation_audit (
+                        event_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                        operation_id VARCHAR(128) NOT NULL REFERENCES andalus_anp_key_rotations(operation_id),
+                        event_type VARCHAR(48) NOT NULL, actor_id VARCHAR(256), worker_id VARCHAR(256),
+                        from_state VARCHAR(32), to_state VARCHAR(32), failure_type VARCHAR(160),
+                        occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)
                     """);
         }
         journal = new PostgresAnpKeyRotationJournal(dataSource);

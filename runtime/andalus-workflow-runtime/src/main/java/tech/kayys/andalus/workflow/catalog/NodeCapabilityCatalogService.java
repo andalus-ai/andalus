@@ -97,7 +97,7 @@ public class NodeCapabilityCatalogService {
                 .thenComparing(NodeTypeDescriptor::getDisplayName,
                         Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER))
                 .thenComparing(NodeTypeDescriptor::getTypeId,
-                        Comparator.nullsFirst(String.naturalOrder())));
+                        Comparator.nullsFirst(Comparator.naturalOrder())));
 
         NodeCapabilityCatalog catalog = new NodeCapabilityCatalog();
         catalog.setCatalogVersion(Long.toString(catalogRevision.get()));

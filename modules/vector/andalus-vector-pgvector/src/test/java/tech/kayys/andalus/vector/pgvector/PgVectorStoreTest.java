@@ -2,7 +2,7 @@ package tech.kayys.andalus.vector.pgvector;
 
 import io.quarkus.test.junit.QuarkusTest;
 import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.pgclient.PgPool;
+import io.vertx.mutiny.sqlclient.Pool;
 import io.vertx.mutiny.sqlclient.SqlClient;
 import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.inject.Inject;
@@ -23,12 +23,13 @@ class PgVectorStoreTest {
     PgVectorStore pgVectorStore;
 
     @Inject
-    PgPool pgPool;
+    Pool pgPool;
 
     @BeforeEach
     void setUp() {
-        // Clean up any existing test data
-        pgPool.query("TRUNCATE TABLE andalus_vector_entries").executeAndForget();
+        // Ensure schema exists and clean up any existing test data synchronously
+        pgVectorStore.initialize().await().indefinitely();
+        pgPool.query("TRUNCATE TABLE andalus_vector_entries").execute().await().indefinitely();
     }
 
     @Test

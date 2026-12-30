@@ -27,6 +27,10 @@ class ObservationDeadLetterRetrySchedulerTest {
 
             assertEquals(ObservationDeadLetterRetryScheduler.ScheduleStatus.SCHEDULED, result.status());
             assertTrue(invoked.await(2, TimeUnit.SECONDS));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (scheduler.availableCapacity() != 1 && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
             assertEquals(1, scheduler.availableCapacity());
         } finally {
             scheduler.close();
@@ -71,6 +75,10 @@ class ObservationDeadLetterRetrySchedulerTest {
             assertSame(deadLetter, failureRef.get().deadLetter());
             assertEquals(1, failureRef.get().retryNumber());
             assertInstanceOf(IllegalStateException.class, failureRef.get().cause());
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+            while (scheduler.availableCapacity() != 1 && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
             assertEquals(1, scheduler.availableCapacity());
         } finally {
             scheduler.close();

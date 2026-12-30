@@ -76,15 +76,25 @@ class RuntimePluginCompositionComponentTest {
         assertNotNull(capabilityRegistrar);
         assertSame(pluginRegistry, mutablePluginRegistry,
                 "PluginRegistry and MutablePluginRegistry must be the same instance");
-        assertInstanceOf(PluginLifecycleCoordinator.class, lifecycleManager);
+        assertInstanceOf(PluginLifecycleCoordinator.class,
+                io.quarkus.arc.ClientProxy.unwrap(lifecycleManager));
         assertNotNull(delegateLifecycleManager);
     }
 
     @Test
     void exposesOneInferenceRuntimeThroughConcreteAndPortableTypes() {
         assertNotNull(concreteInferenceRuntime);
-        assertSame(concreteInferenceRuntime, inferenceRuntime,
+        assertSame(
+                unwrap(concreteInferenceRuntime),
+                unwrap(inferenceRuntime),
                 "InferenceRuntime must be an alias of the concrete dispatch runtime");
+    }
+
+    private static Object unwrap(Object instance) {
+        while (instance instanceof io.quarkus.arc.ClientProxy proxy) {
+            instance = proxy.arc_contextualInstance();
+        }
+        return instance;
     }
 
     @Test

@@ -22,14 +22,14 @@ class FeedbackEvidenceReadinessCheckTest {
 
         HealthCheckResponse response = new FeedbackEvidenceReadinessCheck().check(dataSource);
 
-        assertThat(response.getStatus()).isEqualTo(true);
+        assertThat(response.getStatus()).isEqualTo(HealthCheckResponse.Status.UP);
     }
 
     @Test
     void reportsDownWhenMigrationHasNotBeenApplied() throws Exception {
         HealthCheckResponse response = new FeedbackEvidenceReadinessCheck().check(dataSource());
 
-        assertThat(response.getStatus()).isEqualTo(false);
+        assertThat(response.getStatus()).isEqualTo(HealthCheckResponse.Status.DOWN);
         assertThat(response.getData()).isPresent();
     }
 

@@ -42,7 +42,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         CountDownLatch providerEntered = new CountDownLatch(1);
         CountDownLatch releaseProvider = new CountDownLatch(1);
         Provider provider = new Provider() {
-            @Override public String id() { return "pause-conversation-snapshot"; }
+            @Override public String id() { return "openai"; }
             @Override public Set<Modality> supportedModalities() { return Set.of(Modality.TEXT); }
 
             @Override
@@ -95,7 +95,10 @@ class DefaultAgentExecutionConversationCheckpointTest {
                 hostRevision);
 
         CompletableFuture<?> active = execution.execute().toCompletableFuture();
-        assertTrue(providerEntered.await(5, TimeUnit.SECONDS), "provider did not start");
+        assertTrue(providerEntered.await(5, TimeUnit.SECONDS),
+                () -> "provider did not start; status=" + execution.status()
+                        + ", activeDone=" + active.isDone()
+                        + (active.isDone() ? ", outcome=" + active.handle((r, e) -> e != null ? e.toString() : r).join() : ""));
 
         Thread releaser = Thread.ofVirtual().start(() -> {
             try {

@@ -1,9 +1,10 @@
 package tech.kayys.andalus.vector.pgvector;
 
-import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
-import io.vertx.mutiny.pgclient.PgPool;
+import io.vertx.core.json.JsonObject;
+import io.vertx.mutiny.sqlclient.Pool;
 import io.vertx.mutiny.sqlclient.Row;
+import io.vertx.mutiny.sqlclient.SqlClient;
 import io.vertx.mutiny.sqlclient.Tuple;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -27,7 +28,7 @@ public class PgVectorStore extends AbstractVectorStore {
     private static final Logger LOG = LoggerFactory.getLogger(PgVectorStore.class);
 
     @Inject
-    PgPool pgPool;
+    Pool pgPool;
 
     @ConfigProperty(name = "andalus.vector.pgvector.dimension", defaultValue = "1536")
     int vectorDimension;
@@ -77,19 +78,19 @@ public class PgVectorStore extends AbstractVectorStore {
             return Uni.createFrom().voidItem();
         }
 
-        return Panache.withTransaction(() -> {
-            List<Uni<Void>> stores = entries.stream()
-                    .map(this::storeSingle)
-                    .collect(Collectors.toList());
-
-            return Uni.join().all(stores).andFailFast().replaceWithVoid();
+        return pgPool.withTransaction(conn -> {
+            Uni<Void> chain = Uni.createFrom().voidItem();
+            for (VectorEntry entry : entries) {
+                chain = chain.chain(() -> storeSingle(conn, entry));
+            }
+            return chain;
         });
     }
 
     /**
      * Store a single vector entry
      */
-    private Uni<Void> storeSingle(VectorEntry entry) {
+    private Uni<Void> storeSingle(SqlClient client, VectorEntry entry) {
         String sql = """
                 INSERT INTO andalus_vector_entries (id, content, embedding, metadata)
                 VALUES ($1, $2, $3::vector, $4::jsonb)
@@ -104,10 +105,10 @@ public class PgVectorStore extends AbstractVectorStore {
                 entry.id(),
                 entry.content(),
                 vectorToString(entry.vector()),
-                toJsonb(entry.metadata())
+                entry.metadata() == null ? new JsonObject() : new JsonObject(entry.metadata())
         );
 
-        return pgPool.preparedQuery(sql)
+        return client.preparedQuery(sql)
                 .execute(params)
                 .replaceWithVoid();
     }
@@ -162,7 +163,7 @@ public class PgVectorStore extends AbstractVectorStore {
         // Add metadata filters
         if (filters != null && !filters.isEmpty()) {
             for (Map.Entry<String, Object> filter : filters.entrySet()) {
-                sql.append(" AND metadata->>$").append(paramIndex++).append(" = $").append(paramIndex);
+                sql.append(" AND metadata->>$").append(paramIndex++).append(" = $").append(paramIndex++);
                 params.add(filter.getKey());
                 params.add(String.valueOf(filter.getValue()));
             }
@@ -212,13 +213,14 @@ public class PgVectorStore extends AbstractVectorStore {
 
         StringBuilder sql = new StringBuilder("DELETE FROM andalus_vector_entries WHERE ");
         List<Object> params = new ArrayList<>();
+        int paramIndex = 1;
         boolean first = true;
 
         for (Map.Entry<String, Object> filter : filters.entrySet()) {
             if (!first) {
                 sql.append(" AND ");
             }
-            sql.append("metadata->>$").append(first ? 1 : 3).append(" = $").append(first ? 2 : 4);
+            sql.append("metadata->>$").append(paramIndex++).append(" = $").append(paramIndex++);
             params.add(filter.getKey());
             params.add(String.valueOf(filter.getValue()));
             first = false;
@@ -233,11 +235,15 @@ public class PgVectorStore extends AbstractVectorStore {
      * Convert row to VectorEntry
      */
     private VectorEntry rowToVectorEntry(Row row) {
+        Object rawMetadata = row.getValue("metadata");
+        Map<String, Object> metadata = rawMetadata instanceof JsonObject jsonObject
+                ? jsonObject.getMap()
+                : fromJsonb(rawMetadata == null ? null : rawMetadata.toString());
         return new VectorEntry(
                 row.getString("id"),
                 stringToVector(row.getString("embedding")),
                 row.getString("content"),
-                fromJsonb(row.getString("metadata"))
+                metadata
         );
     }
 

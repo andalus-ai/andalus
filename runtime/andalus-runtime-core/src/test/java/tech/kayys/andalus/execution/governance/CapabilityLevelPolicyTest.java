@@ -39,9 +39,9 @@ class CapabilityLevelPolicyTest {
     }
 
     @Test
-    void shell_allowed_with_wildcard_role() {
-        PolicyDecision d = policy.evaluate(invocation("shell.run"), ctx(ToolCapabilityLevel.SHELL, List.of("*")));
-        assertTrue(d.isAllowed());
+    void wildcard_role_is_rejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> ctx(ToolCapabilityLevel.SHELL, List.of("*")));
     }
 
     @Test

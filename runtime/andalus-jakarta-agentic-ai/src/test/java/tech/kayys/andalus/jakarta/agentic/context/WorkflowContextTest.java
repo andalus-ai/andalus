@@ -63,6 +63,20 @@ class WorkflowContextTest {
     }
 
     @Test
+    void contextualInstancesAreDestroyedInReverseCreationOrder() {
+        java.util.List<String> order = new java.util.ArrayList<>();
+        Contextual<Object> first = recordingContextual("first", order);
+        Contextual<Object> second = recordingContextual("second", order);
+
+        try (WorkflowScopeController.Scope ignored = WorkflowScopeController.activate()) {
+            context.get(first, creationalContext());
+            context.get(second, creationalContext());
+        }
+
+        assertEquals(java.util.List.of("second", "first"), order);
+    }
+
+    @Test
     void scopesMustCloseInLifoOrder() {
         WorkflowScopeController.Scope outer = WorkflowScopeController.activate();
         WorkflowScopeController.Scope inner = WorkflowScopeController.activate();

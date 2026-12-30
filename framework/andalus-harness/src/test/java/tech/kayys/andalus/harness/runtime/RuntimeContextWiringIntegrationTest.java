@@ -9,6 +9,7 @@ import tech.kayys.andalus.harness.capability.DefaultCapabilityScope;
 import tech.kayys.andalus.harness.capability.RegistryBackedHarnessCapabilities;
 import tech.kayys.andalus.harness.context.ContextContribution;
 import tech.kayys.andalus.harness.context.ContextKind;
+import tech.kayys.andalus.harness.context.ContextPriority;
 import tech.kayys.andalus.harness.context.ContextRequest;
 import tech.kayys.andalus.harness.context.DefaultContextAssembler;
 import tech.kayys.andalus.harness.context.KnowledgeContextProvider;
@@ -80,7 +81,8 @@ class RuntimeContextWiringIntegrationTest {
 
     @Test
     void testMemoryContextProviderProvidesItems() {
-        MemoryContextProvider provider = new MemoryContextProvider(memoryRuntime, memoryContext);
+        MemoryContextProvider provider = new MemoryContextProvider(
+                memoryRuntime, memoryContext, MemoryScope.SESSION, 10, ContextPriority.HIGH);
         ContextRequest req = ContextRequest.of("dark mode", 1000);
 
         ContextContribution contribution = provider.provide(req);
@@ -105,7 +107,7 @@ class RuntimeContextWiringIntegrationTest {
     @Test
     void testDefaultHarnessWithContextAssemblerIntegratesBoth() throws Exception {
         DefaultContextAssembler assembler = new DefaultContextAssembler(List.of(
-                new MemoryContextProvider(memoryRuntime, memoryContext),
+                new MemoryContextProvider(memoryRuntime, memoryContext, MemoryScope.SESSION, 10, ContextPriority.HIGH),
                 new KnowledgeContextProvider(knowledgeResolver, knowledgeContext)
         ));
 
