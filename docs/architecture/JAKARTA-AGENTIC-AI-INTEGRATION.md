@@ -1,6 +1,6 @@
 # Jakarta Agentic AI integration audit and roadmap
 
-**Status:** accepted architectural direction; initial Quarkus workflow-scope prototype added; augmentation verification pending  
+**Status:** accepted architectural direction; workflow-scope and build-time agent-discovery prototypes added; CI verification pending  
 **Date:** 2026-12-30  
 **Target:** `andalus-ai/andalus`  
 **Baseline inspected:** `main` at `6df505127984559854dec264db4f7f9221aa7a48`  
@@ -283,3 +283,47 @@ The implementation deliberately avoids hand-maintaining Quarkus-generated build-
 | Compatibility claim | Not made |
 
 The implementation tranche adds two optional runtime modules and focused scope code/tests. Existing modules, public coordinates and native behavior are preserved. The code has not yet been compiled or run; do not treat the prototype as production-ready or TCK-compatible until the validation gates pass.
+
+
+## 9. Incremental implementation status — 2026-12-30
+
+The optional extension now contains the following implementation increments:
+
+| Capability | Current state | Evidence / limitation |
+|---|---|---|
+| Quarkus `@WorkflowScoped` registration | Implemented as a prototype | Custom ArC context registration and thread-confined activation controller exist. |
+| Scope teardown resilience | Implemented in an open PR | Reverse-order destruction continues after ordinary failures; VM-fatal errors are not delayed. |
+| Build-time `@Agent` discovery | Implemented in an open PR | Uses `CombinedIndexBuildItem` and Jandex; no reflective classpath scan. |
+| Structural declaration validation | Implemented in an open PR | Trigger cardinality, outcome cardinality, phase annotation exclusivity, trigger parameter count, static phase methods, and void-only outcome/exception methods are checked. |
+| Inherited phase methods | Implemented in an open PR | Superclass methods are collected; unannotated overrides suppress inherited phase annotations. |
+| Agent metadata handoff | Implemented in an open PR | Internal `AgentDefinitionBuildItem` exposes agent class, trigger method, and event type to later deployment steps. |
+| Synthetic CDI trigger observers | Not implemented | Requires a separate Quarkus bytecode-generation / observer-registration increment. |
+| Lifecycle phase runner | Not implemented | No trigger-to-outcome invocation or parameter resolution is active. |
+| Full method contract validation | Not implemented | Exception type compatibility, all parameter resolution rules, return-type rules, ordering consistency, and Jakarta Validation integration remain open. |
+| Jakarta LLM facade | Not implemented | Must use explicit Andalus inference planning, JSON-B conversion, and workflow-isolated conversation state. |
+| Jakarta Agentic AI TCK | Not run | No conformance claim is made. |
+
+The discovery validator is intentionally an initial structural gate, not a complete implementation of the normative lifecycle rules. The metadata build item is internal and does not create a new public Andalus API.
+
+### JAI-2 implementation boundaries
+
+The discovery step:
+
+1. Reads only the Quarkus combined Jandex index.
+2. Selects class-level `jakarta.ai.agent.Agent` declarations.
+3. Traverses indexed superclass metadata to collect inherited lifecycle methods.
+4. Applies the specified unannotated-override suppression rule.
+5. Rejects zero or multiple effective triggers, multiple outcomes, multiple lifecycle annotations on one method, static lifecycle methods, invalid trigger parameter counts, and non-void outcome/exception handlers.
+6. Emits internal metadata for each valid agent.
+
+It does not register observers, instantiate agents, invoke lifecycle methods, or resolve method parameters. Those responsibilities remain in later increments so that discovery can be independently tested and failures remain attributable.
+
+### Verification gate
+
+The branch adds Jandex unit tests for discovery, cardinality, phase exclusivity, terminal return types, and inherited overrides, plus a valid agent fixture in the Quarkus extension test archive. The GitHub Actions workflow must execute the focused command:
+
+```bash
+./mvnw -B -ntp -Pci -pl runtime/andalus-jakarta-agentic-ai-deployment -am verify
+```
+
+No successful Maven or CI result is claimed until that command completes successfully on GitHub Actions. Keep the extension optional and do not merge based solely on a mergeable PR state.
