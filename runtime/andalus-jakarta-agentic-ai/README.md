@@ -32,7 +32,7 @@ The runtime activation controller is intended for the eventual Jakarta lifecycle
 
 The activation handle enforces LIFO closure, rejects cross-thread close, destroys contextual instances in reverse creation order, and removes the thread-local when the outermost workflow ends. Destruction attempts continue after an individual bean's destroy callback fails; failures are reported as suppressed exceptions.
 
-The deployment module contains a Quarkus 4 `QuarkusExtensionTest` that boots ArC with a `@WorkflowScoped` bean and a valid `@Agent` bean. The test exercises scope registration and agent discovery during real Quarkus augmentation. Unit tests cover invalid declarations, cardinality, phase exclusivity, parameterized event metadata, inherited-method override behavior, and explicit ordering consistency (including explicit order = 0 and @Priority). These tests are part of the focused CI verification gate; they must pass before this prototype is treated as verified.
+The deployment module contains a Quarkus 4 `QuarkusExtensionTest` that boots ArC with a `@WorkflowScoped` bean and a valid `@Agent` bean. The test exercises scope registration and agent discovery during real Quarkus augmentation. Unit tests cover invalid declarations, cardinality, phase exclusivity, parameterized event metadata, inherited-method override behavior, and explicit ordering consistency across inherited and declared methods (including explicit order = 0 and @Priority). These tests are part of the focused CI verification gate; they must pass before this prototype is treated as verified.
 
 Do not use this controller as a general-purpose context propagation mechanism. Async execution requires an explicit, tested context-propagation design before it is supported.
 
