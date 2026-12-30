@@ -48,7 +48,7 @@ class WorkflowScopeQuarkusExtensionTest {
             assertEquals(outerInstanceId, bean.get().instanceId());
         }
 
-        assertThrows(ContextNotActiveException.class, bean::get);
+        assertThrows(ContextNotActiveException.class, () -> bean.get().instanceId());
 
         try (WorkflowScopeController.Scope next = WorkflowScopeController.activate()) {
             assertNotEquals(outerInstanceId, bean.get().instanceId());
