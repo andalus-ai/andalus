@@ -188,3 +188,47 @@ Before introducing a Runtime repository or resolver, complete the remaining impl
 ### Additional configuration-source security finding
 
 The repository's tracked `config/providers/cerebras.yaml` contains a credential-shaped value under the provider API-key property. This audit does not reproduce or validate that value. Treat it as exposed until the provider owner confirms otherwise: revoke/rotate it if active, replace the tracked value with a secret reference or non-secret example, and separately assess Git-history remediation. Do not use the file as a canonical digest input until the credential has been removed and a credential-free configuration schema is defined.
+
+
+## M1.20 concrete provider credential and configuration path audit (2026-12-31)
+
+This follow-up inspected the concrete provider adapter sources, CDI configuration mappings, service registrations, provider YAML files, and both secret SPI packages. Provider configuration is currently assembled inside provider adapters from multiple independent sources; the inspected code does not route these reads through either secret-provider SPI.
+
+### Concrete credential paths found
+
+| Provider adapter | Current configuration/credential path | Recovery and security consequence |
+|---|---|---|
+| Anthropic | CDI injects `AnthropicConfig` (`@ConfigMapping`); `getApiKey(CompletionRequest)` checks request metadata, mapped config, system property, then `ANTHROPIC_API_KEY`. | Secret selection is adapter-local and accepts generic request metadata. No observed secret lease or immutable deployment revision. |
+| Cerebras | `getApiKey(CompletionRequest)` checks request metadata, reads `./config/providers/cerebras.yaml` directly with a regex, then system property and `CEREBRAS_API_KEY`. | Bypasses the configuration registry and secret SPIs; reads a tracked configuration file containing a credential-shaped value. |
+| Gemini | `getApiKey(CompletionRequest)` checks request metadata, reads `./config/providers/gemini.yaml` directly with a regex, then `GEMINI_API_KEY` / `GOOGLE_API_KEY`. | Bypasses the configuration registry and secret SPIs; source precedence is embedded in the adapter. |
+| Mistral | `getApiKey(CompletionRequest)` checks request metadata, reads `./config/providers/mistral.yaml` directly with a regex, then system property and `MISTRAL_API_KEY`. | Bypasses the configuration registry and secret SPIs; source precedence is embedded in the adapter. |
+| OpenAI | `OpenAiCloudProvider.ensureInitialized` checks `OPENAI_API_KEY`, system property, request metadata, then a provider YAML file; stores the resulting raw value in an adapter-local map and `OpenAiConfig`. | Raw key is retained in mutable provider state; request metadata is accepted as a credential source; no observed secret lease or revision identity. |
+| Aqli local provider | Aqli provider adapter selects local gRPC/CLI runtime endpoints from environment/defaults; no cloud API key is needed by the inspected local transport. | Endpoint/runtime selection is configuration, but is not a cloud-provider secret or immutable deployment revision. |
+
+The provider implementations are registered through Java `ServiceLoader` descriptors and/or CDI application-scoped beans. The inspected service descriptors identify implementation classes only; they do not declare immutable tenant deployment records or secret references.
+
+### Secret SPI implementation and consumer inventory
+
+- The repository tree contains two distinct `SecretProvider` interfaces: execution API `resolveSecret(SecretId, SandboxContext)` and Harness `acquire(SecretRef, SecretAccessRequest)`.
+- No concrete implementation class or adapter for either interface was found in the tracked repository tree during this audit. This is a bounded source-tree finding, not a claim about external host applications or runtime-injected implementations.
+- The inspected provider adapters do not inject either interface. They read credentials from generic request metadata, MicroProfile/SmallRye config mappings, system properties, environment variables, or local YAML files.
+- Harness `SecretAccessRequest` contains only execution ID and purpose; `SecretRef` contains name and scope. The API does not itself carry tenant ID, principal/subject, authorization decision, or secret version. An implementation could consult external execution state, but that contract is not explicit or enforceable from the request alone.
+- Execution API `SandboxContext` does contain tenant and execution identifiers, but its `SecretProvider` returns a raw `Optional<String>` without lease expiry, close, or version semantics. It is not currently wired to the inspected provider adapters.
+- No concrete provider configuration persistence or tenant-scoped provider revision repository was found in the inspected source tree. Provider configuration classes are CDI mappings or adapter-local state; `config/providers/*.yaml` are filesystem inputs.
+
+### Decisions and required boundary
+
+1. Do not add another generic secret SPI. The existing APIs represent different security/lifecycle contracts and neither is wired into the provider adapters.
+2. Provider invocation must receive a resolved, tenant-authorized provider binding from the Runtime/host boundary. The binding should carry immutable deployment revision/digest and a short-lived secret lease/reference, not a raw API key inside generic `CompletionRequest.metadata`.
+3. Remove credentials from generic request metadata as a provider configuration mechanism. Treat request metadata as invocation data, not trusted secret configuration. Do not silently change provider behavior in this documentation-only audit.
+4. Provider config precedence must be explicit and owned by the host configuration boundary; provider adapters should not independently read arbitrary local paths or resolve tenant secrets from global environment/system properties.
+5. Runtime/host resolution must authorize tenant, principal, provider deployment and secret reference together, then issue a bounded lease. Lease expiry/close/cancellation must be tested. Secret bytes never enter checkpoint or canonical digest.
+6. Canonical provider deployment digests must use a versioned allow-list of non-secret normalized fields (endpoint, adapter/package identity, protocol and safe provider options). Secret references/version coordinates are separate metadata unless the secret system provides stable non-secret version identity.
+7. The exposed credential-shaped value in `config/providers/cerebras.yaml` remains a separate incident-remediation item: rotate/revoke if active, replace the value with a non-secret reference/example, and assess Git history.
+
+### Explicit non-goals
+
+- No changes to the portable Framework `Provider` SPI.
+- No implementation of a new provider repository, secret store, or registry in this audit.
+- No automatic fallback to environment/global credentials when an exact tenant deployment revision cannot be resolved.
+- No continuation restoration enablement; recovery remains fail-closed.

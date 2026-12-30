@@ -843,3 +843,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Never commit provider API keys, passwords, tokens, private keys, or other secret values in provider YAML/JSON/properties, plugin manifests, examples, tests, or documentation. Use governed secret references and resolve them only at execution time.
 - When a tracked provider configuration contains a credential-shaped value, do not repeat it in reports or logs. Treat it as exposed pending owner verification; rotate/revoke if active, replace the tracked value with a non-secret reference/example, and separately assess Git-history remediation.
 - Exclude secret values from provider deployment canonical digests, snapshots, model metadata, and audit output. Do not compute a recovery digest from an unreviewed configuration file.
+
+
+## Provider adapter credential-boundary guardrails
+
+- Provider adapters must not treat generic `CompletionRequest.metadata` as a trusted API-key/credential channel. Invocation metadata is not provider deployment configuration.
+- Provider adapters must not independently read `./config/providers/*.yaml`, system properties, or process-global environment variables to resolve tenant credentials. Resolve a tenant-authorized provider binding at the Runtime/host boundary.
+- Do not wire a second secret SPI or conflate the raw-string Execution API `SecretProvider` with the lease-based Harness `SecretProvider`. Audit existing consumers and lifecycle guarantees before designing an adapter.
+- A secret request must be bound to tenant, principal/subject, execution, provider deployment, purpose, and secret reference/version; authorization must be re-evaluated at use time. The current Harness request contract does not express all of these coordinates by itself.
+- Keep raw secret values out of request metadata, provider configuration digests, continuation checkpoints, logs, traces, and error messages. Use bounded leases and close them on success, failure, timeout, and cancellation.
+- If an exact provider deployment revision or authorized secret lease is unavailable, fail closed; never substitute a global environment credential or latest provider configuration.
