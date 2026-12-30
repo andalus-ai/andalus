@@ -21,6 +21,10 @@ Package-private implementation details such as `EmbeddingVectorCache` should not
 
 ## Binary baseline gate
 
+The CI workflow now captures `javap -protected -s` output from the compiled `framework/andalus-embedding/target/classes` after the full Maven reactor verification. The capture writes a SHA-256 manifest and fails rather than emitting a partial listing if `javap` cannot inspect any class. The output is uploaded with the existing governance artifact.
+
+This provides a reproducible current-build bytecode inventory, not a historical compatibility comparison.
+
 Before moving any type or changing module packaging:
 
 1. Build `andalus-embedding` from a clean root reactor using the repository's Java 25 / Quarkus 4 toolchain.
