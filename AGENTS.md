@@ -719,3 +719,17 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Treat Gamelan publication and Gamelan test validation as separate gates. Its inspected Gradle publisher uses -x test; never cite a successful publish run as proof that tests passed.
 - Preserve the current Andalus/AQLI/Gamelan coordinates and version properties until actual package metadata and clean Andalus/Wayang consumer builds establish a safe compatibility line.
 - Record source configuration, workflow execution, package availability, generated metadata, dependency resolution, test results and runtime compatibility as distinct evidence levels.
+## Jakarta Agentic AI compatibility extension
+
+- Keep Jakarta Agentic AI optional and isolated in its own Quarkus extension runtime/deployment artifacts. Never add the Jakarta API or extension dependency to portable Framework contracts or Runtime Core.
+- Preserve the native Andalus Agent API, AgentDefinition/ReAct execution, and Gamelan workflow integration as distinct models with explicit adapters.
+- Implement Quarkus CDI integration through supported ArC build-time APIs. Do not use CDI Portable Extensions; ArC does not support CDI Full portable extension lifecycle.
+- Let the Quarkus extension processor generate extension metadata and build-step indexes. Never hand-maintain generated `META-INF/quarkus-build-steps.list` or generated extension descriptors.
+- Treat Jakarta Agentic AI RC APIs as draft compatibility targets. Pin API/specification/TCK versions and do not claim compatibility until the official TCK passes.
+- Keep the 1.0 annotated workflow sequential and synchronous unless a later specification explicitly standardizes additional behavior. Do not silently add async semantics or claim arbitrary CDI context propagation.
+- Workflow-scoped state must be isolated per workflow, destroyed on every terminal path, and never stored on an application-scoped agent or LLM singleton.
+- Any thread-confined workflow context must enforce owner-thread and LIFO lifecycle rules, remove thread-local state after the outermost activation, and reject cross-thread use. Async/virtual-thread propagation requires a separate explicit design and tests.
+- Parameter resolution, lifecycle ordering, method inheritance, validation, exception specificity, CDI interceptors, and LLM JSON-B conversion must follow the pinned specification exactly; do not infer behavior from examples alone.
+- The Jakarta LLM facade must use the canonical Andalus inference dispatch and routing policy. Do not fabricate AgentDefinition values, bypass model/provider selection, replace JSON-B semantics with Jackson, or leak conversation state across workflows.
+- Do not make Jakarta annotated lifecycle execution a second general-purpose workflow engine. Gamelan remains the optional durable workflow orchestration integration.
+- Keep a coexistence test proving native Andalus agents and Jakarta agents can run in the same application without sharing incompatible lifecycle or conversation state.
