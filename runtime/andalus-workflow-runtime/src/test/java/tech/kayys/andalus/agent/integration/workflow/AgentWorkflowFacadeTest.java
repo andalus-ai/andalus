@@ -4,7 +4,6 @@ import io.smallrye.mutiny.Uni;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
-import tech.kayys.andalus.agent.integration.gamelan.WorkflowMetrics;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.RunStatus;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRun;
@@ -116,13 +115,13 @@ class AgentWorkflowFacadeTest {
                 run("run-2", "agent-a", "FAILED", 80),
                 run("run-3", "agent-b", "COMPLETED", 200))));
 
-        WorkflowMetrics metrics = facade(workflows, memory, tenant).metrics("agent-a").await().indefinitely();
+        AgentWorkflowMetrics metrics = facade(workflows, memory, tenant).metrics("agent-a").await().indefinitely();
 
-        assertThat(metrics.getTotalRuns()).isEqualTo(2);
-        assertThat(metrics.getCompletedRuns()).isEqualTo(1);
-        assertThat(metrics.getFailedRuns()).isEqualTo(1);
-        assertThat(metrics.getAverageDurationMs()).isEqualTo(100.0);
-        assertThat(metrics.getSuccessRate()).isEqualTo(0.5);
+        assertThat(metrics.totalRuns()).isEqualTo(2);
+        assertThat(metrics.completedRuns()).isEqualTo(1);
+        assertThat(metrics.failedRuns()).isEqualTo(1);
+        assertThat(metrics.averageDurationMs()).isEqualTo(100.0);
+        assertThat(metrics.successRate()).isEqualTo(0.5);
         verify(workflows).list("tenant-a", 0, 100);
     }
 
