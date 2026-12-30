@@ -9,6 +9,16 @@ class AgentGamelanServiceBindingTest {
     private final AgentGamelanService service = new AgentGamelanService();
 
     @Test
+    void legacyRunIdOperationsFailClosedWithoutTrustedTenantContext() {
+        assertThatThrownBy(() -> service.startWorkflow("run-a").await().indefinitely())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("WorkflowTenantContext");
+        assertThatThrownBy(() -> service.getWorkflowStatus("run-a").await().indefinitely())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("WorkflowTenantContext");
+    }
+
+    @Test
     void bindAgentToWorkflowFailsInsteadOfSilentlyDiscardingTheBinding() {
         assertThatThrownBy(() -> service.bindAgentToWorkflow("agent-a", "workflow-a"))
                 .isInstanceOf(UnsupportedOperationException.class)
