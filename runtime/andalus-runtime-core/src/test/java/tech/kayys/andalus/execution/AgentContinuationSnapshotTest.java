@@ -167,6 +167,49 @@ class AgentContinuationSnapshotTest {
     }
 
     @Test
+    void hostDocumentDigestIsIndependentFromMappedAgentDefinitionDigest() {
+        AgentContinuationSnapshot original = new AgentContinuationSnapshot(
+                AgentContinuationSnapshot.SCHEMA_VERSION,
+                "exec-1", "tenant-1", "subject-1", "USER",
+                "workspace-agent-1", "logical-agent-1", "resource-agent-1",
+                "runtime-revision-2", "a".repeat(64), "invocation-1", Map.of(),
+                new AgentContinuationSnapshot.ExecutionBudgetSnapshot(10, 1000, 1000, null),
+                new AgentContinuationSnapshot.ReactCursor(0, 0,
+                        AgentContinuationSnapshot.SafePoint.BETWEEN_MODEL_AND_TOOL, null),
+                new AgentContinuationSnapshot.ProviderModelReference(
+                        "provider", "model", "config-3", "c".repeat(64)),
+                List.of(),
+                new AgentContinuationSnapshot.HostDefinitionRevision(
+                        "wayang", "tenant-1", "AGENT", "logical-agent-1", 7, "d".repeat(64), 1));
+
+        assertThat(original.agentDefinitionSha256()).isEqualTo("a".repeat(64));
+        assertThat(original.hostDefinitionRevision().documentSha256()).isEqualTo("d".repeat(64));
+    }
+
+    @Test
+    void validatesExactHostRevisionAgainstLifecycleCheckpointMetadata() {
+        AgentContinuationSnapshot original = snapshotWithWayangRevision();
+        Map<String, Object> metadata = lifecycleMetadata(original);
+        metadata.put(AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY,
+                original.hostDefinitionRevision().toMetadataValue());
+
+        original.validateAgainst(lifecycleCheckpoint(metadata));
+
+        metadata.put(AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY,
+                new AgentContinuationSnapshot.HostDefinitionRevision(
+                        "wayang", "tenant-1", "AGENT", "agent-1", 8, "d".repeat(64), 1)
+                        .toMetadataValue());
+        assertThatThrownBy(() -> original.validateAgainst(lifecycleCheckpoint(metadata)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("host definition revision does not match");
+
+        metadata = lifecycleMetadata(original);
+        assertThatThrownBy(() -> original.validateAgainst(lifecycleCheckpoint(metadata)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("missing its host definition revision");
+    }
+
+    @Test
     void rejectsSchemaThreeCheckpointMissingLogicalIdentityEvidence() {
         AgentContinuationSnapshot original = snapshot();
         Map<String, Object> metadata = lifecycleMetadata(original);
@@ -253,6 +296,10 @@ class AgentContinuationSnapshotTest {
         metadata.put("principalId", snapshot.ownerSubject());
         metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
                 snapshot.cursor().toMetadataValue());
+        if (snapshot.hostDefinitionRevision() != null) {
+            metadata.put(AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY,
+                    snapshot.hostDefinitionRevision().toMetadataValue());
+        }
         return metadata;
     }
 
