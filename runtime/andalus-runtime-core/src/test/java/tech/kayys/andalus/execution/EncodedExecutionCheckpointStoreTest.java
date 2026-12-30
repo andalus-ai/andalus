@@ -75,7 +75,8 @@ class EncodedExecutionCheckpointStoreTest {
         AgentContinuationSnapshot continuation = new AgentContinuationSnapshot(
                 AgentContinuationSnapshot.SCHEMA_VERSION,
                 "execution-continuation", "tenant-1", "subject-1", "USER",
-                "agent-1", "revision-7", "a".repeat(64), "invocation-3",
+                "agent-1", "logical-agent-1", "resource-agent-1",
+                "revision-7", "a".repeat(64), "invocation-3",
                 Map.of("prompt", "continue", "options", Map.of("temperature", 0.3)),
                 new AgentContinuationSnapshot.ExecutionBudgetSnapshot(20, 12000, 3000, null),
                 new AgentContinuationSnapshot.ReactCursor(
@@ -86,10 +87,12 @@ class EncodedExecutionCheckpointStoreTest {
                         "lookup", "tool-revision-5", "c".repeat(64))));
         ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
                 "execution-continuation", ExecutionStatus.PAUSED, ExecutionPhase.TOOL,
-                2, 4, AgentContext.builder().sessionId("session-1").build(),
+                2, 4, AgentContext.builder().tenantId("tenant-1").sessionId("session-1").build(),
                 Map.of(
                         "tenantId", "tenant-1",
                         "agentId", "agent-1",
+                        AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY, "logical-agent-1",
+                        AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY, "resource-agent-1",
                         "principalType", "USER",
                         "principalId", "subject-1",
                         AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
@@ -98,9 +101,9 @@ class EncodedExecutionCheckpointStoreTest {
                                 continuation.toMetadataValue()));
 
         continuation.validateAgainst(checkpoint);
-        store.save(checkpoint);
+        store.save("tenant-1", checkpoint);
 
-        ExecutionCheckpoint restored = store.load("execution-continuation").orElseThrow();
+        ExecutionCheckpoint restored = store.load("tenant-1", "execution-continuation").orElseThrow();
         AgentContinuationSnapshot restoredContinuation =
                 AgentContinuationSnapshot.fromMetadata(restored.metadata()).orElseThrow();
 
@@ -118,7 +121,8 @@ class EncodedExecutionCheckpointStoreTest {
         AgentContinuationSnapshot continuation = new AgentContinuationSnapshot(
                 AgentContinuationSnapshot.SCHEMA_VERSION,
                 "execution-original", "tenant-1", "subject-1", "USER",
-                "agent-1", "revision-7", "a".repeat(64), "invocation-3", Map.of(),
+                "agent-1", "logical-agent-1", "resource-agent-1",
+                "revision-7", "a".repeat(64), "invocation-3", Map.of(),
                 new AgentContinuationSnapshot.ExecutionBudgetSnapshot(20, 12000, 3000, null),
                 new AgentContinuationSnapshot.ReactCursor(
                         0, 0, AgentContinuationSnapshot.SafePoint.BETWEEN_MODEL_AND_TOOL, null),

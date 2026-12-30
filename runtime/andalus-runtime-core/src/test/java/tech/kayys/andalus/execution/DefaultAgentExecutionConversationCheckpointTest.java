@@ -59,6 +59,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         };
 
         AgentContext context = AgentContext.builder()
+                .tenantId("tenant-a")
                 .request(AgentRequest.builder().content("summarize the current state").build())
                 .build();
         AgentDefinition definition = AgentDefinition.builder()
