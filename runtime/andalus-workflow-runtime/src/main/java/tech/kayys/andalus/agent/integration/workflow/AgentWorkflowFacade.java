@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Agent-aware workflow operations built on Andalus workflow contracts.
@@ -38,9 +39,9 @@ public class AgentWorkflowFacade {
             AgentWorkflowService workflowService,
             AgentMemoryService memoryService,
             WorkflowTenantContext tenantContext) {
-        this.workflowService = workflowService;
-        this.memoryService = memoryService;
-        this.tenantContext = tenantContext;
+        this.workflowService = Objects.requireNonNull(workflowService, "workflowService");
+        this.memoryService = Objects.requireNonNull(memoryService, "memoryService");
+        this.tenantContext = Objects.requireNonNull(tenantContext, "tenantContext");
     }
 
     /**
