@@ -13,6 +13,7 @@ import jakarta.ai.agent.Decision;
 import jakarta.ai.agent.OnException;
 import jakarta.ai.agent.Outcome;
 import jakarta.ai.agent.Trigger;
+import jakarta.annotation.Priority;
 
 import org.jboss.jandex.Index;
 import org.jboss.jandex.Type;
@@ -47,6 +48,40 @@ class AgentDefinitionValidatorTest {
         assertEquals("java.util.List", eventType.name().toString());
         assertEquals(String.class.getName(),
                 eventType.asParameterizedType().arguments().get(0).name().toString());
+    }
+
+    @Test
+    void rejectsMixedExplicitAndImplicitDecisionActionOrdering() throws IOException {
+        Index index = Index.of(MixedOrderingAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("every @Decision/@Action method"));
+        assertTrue(failure.getMessage().contains("implicitAction"));
+    }
+
+    @Test
+    void acceptsExplicitZeroOrderAndPriorityAsOrderingDeclarations() throws IOException {
+        Index index = Index.of(ExplicitOrderingAgent.class);
+
+        List<AgentDefinitionValidator.AgentDescriptor> agents =
+                AgentDefinitionValidator.discover(index);
+
+        assertEquals(1, agents.size());
+    }
+
+    @Test
+    void rejectsPriorityMixedWithUnorderedAction() throws IOException {
+        Index index = Index.of(PriorityMixedOrderingAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("every @Decision/@Action method"));
+        assertTrue(failure.getMessage().contains("implicitAction"));
     }
 
     @Test
@@ -155,6 +190,61 @@ class AgentDefinitionValidatorTest {
 
         @Outcome
         void finish() {
+        }
+    }
+
+    @Agent
+    static class MixedOrderingAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @Decision(order = 10)
+        boolean firstDecision() {
+            return true;
+        }
+
+        @Action
+        void implicitAction() {
+        }
+    }
+
+    @Agent
+    static class ExplicitOrderingAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @Decision(order = 0)
+        boolean firstDecision() {
+            return true;
+        }
+
+        @Action
+        void secondAction() {
+        }
+
+        @Decision
+        @Priority(20)
+        boolean thirdDecision() {
+            return true;
+        }
+    }
+
+    @Agent
+    static class PriorityMixedOrderingAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @Decision
+        @Priority(5)
+        boolean firstDecision() {
+            return true;
+        }
+
+        @Action
+        void implicitAction() {
         }
     }
 
