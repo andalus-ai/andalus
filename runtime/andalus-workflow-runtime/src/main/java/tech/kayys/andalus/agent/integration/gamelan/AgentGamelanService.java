@@ -366,7 +366,7 @@ public class AgentGamelanService {
         return workflowService.signal(
                 workflowRunId(runId),
                 new tech.kayys.andalus.agent.spi.WorkflowTypes.Signal(
-                        signalName, signalData == null ? Map.of() : Map.copyOf(signalData)));
+                        signalName, signalData == null ? Map.of() : Collections.unmodifiableMap(new HashMap<>(signalData))));
     }
 
     private Uni<Void> storeWorkflowInMemory(
