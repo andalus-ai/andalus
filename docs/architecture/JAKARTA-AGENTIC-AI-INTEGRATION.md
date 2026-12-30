@@ -327,3 +327,17 @@ The branch adds Jandex unit tests for discovery, cardinality, phase exclusivity,
 ```
 
 No successful Maven or CI result is claimed until that command completes successfully on GitHub Actions. Keep the extension optional and do not merge based solely on a mergeable PR state.
+
+
+## 11. JAI-2 ordering validation increment
+
+The build-time validator now enforces the RC1 Decision/Action ordering consistency rule across the combined sequence of inherited and locally declared phase methods:
+
+- If no Decision or Action method declares explicit ordering, declaration-order fallback remains available.
+- If any such method declares an explicit order member or method-level @Priority, every Decision/Action method must declare at least one of those mechanisms.
+- An explicitly supplied order = 0 is distinguished from the annotation's omitted default by inspecting the class-file annotation values through Jandex.
+- Method-level @Priority is recognized as an ordering declaration. Priority takes precedence over an annotation's order value, as specified by RC1.
+
+Focused tests cover mixed ordered/unordered methods, explicit zero, and Priority mixed with an implicit method. This is a consistency validation increment only; it does not yet produce a sorted execution plan or claim source-order portability.
+
+Normative reference: Jakarta Agentic AI 1.0.0-RC1, sections 3.7 and 3.7.1. The specification remains a draft.
