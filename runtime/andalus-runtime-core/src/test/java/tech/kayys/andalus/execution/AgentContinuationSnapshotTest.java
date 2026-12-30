@@ -203,8 +203,9 @@ class AgentContinuationSnapshotTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("host definition revision does not match");
 
-        metadata = lifecycleMetadata(original);
-        assertThatThrownBy(() -> original.validateAgainst(lifecycleCheckpoint(metadata)))
+        Map<String, Object> missingMetadata = lifecycleMetadata(original);
+        missingMetadata.remove(AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY);
+        assertThatThrownBy(() -> original.validateAgainst(lifecycleCheckpoint(missingMetadata)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("missing its host definition revision");
     }
