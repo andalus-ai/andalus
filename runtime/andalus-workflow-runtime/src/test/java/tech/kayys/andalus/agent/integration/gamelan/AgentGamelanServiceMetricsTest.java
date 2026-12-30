@@ -4,6 +4,7 @@ import io.smallrye.mutiny.Uni;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowFacade;
+import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowMetrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -14,7 +15,8 @@ class AgentGamelanServiceMetricsTest {
     void delegatesMetricsToBackendNeutralAgentWorkflowFacade() {
         AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
         WorkflowMetrics expected = new WorkflowMetrics(3, 2, 1, 125.0, 2.0 / 3.0);
-        when(facade.metrics("agent-a")).thenReturn(Uni.createFrom().item(expected));
+        when(facade.metrics("agent-a")).thenReturn(Uni.createFrom().item(
+                new AgentWorkflowMetrics(3, 2, 1, 125.0, 2.0 / 3.0)));
 
         AgentGamelanService service = new AgentGamelanService();
         service.logger = mock(Logger.class);
