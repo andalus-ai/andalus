@@ -1100,3 +1100,10 @@ This is a durable record of provider-call identities, not an executable provider
 - The safe-point capability remains `continuationRestorationAvailable=false`; no `AgentContinuationSnapshot` is assembled and resume remains fail-closed.
 
 Next, add a separately modeled terminal outcome to provider-call observations and capture immutable provider/model configuration coordinates from the configuration owner. Do not mark the snapshot provider dependency complete until both are bound and tested.
+
+
+## M1.17 provider-call lifecycle outcomes (2026-12-30)
+
+The provider observation seam now records terminal lifecycle state in addition to child-call identity. BaseReActAgent retains the original Consumer observer and adds a separate optional lifecycle observer; Provider streaming signatures remain unchanged. A normal ProviderStreamHandle.completion() is the only source of COMPLETED. Synchronous dispatch failures and exceptional stream completion become FAILED; cancellation-token cancellation, provider cancellation and thread interruption become CANCELLED. The observer receives terminal timestamps and, for failures, only the exception class name. Observer failures are isolated from provider execution. Runtime stores one ordered record per provider-call UUID in schema version 2, including start/finish timestamps, outcome and safe failure type. No prompt, response, credential, provider object, exception message or stack trace is persisted.
+
+The pause checkpoint test asserts successful completion, finish timestamp and absence of sensitive payload fields. Dedicated failure/cancellation/interruption tests remain outstanding. Provider/model configuration revision and canonical digest remain unavailable from the authoritative configuration owner. No provider dependency pin is complete, no schema-3 continuation snapshot is assembled, and continuationRestorationAvailable remains false. Resume remains fail-closed.
