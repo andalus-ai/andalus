@@ -818,3 +818,10 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Lifecycle observer failures must not replace provider execution outcomes.
 - Persist one ordered record per provider-call UUID with allow-listed identity, timestamps, terminal outcome and exception class name only. Never persist exception messages or stack traces.
 - Provider/model routing IDs are not immutable configuration revisions. Keep continuation restoration disabled until the authoritative provider configuration owner supplies exact revision/digest evidence and recovery tests prove resolution.
+
+
+## Provider lifecycle coverage and scanner evidence
+
+- Ensure every concrete agent provider-dispatch path emits the shared lifecycle callbacks; do not assume a BaseReActAgent convenience method is used by the active execution loop.
+- Add focused tests for normal completion, synchronous dispatch failure, exceptional completion, cooperative cancellation and interruption. Assert exactly one terminal outcome per provider-call UUID.
+- Classify embedding references according to their source area: Java imports/textual references belong to Java roots; service descriptors and resource files belong to resource/configuration evidence. Keep lexical scanner limitations explicit.
