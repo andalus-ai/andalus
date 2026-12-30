@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.embedding.executor.EmbeddingNodeExecutor;
 import tech.kayys.andalus.embedding.node.EmbeddingNodeProvider;
 import tech.kayys.andalus.plugin.spi.node.NodeProvider;
-import tech.kayys.gamelan.executor.NodeExecutor;
+import tech.kayys.gamelan.sdk.executor.core.WorkflowExecutor;
 
 import java.util.ServiceLoader;
 
@@ -24,8 +24,8 @@ class EmbeddingServiceRegistrationTest {
     }
 
     @Test
-    void registersGamelanNodeExecutor() {
-        assertTrue(ServiceLoader.load(NodeExecutor.class)
+    void registersGamelanWorkflowExecutor() {
+        assertTrue(ServiceLoader.load(WorkflowExecutor.class)
                 .stream()
                 .anyMatch(provider -> provider.type().equals(EmbeddingNodeExecutor.class)));
     }

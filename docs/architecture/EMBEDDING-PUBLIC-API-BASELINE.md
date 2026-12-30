@@ -37,7 +37,7 @@ Before moving any type or changing module packaging:
 
 - The source inventory does not prove that a clean build succeeds.
 - No released JAR or compiled class output has yet been verified as the historical comparison baseline.
-- Existing `NodeProvider` and Gamelan `NodeExecutor` service descriptors remain compatibility-sensitive and must both be tested.
+- Existing `NodeProvider` and legacy Gamelan `NodeExecutor` service descriptors remain compatibility-sensitive. The current Gamelan SDK `WorkflowExecutor` descriptor must also be tested.
 - No dependency, class, package, service descriptor or artifact coordinate is changed by this inventory work.
 
 ## Decision
