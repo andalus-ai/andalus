@@ -1004,3 +1004,39 @@ The snapshot now validates host revision tenant and logical definition ID indepe
 Tests cover distinct host/runtime digests, exact coordinate binding, missing evidence and mismatched coordinates. Schema-1/2 decoding and the existing workspace-facing `agentId` semantics remain unchanged.
 
 This is checkpoint-integrity validation only. It does not resolve the historical revision, establish authorization/revocation, pin provider/tool/skill implementations, or enable continuation. Resume remains fail-closed.
+
+
+
+## M1.14 pause-time continuation snapshot field provenance (2026-12-30)
+
+### Finding
+
+The schema-3 DTO and its strict decoder exist, but the live pause writer does not construct or persist an `AgentContinuationSnapshot` under `AgentContinuationSnapshot.METADATA_KEY`. At the ReAct safe point, `DefaultAgentExecution.commitPauseAtSafePoint(...)` currently persists the conversation transcript, a typed cursor, lifecycle identity metadata and (when supplied) the host-owned definition revision. The safe-point marker still declares `continuationRestorationAvailable=false`. `AgentExecutionService.requireContinuationSnapshot(...)` therefore correctly rejects this checkpoint before dependency reconstruction.
+
+Do not turn this marker on or write a partial schema-3 object merely to make the preflight pass. The schema requires immutable values whose authoritative owners and capture points are not all connected to the execution lifecycle.
+
+### Field provenance and implementation gate
+
+| Snapshot field | Current authoritative source / capture point | Status at pause | Required next integration |
+|---|---|---|---|
+| `executionId`, tenant and principal identity | Execution identity plus trusted `AgentCallerContext` / `AgentToolExecutionContext`; lifecycle checkpoint metadata | Captured and checkpoint-bound | Reuse the exact lifecycle values; do not reconstruct caller identity from request payloads. |
+| `agentId` | Existing workspace-facing `AgentToolExecutionContext.agentId()` | Captured; retain legacy meaning | Keep separate from logical and resource IDs. |
+| `logicalAgentId`, `definitionResourceId` | Resolved `AgentDefinition.identity().id()` and generated `AgentDefinition.id()` | Captured in lifecycle metadata | Bind exactly as schema 3 already requires. |
+| `hostDefinitionRevision` | Host-owned published revision captured by the adapter and passed through `AgentExecutionService.create(..., hostRevision)` | Optional; persisted when supplied | Keep host namespace/version/document digest/mapper version separate from Runtime mapped-definition digest. |
+| `agentRevision`, `agentDefinitionSha256` | No immutable mapped-definition revision/digest is currently resolved by the normal Runtime creation path | Missing | Add only when the authoritative definition owner supplies a stable revision and canonical mapped-document digest; do not derive them from descriptor version, generated resource ID or host document digest. |
+| `invocationId` | No independent durable invocation identity is currently propagated into `DefaultAgentExecution` | Missing | Introduce/propagate an invocation identity only from the owning request/execution boundary. Do not alias it to execution ID without an explicit contract. |
+| `normalizedInvocation` | `AgentContext` retains the request, but no canonical, versioned normalization contract is wired into pause | Not proven checkpoint-safe | Define normalization, size limits and sensitive-field policy at the request boundary; do not serialize arbitrary request objects or assume key-name filtering alone removes secrets. |
+| `budget` | Effective `ExecutionBudget` is captured by `AgentExecutionService` and held by `DefaultAgentExecution` | Available in memory; not yet projected into the snapshot | Map only the actual configured limits/deadline with explicit units and null semantics; test round-trip and deadline expiry behavior. |
+| `cursor` | ReAct safe-point callback plus captured `ConversationSnapshot` | Captured and separately checkpoint-bound | Keep descriptive cursor separate from an executable restoration capability; transcript and cursor must be restored together. |
+| `providerModel` | Provider selection occurs in the inference path; execution creation only receives the available provider set | No immutable selected provider/model configuration revision and digest are bound to pause | Capture the actual selected invocation and its authoritative immutable configuration revision/digest; never use provider/model routing IDs as revisions. |
+| `tools` | Tool descriptors and dispatch are owned by tool/catalog and invocation paths | No durable implementation revision, schema digest and invocation outcome ledger are assembled | Capture only catalog-pinned implementation/schema identities and reconcile pending/unknown side effects; an empty list is valid only when the execution proves no tool dependencies were used. |
+
+### Required sequence
+
+1. Keep the existing pause checkpoint descriptive and keep `continuationRestorationAvailable=false`.
+2. Wire authoritative capture for the missing definition, invocation, normalized request, selected provider/model and tool dependency data at their owning boundaries.
+3. Introduce a small Runtime-owned assembly component only after those immutable values can be supplied without reaching into host persistence or live provider/tool instances. It must reject missing required evidence rather than invent defaults.
+4. Assemble schema 3 from those captured values at the quiescent pause safe point; persist it in the existing allow-listed checkpoint metadata codec and validate it against the same lifecycle checkpoint.
+5. Only after an actual continuation entry point restores the transcript/cursor and exact dependencies, change the safe-point capability marker and add restart/negative tests.
+
+This slice is a source-provenance audit and implementation gate, not a claim that continuation has been implemented. The existing `AgentContinuationSnapshot` remains a data contract only. Resume remains fail-closed.
