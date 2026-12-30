@@ -1,5 +1,6 @@
 package tech.kayys.andalus.execution;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -106,6 +107,60 @@ class AgentExecutionServiceResumePreflightTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> AgentExecutionService.requireContinuationSnapshot(checkpoint));
+    }
+
+    @Test
+    void acceptsResumeOnlyForExactTenantAndPrincipalIdentity() {
+        Map<String, Object> ownership = Map.of(
+                "tenantId", "tenant-a",
+                "userId", "user-a",
+                "principalType", "USER",
+                "principalId", "user-a");
+
+        assertDoesNotThrow(() -> AgentExecutionService.verifyResumeIdentity(
+                ownership,
+                AgentCallerContext.user("tenant-a", "user-a", java.util.Set.of(), java.util.Set.of())));
+    }
+
+    @Test
+    void rejectsResumeFromDifferentTenant() {
+        Map<String, Object> ownership = Map.of(
+                "tenantId", "tenant-a",
+                "userId", "user-a",
+                "principalType", "USER",
+                "principalId", "user-a");
+
+        assertThrows(SecurityException.class, () -> AgentExecutionService.verifyResumeIdentity(
+                ownership,
+                AgentCallerContext.user("tenant-b", "user-a", java.util.Set.of(), java.util.Set.of())));
+    }
+
+    @Test
+    void rejectsResumeFromDifferentUserWithinSameTenant() {
+        Map<String, Object> ownership = Map.of(
+                "tenantId", "tenant-a",
+                "userId", "user-a",
+                "principalType", "USER",
+                "principalId", "user-a");
+
+        assertThrows(SecurityException.class, () -> AgentExecutionService.verifyResumeIdentity(
+                ownership,
+                AgentCallerContext.user("tenant-a", "user-b", java.util.Set.of(), java.util.Set.of())));
+    }
+
+    @Test
+    void rejectsAuthenticatedResumeWhenOwnershipMetadataIsMissing() {
+        assertThrows(SecurityException.class, () -> AgentExecutionService.verifyResumeIdentity(
+                Map.of(),
+                AgentCallerContext.user("tenant-a", "user-a", java.util.Set.of(), java.util.Set.of())));
+    }
+
+    @Test
+    void allowsMetadataFreeResumeOnlyForAnonymousTenantlessCompatibilityCaller() {
+        assertDoesNotThrow(() -> AgentExecutionService.verifyResumeIdentity(
+                Map.of(), AgentCallerContext.anonymous(null)));
+        assertThrows(SecurityException.class, () -> AgentExecutionService.verifyResumeIdentity(
+                Map.of(), AgentCallerContext.anonymous("tenant-a")));
     }
 
     private static ExecutionCheckpoint checkpoint(
