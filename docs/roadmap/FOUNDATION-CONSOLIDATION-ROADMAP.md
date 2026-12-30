@@ -773,3 +773,35 @@ Treat these as unresolved producer/publication inconsistencies, not as permissio
 - [ ] Inspect actual package versions for gamelan-plugin-spi and gamelan-sdk-executor-core at both version lines.
 - [ ] Build Andalus and Wayang against the selected exact artifacts using empty Maven local repositories.
 - [ ] Record CI evidence and runtime/CDI discovery tests before extracting AQLI/Gamelan adapters.
+
+### FND-019 — Upstream artifact publication is not a release-quality validation gate
+
+**Status:** Producer workflow configuration inspected; remote package contents and clean consumer resolution remain unverified  
+**Priority:** P0 — release dependency integrity
+
+**Evidence (2026-12-30)**
+
+- AQLI root Gradle publishing config creates Maven publications for Java subprojects, but the inspected publication repository is only mavenLocal(). No remote Maven/GitHub Packages publisher appears in the inspected current workflow tree.
+- Gamelan's Gradle publisher installs JDK 25 and Gradle 9.6.0, publishes with -Pgamelan.version=1.0.0-SNAPSHOT, and explicitly excludes tests with -x test.
+- Gamelan Maven POMs declare 0.1.1 and its Gradle root default is 0.1.0. The Gradle publisher override does not itself prove parity with Maven module artifacts.
+- Producer publication configuration and successful publication are not equivalent to test evidence, package availability, generated-POM correctness, or downstream runtime compatibility.
+
+**Decision**
+
+Do not change Andalus dependency coordinates or versions based on this evidence. Keep AQLI/Gamelan independent. Treat remote AQLI artifact resolution as unproven and Gamelan publication as separate from test validation.
+
+**Remaining work**
+
+- [ ] Establish an authoritative remote publication workflow for AQLI or document a supported alternative distribution contract.
+- [ ] Inspect AQLI generated Maven artifact IDs and POMs for the exact three coordinates used by Andalus.
+- [ ] Ensure Gamelan publication is gated by required successful CI tests; verify repository branch protection/rules and workflow dependencies.
+- [ ] Inspect actual GitHub Packages versions and download generated POMs/checksums for both Gamelan publication lines.
+- [ ] Resolve all required dependencies in empty local Maven repositories and build Andalus plus Wayang against the exact intended artifacts.
+- [ ] Record producer CI and consumer CI evidence independently.
+
+**Acceptance criteria**
+
+- Every external first-party artifact has an authoritative immutable remote publication source and generated metadata.
+- Gamelan publish cannot be mistaken for test validation; required tests are green before release publication.
+- Andalus and Wayang resolve and build against the exact published artifact set from clean repositories.
+- No existing module, API, service registration, or dependency is removed as part of this verification-only phase.
