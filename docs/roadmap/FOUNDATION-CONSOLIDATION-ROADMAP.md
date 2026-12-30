@@ -836,3 +836,18 @@ Do not change Andalus dependency coordinates or versions based on this evidence.
 - [ ] Build all consumers from clean repositories and verify published artifacts.
 
 **Acceptance criteria:** Core boots without AQLI/Gamelan; each adapter installs and registers independently; old public APIs, artifact coordinate and service behavior remain available during migration; no dependency is removed without source/test/effective-model evidence.
+
+
+### FND-021 — Reproducible embedding consumer source inventory
+
+**Status:** Scanner and CI report step added; first verified execution and semantic review pending  
+**Priority:** P1 — compatibility evidence before dependency extraction
+
+- Added `scripts/audit_embedding_consumers.py` to inventory lexical references to `tech.kayys.andalus.embedding` across all main/test Java sources and resources in Memory Runtime and Runtime Core.
+- The report includes per-module file counts, line-level matches, resource references and direct `andalus-embedding` POM declarations in JSON and Markdown formats.
+- Added unit coverage for imports, fully-qualified/textual references, service/resource descriptors, POM declarations and report rendering.
+- Added a report-only CI step; generated output is included in the existing governance artifact upload.
+- The scanner is deliberately not a compiler or Maven resolver. It cannot establish absence of reflection, generated-source, CDI/Jandex or transitive dependency use. The report must be inspected, and the effective model plus clean builds remain separate gates.
+- No dependency, class, module, service descriptor, API, artifact coordinate or version was changed.
+
+**Next:** Obtain a successful CI run and inspect its JSON/Markdown artifacts. Then perform semantic call-site/CDI review and public/protected binary API inventory before considering any dependency or packaging change.
