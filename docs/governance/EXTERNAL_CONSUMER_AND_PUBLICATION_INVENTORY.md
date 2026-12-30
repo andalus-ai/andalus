@@ -174,3 +174,10 @@ The root Gradle build fallback version remains 0.1.0, while Maven POMs remain on
 2. Gamelan: keep tests in a required CI workflow independent of publication; make the publisher depend on successful required CI or enforce equivalent branch protection. Do not rely on -x test publication as test evidence.
 3. For both producers: capture exact artifact IDs, versions, package URLs, generated POMs and checksums; then resolve from an empty Maven local repository in Andalus and Wayang.
 4. Keep all existing coordinates and consumer dependencies unchanged until those gates are met.
+
+
+## Source repository and Maven package owner clarification — 2026-12-30
+
+The active source repository is `andalus-ai/andalus`, but the current root POM publishes release and snapshot artifacts to `https://maven.pkg.github.com/bhangun/andalus`. The root publisher workflow supplies credentials for Maven server id `github` and invokes `./mvnw deploy`; the root POM supplies the destination. The canonical-publication verifier also expects the `bhangun/andalus` endpoint.
+
+Earlier statements in this inventory that described the current package endpoint as `andalus-ai/andalus` were incorrect. Do not migrate the endpoint until actual package versions, downstream consumers, access permissions, generated POMs and clean-repository resolution have been verified. No package inventory or consumer build was performed as part of this documentation correction.

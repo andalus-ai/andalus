@@ -60,7 +60,7 @@ The current two-repository split is a coordination cost, but repository consolid
 
 - The `andalus-ai/andalus` root POM includes `framework` as its first Maven module, before API, Runtime, feature and CLI consumers.
 - The nested `framework/pom.xml` builds Framework modules under the unified root parent.
-- The active root publish workflow builds and deploys Framework and Runtime from the unified reactor to `https://maven.pkg.github.com/andalus-ai/andalus`.
+- The active root publish workflow builds and deploys Framework and Runtime from the unified reactor to `https://maven.pkg.github.com/bhangun/andalus` (the canonical source repository is `andalus-ai/andalus`, but the configured package owner remains `bhangun`).
 - GitHub repository metadata confirms that the former `andalus-ai/andalus-framework` repository is archived and read-only. Attempts to create a branch and update files there were rejected by GitHub.
 - The archived repository still contains a root POM targeting `https://maven.pkg.github.com/andalus-ai/andalus-framework` and a historical publisher workflow with `main` push and manual-dispatch triggers. Because the repository is archived, do not treat that workflow as an editable or supported release path; do not manually dispatch it.
 - Legacy PR #341 and PR #342 remain open in the archived repository. They cannot be merged there; PR #342 is also marked dirty. Their useful policy changes must be revalidated and ported to the active monorepo rather than repaired in the archive.
@@ -565,8 +565,8 @@ Use the existing `andalus-graph` artifact for the graph API contract. Keep graph
 
 **Evidence (2026-12-26)**
 
-- The active monorepo root POM declares both release and snapshot GitHub Packages endpoints as `https://maven.pkg.github.com/andalus-ai/andalus`.
-- The active root `.github/workflows/publish.yml` configures Maven server id `github`, grants `packages: write`, builds the unified reactor and runs `./mvnw deploy`.
+- The active monorepo root POM declares both release and snapshot GitHub Packages endpoints as `https://maven.pkg.github.com/bhangun/andalus`.
+- The active root `.github/workflows/publish.yml` configures Maven server id `github`, grants `packages: write`, builds the unified reactor and runs `./mvnw deploy`; the root POM currently directs that deployment to `https://maven.pkg.github.com/bhangun/andalus`.
 - The archived Framework repository's POM points to a different package endpoint. Its old workflow is not maintainable because the repository is read-only.
 - A source-level policy check is being added to ensure the active root POM and publisher continue to agree and do not reintroduce the archived endpoint.
 
@@ -851,3 +851,23 @@ Do not change Andalus dependency coordinates or versions based on this evidence.
 - No dependency, class, module, service descriptor, API, artifact coordinate or version was changed.
 
 **Next:** Obtain a successful CI run and inspect its JSON/Markdown artifacts. Then perform semantic call-site/CDI review and public/protected binary API inventory before considering any dependency or packaging change.
+
+
+### FND-023 — Source repository and Maven package owner are distinct
+
+**Status:** Current configuration verified; package inventory and migration remain open  
+**Priority:** P0 — release continuity
+
+**Evidence (2026-12-30)**
+
+- The canonical source repository is `andalus-ai/andalus`.
+- The current root POM (version `0.1.2-SNAPSHOT` at inspection) declares both release and snapshot destinations as `https://maven.pkg.github.com/bhangun/andalus`.
+- The root publisher workflow uses Maven server id `github` and invokes `./mvnw deploy`; the root POM determines the destination.
+- `scripts/verify-canonical-publication.py` expects `https://maven.pkg.github.com/bhangun/andalus`, matching the current root POM.
+- PR #48 added `docs/governance/MAVEN-PUBLICATION-OWNERSHIP-CLARIFICATION.md` and was merged as `5b4d4d8677874a92c0a8744aa275b2ff567d8762`.
+
+**Correction:** Earlier roadmap statements that the active publisher currently targets `maven.pkg.github.com/andalus-ai/andalus` were inaccurate. The source repository owner and Maven package owner are distinct.
+
+**Decision:** Preserve the current `bhangun/andalus` endpoint. Do not rename it to `andalus-ai/andalus` merely for naming consistency. First inventory actual package versions, generated POMs, consumer usage and clean-repository resolution; then design a compatibility migration if needed.
+
+**Evidence limits:** No authenticated package inventory, historical artifact download, clean Maven resolution, Wayang consumer build or CI execution was performed for this correction. The empty GitHub Releases API response does not establish absence of tags or package versions. No POM, workflow, coordinate or production module changed.
