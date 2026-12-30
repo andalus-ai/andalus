@@ -52,16 +52,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     @Override
     public Uni<WorkflowRun> createRun(CreateRunRequest request) {
         ensureInitialized();
-        try {
-            requireConfiguredTenant(request.tenantId());
-        } catch (RuntimeException tenantFailure) {
-            return Uni.createFrom().failure(tenantFailure);
-        }
         final Map<String, String> metadataLabels;
         try {
             metadataLabels = toLabels(request.metadata());
-        } catch (IllegalArgumentException invalidMetadata) {
-            return Uni.createFrom().failure(invalidMetadata);
+            requireConfiguredTenant(request.tenantId());
+        } catch (RuntimeException invalidRequest) {
+            return Uni.createFrom().failure(invalidRequest);
         }
 
         return gamelanClient.runs()
