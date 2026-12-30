@@ -1,6 +1,6 @@
 # Andalus Embedding Module
 
-`andalus-embedding-core` provides a reusable embedding layer for modules like RAG and memory.
+The `tech.kayys.andalus:andalus-embedding` artifact provides a reusable embedding layer for modules like RAG and memory.
 
 ## What it includes
 
