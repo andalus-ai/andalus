@@ -286,3 +286,26 @@ The Framework `Provider` contract and `ProviderInvocationContext` should remain 
 Implement provider deployment resolution in Runtime, not in the Framework provider SPI or generic model catalog. The next implementation step is to define the smallest Runtime-owned immutable binding contract and its lifecycle/authorization tests, then adapt one provider execution path without breaking legacy providers. Do not migrate all provider plugins in one change; prove the contract with one additive adapter and retain existing compatibility overloads.
 
 No runtime behavior is changed by this source audit. Continuation restoration remains disabled / fail-closed.
+
+
+## M1.22 OpenAI Runtime provider invocation-credential seam (2026-12-31)
+
+The first concrete provider-side consumption seam is the Runtime-owned `runtime/andalus-runtime-provider` `OpenAiProvider`, not the separate application-scoped OpenAI inference plugin. The Runtime provider has constructor-fixed endpoint, model and API-key fields and sends requests through JDK `HttpClient`; it does not currently expose a per-invocation credential input.
+
+This change adds an additive `streamChatWithCredential(char[] ...)` entry point:
+
+- Existing constructors and `Provider.streamChat(...)` behavior remain unchanged.
+- The new entry point accepts a caller-owned, invocation-scoped character buffer and overwrites that buffer in a `finally` block on validation, request construction, transport, callback, and normal completion paths.
+- The per-call credential is not assigned to the provider's instance fields or shared configuration map.
+- The JDK HTTP header API requires a `String`; the temporary header value therefore cannot be explicitly zeroized. Its lifetime is bounded to the blocking stream invocation and it is not retained in provider instance state.
+- The caller remains responsible for acquiring and closing the governing secret lease. The buffer cleanup method is not itself a lease implementation or authorization boundary.
+
+Focused tests verify buffer clearing when credential validation or request URI construction fails.
+
+### Explicit boundary / remaining work
+
+This is a provider-side consumption primitive only. It does not resolve a tenant deployment, authorize a principal, acquire a secret lease, or connect the ReAct execution path to a binding resolver. It does not change the separate `OpenAiCloudProvider` inference plugin, whose mutable application-scoped configuration remains outside this first adapter proof.
+
+Before wiring Runtime resolution, the next implementation must establish a trusted per-invocation lease contract and ensure the provider stream's completion/cancellation controls lease closure. Endpoint and model selection also remain constructor-fixed in this provider; an immutable deployment binding must supply those values without mutating the shared instance.
+
+No fallback to environment credentials, request metadata, or a latest deployment is introduced by this change. Continuation restoration remains disabled / fail-closed.
