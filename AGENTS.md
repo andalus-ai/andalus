@@ -761,4 +761,31 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Runtime validates the supplied revision's tenant against the trusted caller and its definition ID against `AgentDefinition.identity().id()`. Keep legacy creation overloads source-compatible.
 - Persist only the allow-listed revision coordinate in lifecycle metadata. Do not treat that metadata alone as a complete continuation snapshot or authorization grant.
 - Wayang's `RevisionReference` conversion belongs in `wayang-adapter-andalus`; its `DefinitionStore`, canonicalization and historical lookup must remain host-owned.
-- REST `RuntimeAgentClient` supports the additive `RevisionAwareAgentDefinitionResolver` capability while preserving the original functional `AgentDefinitionResolver` contract; host implementations must capture the revision in the same authorized lookup. The generic Wayang workflow invoker remains a separate integration path and must not be described as wired until it explicitly propagates the revision to its execution owner.
+- REST `RuntimeAgentClient` and the generic Wayang workflow invoker are separate integration paths. Do not claim either is wired until each explicitly propagates the revision to its execution owner.
+## Optional Jakarta Agentic AI Quarkus extension
+
+- Keep Jakarta Agentic AI support isolated in `runtime/andalus-jakarta-agentic-ai` and its deployment module. Do not add the Jakarta API to Framework or the default Runtime distribution.
+- Use Quarkus build-time extension APIs and the combined Jandex index for discovery. Do not use CDI Portable Extensions or reflective classpath scanning.
+- Fail Quarkus augmentation with class-and-method-specific diagnostics for invalid annotated agent declarations; do not defer structural errors until the first event.
+- Preserve Jakarta's inherited phase-method and override semantics when building effective agent metadata.
+- Every discovery/validation change must include Jandex-focused unit tests and a Quarkus `QuarkusExtensionTest` that proves the deployment build step runs against an application archive.
+- Treat the pinned Jakarta Agentic AI 1.0.0-RC1 API and specification as draft inputs. Do not claim final-specification or TCK compatibility without running the corresponding TCK.
+- Keep trigger observer generation, phase invocation, LLM adaptation, and workflow context lifecycle as separate implementation increments. Do not introduce a second general-purpose workflow engine.
+## Embedding compatibility surface guardrails
+
+- The current artifact coordinate is `tech.kayys.andalus:andalus-embedding`; do not use the former README wording `andalus-embedding-core` as an artifact coordinate.
+- Preserve the public `tech.kayys.andalus.embedding` API used by Knowledge and RAG. Knowledge consumes `EmbeddingProvider` directly, not only `EmbeddingService`.
+- Keep AQLI provider and Gamelan executor references out of neutral core. CDI `Instance<T>` does not erase compile-time dependency or class-linkage requirements.
+- Preserve and test both service contracts: Andalus `NodeProvider` and Gamelan `NodeExecutor`. Never leave a descriptor pointing to a class whose optional dependency is absent.
+- Both `runtime/andalus-memory-runtime` and `runtime/andalus-runtime-core` currently declare `andalus-embedding` directly in their POMs. Preserve both edges until complete main/test source scans and effective dependency evidence establish whether either is redundant; Memory's focused implementation using a separate local SPI is not sufficient proof of an unused dependency.
+- Before extraction, capture public/protected binary signatures and test CDI startup with no adapters, each adapter independently, and both together.
+- Keep migration additive; do not delete existing classes, modules, service registrations or public APIs without explicit approval and consumer-tested migration.
+
+
+## Embedding consumer source-scan guardrails
+
+- Run `python3 scripts/audit_embedding_consumers.py --output-dir governance-reports` when reviewing the Memory Runtime or Runtime Core `andalus-embedding` dependency.
+- Inspect every line-level match in the generated JSON/Markdown report; lexical matches may be comments or documentation and require semantic review.
+- Treat a zero-match report as incomplete evidence, never proof of no usage. Generated sources, reflection, CDI/Jandex discovery, transitive dependencies, and external consumers require separate checks.
+- Keep the scanner report-only. Do not turn source-match counts into an automatic dependency-removal or build-failure rule.
+- Preserve both direct dependencies until the scan, semantic review, effective Maven model and clean consumer builds jointly justify a change.
