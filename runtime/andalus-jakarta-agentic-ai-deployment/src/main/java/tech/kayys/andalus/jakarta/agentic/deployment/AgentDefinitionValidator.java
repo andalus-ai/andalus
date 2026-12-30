@@ -39,6 +39,7 @@ final class AgentDefinitionValidator {
     private static final Set<DotName> PHASE_ANNOTATION_SET = Set.copyOf(PHASE_ANNOTATIONS);
     private static final DotName OBJECT = DotName.createSimple(Object.class.getName());
     private static final DotName THROWABLE = DotName.createSimple(Throwable.class.getName());
+    private static final DotName STRING = DotName.createSimple(String.class.getName());
 
     /**
      * JDK exception hierarchy edges commonly absent from an application index.
@@ -310,7 +311,7 @@ final class AgentDefinitionValidator {
             if (THROWABLE.equals(currentName)) {
                 return true;
             }
-            if (OBJECT.equals(currentName)) {
+            if (OBJECT.equals(currentName) || STRING.equals(currentName)) {
                 return false;
             }
 
