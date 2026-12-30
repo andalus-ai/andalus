@@ -154,7 +154,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals(1, providerInvocationRecords.size());
         assertTrue(providerInvocationRecords.get(0) instanceof Map<?, ?>);
         Map<?, ?> providerInvocation = (Map<?, ?>) providerInvocationRecords.get(0);
-        assertEquals("pause-conversation-snapshot", providerInvocation.get("providerId"));
+        assertEquals("openai", providerInvocation.get("providerId"));
         assertEquals("exec-conversation-snapshot", providerInvocation.get("executionId"));
         assertFalse(((String) providerInvocation.get("invocationId")).isBlank());
         assertFalse(((String) providerInvocation.get("modelId")).isBlank());
