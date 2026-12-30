@@ -110,6 +110,17 @@ class AgentDefinitionValidatorTest {
         assertEquals("onInheritedEvent", agents.get(0).triggerMethodName());
     }
 
+    @Test
+    void unannotatedGenericOverrideSuppressesInheritedPhaseMethod() throws IOException {
+        Index index = Index.of(GenericTriggerBase.class, GenericOverrideAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("expected exactly one effective @Trigger"));
+    }
+
     @Agent
     static class ValidAgent {
         @Trigger
@@ -195,6 +206,19 @@ class AgentDefinitionValidatorTest {
         @Override
         @Trigger
         public void onInheritedEvent(String event) {
+        }
+    }
+
+    static class GenericTriggerBase<T> {
+        @Trigger
+        public void onGenericEvent(T event) {
+        }
+    }
+
+    @Agent
+    static class GenericOverrideAgent extends GenericTriggerBase<String> {
+        @Override
+        public void onGenericEvent(String event) {
         }
     }
 }
