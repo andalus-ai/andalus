@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import pathlib
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-import subprocess
 
-import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from capture_embedding_bytecode_api import capture
 
@@ -22,13 +22,16 @@ class BytecodeApiCaptureTest(unittest.TestCase):
             (classes / "tech/example/Api.class").write_bytes(b"compiled")
             (classes / "module-info.class").write_bytes(b"module")
 
-            completed = subprocess.CompletedProcess(
+            version = subprocess.CompletedProcess(
+                args=["javap", "-version"], returncode=0, stdout="25", stderr=""
+            )
+            listing = subprocess.CompletedProcess(
                 args=["javap"], returncode=0,
                 stdout="public class tech.example.Api {\n  public void run();\n    descriptor: ()V\n}",
                 stderr="",
             )
             with patch("capture_embedding_bytecode_api.shutil.which", return_value="/usr/bin/javap"), \
-                 patch("capture_embedding_bytecode_api.subprocess.run", return_value=completed) as run:
+                 patch("capture_embedding_bytecode_api.subprocess.run", side_effect=[version, listing]) as run:
                 manifest = capture(classes, output)
 
             self.assertEqual(manifest["class_count"], 1)
@@ -53,11 +56,14 @@ class BytecodeApiCaptureTest(unittest.TestCase):
             classes = root / "classes"
             classes.mkdir()
             (classes / "Broken.class").write_bytes(b"bad")
-            completed = subprocess.CompletedProcess(
+            version = subprocess.CompletedProcess(
+                args=["javap", "-version"], returncode=0, stdout="25", stderr=""
+            )
+            failure = subprocess.CompletedProcess(
                 args=["javap"], returncode=1, stdout="", stderr="class not found"
             )
             with patch("capture_embedding_bytecode_api.shutil.which", return_value="/usr/bin/javap"), \
-                 patch("capture_embedding_bytecode_api.subprocess.run", return_value=completed):
+                 patch("capture_embedding_bytecode_api.subprocess.run", side_effect=[version, failure]):
                 with self.assertRaisesRegex(RuntimeError, "javap_failures"):
                     capture(classes, root / "reports")
             self.assertFalse((root / "reports/embedding-bytecode-api.txt").exists())
