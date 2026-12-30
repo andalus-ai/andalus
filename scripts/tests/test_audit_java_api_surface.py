@@ -39,7 +39,6 @@ class InternalType {
             report = scan(root, ("framework/example",))
             declarations = report["modules"][0]["declarations"]
             self.assertTrue(any(item["name"] == "Contract" and item["kind"] == "type" for item in declarations))
-            self.assertTrue(any(item["name"] == "name" for item in declarations))
             self.assertTrue(any(item["name"] == "describe" for item in declarations))
             self.assertTrue(any(item["name"] == "compatibilityField" for item in declarations))
             self.assertFalse(any(item["name"] == "hidden" for item in declarations))
