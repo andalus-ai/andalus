@@ -120,6 +120,19 @@ class AgentGamelanServiceWorkflowFacadeTest {
         verifyNoInteractions(facade);
     }
 
+    @Test
+    void explicitTenantCreationRequiresTenantId() {
+        AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
+        AgentGamelanService service = service(facade);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                service.createAndStartWorkflow("agent-a", "workflow-a", " ", Map.of())
+                        .await().indefinitely())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("tenantId");
+        verifyNoInteractions(facade);
+    }
+
     private static AgentGamelanService service(AgentWorkflowFacade facade) {
         AgentGamelanService service = new AgentGamelanService();
         service.logger = mock(Logger.class);
