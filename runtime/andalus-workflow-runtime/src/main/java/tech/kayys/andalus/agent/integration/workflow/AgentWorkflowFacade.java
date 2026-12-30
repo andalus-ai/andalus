@@ -54,6 +54,7 @@ public class AgentWorkflowFacade {
             Map<String, Object> inputs) {
         requireAgentId(agentId);
         requireWorkflowId(workflowId);
+        String tenantId = requireTenantId();
         Map<String, Object> enrichedInputs = new HashMap<>(inputs == null ? Map.of() : inputs);
         enrichedInputs.put("_agentId", agentId);
         String initiatedAt = Instant.now().toString();
@@ -70,7 +71,7 @@ public class AgentWorkflowFacade {
                 })
                 .flatMap(finalInputs -> workflowService.createAndStart(
                         workflowId,
-                        requireTenantId(),
+                        tenantId,
                         null,
                         finalInputs,
                         Map.of("agentId", agentId, "initiatedAt", initiatedAt)))
@@ -99,27 +100,27 @@ public class AgentWorkflowFacade {
     }
 
     public Uni<RunResponse> start(WorkflowRunId runId, Map<String, Object> inputs) {
-        return workflowService.start(requireRunId(runId), inputs);
+        return workflowService.start(requireTenantScopedRunId(runId), inputs);
     }
 
     public Uni<RunStatus> status(WorkflowRunId runId) {
-        return workflowService.status(requireRunId(runId));
+        return workflowService.status(requireTenantScopedRunId(runId));
     }
 
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunHistory> history(WorkflowRunId runId) {
-        return workflowService.history(requireRunId(runId));
+        return workflowService.history(requireTenantScopedRunId(runId));
     }
 
     public Uni<RunResponse> suspend(WorkflowRunId runId, String reason) {
-        return workflowService.suspend(requireRunId(runId), reason);
+        return workflowService.suspend(requireTenantScopedRunId(runId), reason);
     }
 
     public Uni<RunResponse> resume(WorkflowRunId runId, Map<String, Object> resumeData) {
-        return workflowService.resume(requireRunId(runId), resumeData);
+        return workflowService.resume(requireTenantScopedRunId(runId), resumeData);
     }
 
     public Uni<RunResponse> cancel(WorkflowRunId runId, String reason) {
-        return workflowService.cancel(requireRunId(runId), reason);
+        return workflowService.cancel(requireTenantScopedRunId(runId), reason);
     }
 
     public Uni<RunResponse> signal(WorkflowRunId runId, String signalName, Map<String, Object> signalData) {
@@ -127,7 +128,7 @@ public class AgentWorkflowFacade {
             return Uni.createFrom().failure(new IllegalArgumentException("signalName must not be blank"));
         }
         return workflowService.signal(
-                requireRunId(runId),
+                requireTenantScopedRunId(runId),
                 new Signal(signalName, signalData == null
                         ? Map.of()
                         : Collections.unmodifiableMap(new HashMap<>(signalData))));
@@ -209,6 +210,17 @@ public class AgentWorkflowFacade {
             throw new IllegalStateException("WorkflowTenantContext returned a blank tenant identifier");
         }
         return tenantId;
+    }
+
+    /**
+     * Requires an authenticated tenant before accepting run-ID operations.
+     *
+     * <p>The current WorkflowBackend lifecycle SPI does not carry tenantId;
+     * backend-level tenant binding remains an explicit follow-up requirement.</p>
+     */
+    private WorkflowRunId requireTenantScopedRunId(WorkflowRunId runId) {
+        requireTenantId();
+        return requireRunId(runId);
     }
 
     private static WorkflowRunId requireRunId(WorkflowRunId runId) {
