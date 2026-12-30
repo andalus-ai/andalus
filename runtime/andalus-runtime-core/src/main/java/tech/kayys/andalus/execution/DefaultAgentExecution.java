@@ -33,6 +33,7 @@ import tech.kayys.andalus.execution.event.EventLedger;
 import tech.kayys.andalus.execution.event.ExecutionEvent;
 import tech.kayys.andalus.execution.event.ExecutionEventType;
 import tech.kayys.andalus.provider.Provider;
+import tech.kayys.andalus.provider.ProviderInvocationContext;
 import tech.kayys.andalus.provider.ConversationSnapshot;
 import tech.kayys.andalus.provider.routing.InferencePlan;
 import tech.kayys.andalus.provider.routing.InferencePolicy;
@@ -54,6 +55,7 @@ import tech.kayys.andalus.model.catalog.ModelOrchestrationMetrics;
 public class DefaultAgentExecution implements AgentExecution {
 
     private static final Logger LOGGER = Logger.getLogger(DefaultAgentExecution.class.getName());
+    static final String PROVIDER_INVOCATIONS_METADATA_KEY = "andalus.runtime.provider-invocations";
     private static final Executor AGENT_POOL =
         Executors.newVirtualThreadPerTaskExecutor();
 
@@ -68,6 +70,9 @@ public class DefaultAgentExecution implements AgentExecution {
     private final AgentToolExecutor toolExecutor;
     /** Providers resolved from CDI — may be empty when running without a provider. */
     private final List<Provider> providers;
+    /** Immutable provider-call identities observed during this execution; captured at pause safe points. */
+    private final List<ProviderInvocationContext> providerInvocations =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
     
     // Phase 4 components (fully CDI-injected via AgentExecutionService)
     private final tech.kayys.andalus.provider.ModelRouter modelRouter;
@@ -521,6 +526,7 @@ public class DefaultAgentExecution implements AgentExecution {
             .build();
 
         if (reactAgent instanceof tech.kayys.andalus.agent.react.BaseReActAgent baseReActAgent) {
+            baseReActAgent.setProviderInvocationObserver(providerInvocations::add);
             baseReActAgent.setPauseBridge(new tech.kayys.andalus.agent.react.BaseReActAgent.PauseBridge() {
                 @Override
                 public boolean tryBeginProviderOperation() {
@@ -888,6 +894,11 @@ public class DefaultAgentExecution implements AgentExecution {
                             null);
             metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
                     reactCursor.toMetadataValue());
+            metadata.put(PROVIDER_INVOCATIONS_METADATA_KEY, java.util.Map.of(
+                    "schemaVersion", 1,
+                    "invocations", providerInvocations.stream()
+                            .map(DefaultAgentExecution::providerInvocationMetadata)
+                            .toList()));
             putHostDefinitionRevisionMetadata(metadata);
 
             ExecutionCheckpoint pausedCheckpoint = new ExecutionCheckpoint(
@@ -978,6 +989,17 @@ public class DefaultAgentExecution implements AgentExecution {
                 }
             }
         }
+    }
+
+    private static java.util.Map<String, Object> providerInvocationMetadata(
+            ProviderInvocationContext invocation) {
+        return java.util.Map.of(
+                "providerId", invocation.providerId(),
+                "modelId", invocation.modelId().orElse(""),
+                "modelRevision", invocation.modelRevision().orElse(""),
+                "executionId", invocation.executionId().orElse(""),
+                "invocationId", invocation.invocationId(),
+                "startedAt", invocation.startedAt().toString());
     }
 
     private static AgentToolExecutionContext defaultToolExecutionContext(
