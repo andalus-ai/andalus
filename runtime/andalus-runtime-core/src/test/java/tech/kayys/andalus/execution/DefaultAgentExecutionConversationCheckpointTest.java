@@ -147,7 +147,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertNotNull(rawProviderInvocations);
         assertTrue(rawProviderInvocations instanceof Map<?, ?>);
         Map<?, ?> providerInvocationEnvelope = (Map<?, ?>) rawProviderInvocations;
-        assertEquals(1, providerInvocationEnvelope.get("schemaVersion"));
+        assertEquals(2, providerInvocationEnvelope.get("schemaVersion"));
         assertTrue(providerInvocationEnvelope.get("invocations") instanceof List<?>);
         List<?> providerInvocationRecords = (List<?>) providerInvocationEnvelope.get("invocations");
         assertEquals(1, providerInvocationRecords.size());
