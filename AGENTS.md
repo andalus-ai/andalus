@@ -768,3 +768,8 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 
 - Do not set `continuationRestorationAvailable=true` or persist a partial `AgentContinuationSnapshot`. Before schema-3 assembly, capture every required immutable field from its authoritative owner; do not substitute execution IDs for invocation IDs, host document digests for mapped Runtime digests, routing IDs for provider/model revisions, or descriptors for tool implementation revisions.
 - Keep pause transcript and cursor metadata descriptive until a real continuation entry point restores both with exact dependencies. The schema DTO existing in source does not mean the pause writer produces a complete executable snapshot.
+
+
+
+- Keep the three identity scopes distinct: execution ID, inbound request ID, and per-provider-stream invocation ID. `BaseReActAgent` currently creates a fresh provider-call UUID per stream and supplies no model revision; do not use that UUID as the enclosing continuation invocation ID or treat provider/model routing IDs as immutable configuration pins.
+- Any provider invocation observer must be additive and preserve the existing Provider streaming API. Persist provider-call records as child operations; do not retain only the last ReAct round or persist live provider instances/credentials.
