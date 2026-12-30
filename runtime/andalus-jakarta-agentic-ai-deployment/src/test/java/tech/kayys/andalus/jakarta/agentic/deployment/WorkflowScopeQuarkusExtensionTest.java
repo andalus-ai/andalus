@@ -1,5 +1,7 @@
 package tech.kayys.andalus.jakarta.agentic.deployment;
 
+import java.util.UUID;
+
 import io.quarkus.test.QuarkusExtensionTest;
 
 import jakarta.enterprise.context.ContextNotActiveException;
@@ -11,8 +13,9 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 
 import tech.kayys.andalus.jakarta.agentic.context.WorkflowScopeController;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -29,24 +32,26 @@ class WorkflowScopeQuarkusExtensionTest {
 
         assertFalse(bean.isUnsatisfied());
 
-        WorkflowScopedTestBean outerInstance;
+        WorkflowScopedTestBean workflowBean;
+        UUID outerInstanceId;
         try (WorkflowScopeController.Scope outer = WorkflowScopeController.activate()) {
-            outerInstance = bean.get();
-            assertSame(outerInstance, bean.get());
+            workflowBean = bean.get();
+            outerInstanceId = workflowBean.instanceId();
+            assertSame(workflowBean, bean.get());
 
             try (WorkflowScopeController.Scope nested = WorkflowScopeController.activate()) {
-                WorkflowScopedTestBean nestedInstance = bean.get();
-                assertNotSame(outerInstance, nestedInstance);
-                assertSame(nestedInstance, bean.get());
+                assertSame(workflowBean, bean.get());
+                assertNotEquals(outerInstanceId, bean.get().instanceId());
             }
 
-            assertSame(outerInstance, bean.get());
+            assertSame(workflowBean, bean.get());
+            assertEquals(outerInstanceId, bean.get().instanceId());
         }
 
         assertThrows(ContextNotActiveException.class, bean::get);
 
         try (WorkflowScopeController.Scope next = WorkflowScopeController.activate()) {
-            assertNotSame(outerInstance, bean.get());
+            assertNotEquals(outerInstanceId, bean.get().instanceId());
         }
     }
 }

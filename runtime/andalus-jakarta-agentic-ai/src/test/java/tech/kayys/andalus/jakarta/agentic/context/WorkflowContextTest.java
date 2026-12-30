@@ -3,6 +3,7 @@ package tech.kayys.andalus.jakarta.agentic.context;
 import jakarta.enterprise.context.ContextNotActiveException;
 import jakarta.enterprise.context.spi.Contextual;
 import jakarta.enterprise.context.spi.CreationalContext;
+import io.quarkus.arc.InjectableContext;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +19,19 @@ class WorkflowContextTest {
     void contextIsInactiveOutsideWorkflow() {
         assertFalse(context.isActive());
         assertThrows(ContextNotActiveException.class, () -> context.get(contextual(new AtomicInteger())));
+    }
+
+    @Test
+    void exposesInvalidatableArcContextStateOnlyWhileWorkflowIsActive() {
+        assertThrows(ContextNotActiveException.class, context::getState);
+
+        InjectableContext.ContextState state;
+        try (WorkflowScopeController.Scope ignored = WorkflowScopeController.activate()) {
+            state = context.getState();
+            assertTrue(state.isValid());
+        }
+
+        assertFalse(state.isValid());
     }
 
     @Test
@@ -52,9 +66,10 @@ class WorkflowContextTest {
             try (WorkflowScopeController.Scope inner = WorkflowScopeController.activate()) {
                 Object innerInstance = context.get(contextual, creationalContext());
                 assertNotSame(outerInstance, innerInstance);
-                assertEquals(1, destroys.get());
+                assertEquals(0, destroys.get());
             }
 
+            assertEquals(1, destroys.get());
             assertSame(outerInstance, context.get(contextual, creationalContext()));
             assertEquals(1, destroys.get());
         }
@@ -161,6 +176,20 @@ class WorkflowContextTest {
         assertEquals("expected fatal test failure", failure.getMessage());
         assertEquals(2, destroyed.get());
         assertFalse(context.isActive());
+    }
+
+    private static Contextual<Object> recordingContextual(String name, java.util.List<String> order) {
+        return new Contextual<>() {
+            @Override
+            public Object create(CreationalContext<Object> creationalContext) {
+                return new Object();
+            }
+
+            @Override
+            public void destroy(Object instance, CreationalContext<Object> creationalContext) {
+                order.add(name);
+            }
+        };
     }
 
     private static Contextual<Object> contextual(AtomicInteger creates) {
