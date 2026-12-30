@@ -34,6 +34,8 @@ class DefaultAgentExecutionConversationCheckpointTest {
     private static final String CURSOR_KEY = AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY;
     private static final String HOST_REVISION_KEY =
             AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY;
+    private static final String PROVIDER_INVOCATIONS_KEY =
+            DefaultAgentExecution.PROVIDER_INVOCATIONS_METADATA_KEY;
 
     @Test
     void pauseCheckpointContainsTheExactQuiescedConversationTranscript() throws Exception {
@@ -137,5 +139,23 @@ class DefaultAgentExecutionConversationCheckpointTest {
                 checkpoint.metadata().get(AgentContinuationSnapshot.DEFINITION_RESOURCE_ID_METADATA_KEY));
         // Preserve the pre-existing workspace-facing identifier contract.
         assertEquals(definition.id().value().asString(), checkpoint.metadata().get("agentId"));
+
+        Object rawProviderInvocations = checkpoint.metadata().get(PROVIDER_INVOCATIONS_KEY);
+        assertNotNull(rawProviderInvocations);
+        assertTrue(rawProviderInvocations instanceof Map<?, ?>);
+        Map<?, ?> providerInvocationEnvelope = (Map<?, ?>) rawProviderInvocations;
+        assertEquals(1, providerInvocationEnvelope.get("schemaVersion"));
+        assertTrue(providerInvocationEnvelope.get("invocations") instanceof List<?>);
+        List<?> providerInvocationRecords = (List<?>) providerInvocationEnvelope.get("invocations");
+        assertEquals(1, providerInvocationRecords.size());
+        assertTrue(providerInvocationRecords.get(0) instanceof Map<?, ?>);
+        Map<?, ?> providerInvocation = (Map<?, ?>) providerInvocationRecords.get(0);
+        assertEquals("pause-conversation-snapshot", providerInvocation.get("providerId"));
+        assertEquals("exec-conversation-snapshot", providerInvocation.get("executionId"));
+        assertFalse(((String) providerInvocation.get("invocationId")).isBlank());
+        assertFalse(((String) providerInvocation.get("modelId")).isBlank());
+        assertEquals("", providerInvocation.get("modelRevision"),
+                "unknown model revision must remain explicit rather than inferred");
+        assertTrue(providerInvocation.get("startedAt") instanceof String);
     }
 }
