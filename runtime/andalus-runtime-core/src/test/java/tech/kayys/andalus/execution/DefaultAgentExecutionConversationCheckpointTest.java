@@ -117,7 +117,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals(ExecutionStatus.PAUSED, execution.status());
         assertFalse(active.isDone(), "paused execution must not complete as if it had finished");
         ExecutionCheckpoint checkpoint = execution.executionCheckpointStore()
-                .load("exec-conversation-snapshot").orElseThrow();
+                .load("tenant-a", "exec-conversation-snapshot").orElseThrow();
         Object rawSnapshot = checkpoint.metadata().get(CONVERSATION_KEY);
         assertNotNull(rawSnapshot);
 

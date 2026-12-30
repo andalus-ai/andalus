@@ -138,19 +138,33 @@ class EncodedExecutionCheckpointStoreTest {
     }
 
     private static final class InMemoryValueStore implements ExecutionCheckpointValueStore {
-        private final Map<String, List<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue>> data =
+        private final Map<ExecutionKey, List<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue>> data =
                 new HashMap<>();
         private final List<Object> raw = new ArrayList<>();
 
         @Override
         public void save(ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue checkpoint) {
+            save(ExecutionCheckpointStore.LEGACY_TENANT_ID, checkpoint);
+        }
+
+        @Override
+        public void save(
+                String tenantId, ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue checkpoint) {
             raw.add(checkpoint);
-            data.computeIfAbsent(checkpoint.executionId(), ignored -> new ArrayList<>()).add(checkpoint);
+            data.computeIfAbsent(new ExecutionKey(tenantId, checkpoint.executionId()),
+                    ignored -> new ArrayList<>()).add(checkpoint);
         }
 
         @Override
         public Optional<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> loadLatest(String executionId) {
-            List<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> history = data.get(executionId);
+            return loadLatest(ExecutionCheckpointStore.LEGACY_TENANT_ID, executionId);
+        }
+
+        @Override
+        public Optional<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> loadLatest(
+                String tenantId, String executionId) {
+            List<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> history =
+                    data.get(new ExecutionKey(tenantId, executionId));
             return history == null || history.isEmpty()
                     ? Optional.empty() : Optional.of(history.get(history.size() - 1));
         }
@@ -158,18 +172,38 @@ class EncodedExecutionCheckpointStoreTest {
         @Override
         public Optional<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> load(
                 String executionId, String checkpointId) {
-            return data.getOrDefault(executionId, List.of()).stream()
+            return load(ExecutionCheckpointStore.LEGACY_TENANT_ID, executionId, checkpointId);
+        }
+
+        @Override
+        public Optional<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> load(
+                String tenantId, String executionId, String checkpointId) {
+            return data.getOrDefault(new ExecutionKey(tenantId, executionId), List.of()).stream()
                     .filter(value -> value.checkpointId().equals(checkpointId)).findFirst();
         }
 
         @Override
         public List<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> history(String executionId) {
-            return List.copyOf(data.getOrDefault(executionId, List.of()));
+            return history(ExecutionCheckpointStore.LEGACY_TENANT_ID, executionId);
+        }
+
+        @Override
+        public List<ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue> history(
+                String tenantId, String executionId) {
+            return List.copyOf(data.getOrDefault(new ExecutionKey(tenantId, executionId), List.of()));
         }
 
         @Override
         public void delete(String executionId) {
-            data.remove(executionId);
+            delete(ExecutionCheckpointStore.LEGACY_TENANT_ID, executionId);
+        }
+
+        @Override
+        public void delete(String tenantId, String executionId) {
+            data.remove(new ExecutionKey(tenantId, executionId));
+        }
+
+        private record ExecutionKey(String tenantId, String executionId) {
         }
     }
 }
