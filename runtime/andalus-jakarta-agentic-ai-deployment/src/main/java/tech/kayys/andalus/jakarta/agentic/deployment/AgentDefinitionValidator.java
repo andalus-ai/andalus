@@ -32,6 +32,7 @@ final class AgentDefinitionValidator {
     private static final DotName ACTION = DotName.createSimple("jakarta.ai.agent.Action");
     private static final DotName OUTCOME = DotName.createSimple("jakarta.ai.agent.Outcome");
     private static final DotName ON_EXCEPTION = DotName.createSimple("jakarta.ai.agent.OnException");
+    private static final DotName PRIORITY = DotName.createSimple("jakarta.annotation.Priority");
 
     private static final List<DotName> PHASE_ANNOTATIONS =
             List.of(TRIGGER, DECISION, ACTION, OUTCOME, ON_EXCEPTION);
@@ -75,6 +76,7 @@ final class AgentDefinitionValidator {
             for (MethodInfo method : phaseMethods) {
                 validateMethod(agentClass, method, errors);
             }
+            validateExecutionOrdering(agentClass, phaseMethods, errors);
 
             if (triggers.size() == 1 && triggers.get(0).parametersCount() == 1) {
                 MethodInfo trigger = triggers.get(0);
@@ -188,6 +190,56 @@ final class AgentDefinitionValidator {
         return methods.stream()
                 .filter(method -> declaredPhaseAnnotations(method).contains(annotation))
                 .toList();
+    }
+
+    /**
+     * Enforces the RC1 consistency rule across the combined Decision/Action
+     * sequence. Jandex exposes explicitly written annotation members; an
+     * omitted default order is therefore distinguishable from order=0.
+     */
+    private static void validateExecutionOrdering(
+            ClassInfo agentClass,
+            List<MethodInfo> phaseMethods,
+            List<String> errors) {
+        List<MethodInfo> orderedPhases = phaseMethods.stream()
+                .filter(method -> {
+                    List<DotName> phases = declaredPhaseAnnotations(method);
+                    return phases.contains(DECISION) || phases.contains(ACTION);
+                })
+                .toList();
+
+        boolean explicitOrderingUsed = orderedPhases.stream()
+                .anyMatch(AgentDefinitionValidator::hasExplicitOrdering);
+        if (!explicitOrderingUsed) {
+            return;
+        }
+
+        for (MethodInfo method : orderedPhases) {
+            if (!hasExplicitOrdering(method)) {
+                errors.add(agentClass.name() + "#" + method.name()
+                        + ": every @Decision/@Action method must declare either "
+                        + "@Priority or an explicit order when any method is explicitly ordered");
+            }
+        }
+    }
+
+    private static boolean hasExplicitOrdering(MethodInfo method) {
+        return hasMethodAnnotation(method, PRIORITY)
+                || hasExplicitOrder(method, DECISION)
+                || hasExplicitOrder(method, ACTION);
+    }
+
+    private static boolean hasExplicitOrder(MethodInfo method, DotName phaseAnnotation) {
+        return method.annotations().stream()
+                .filter(annotation -> annotation.target().kind() == AnnotationTarget.Kind.METHOD)
+                .filter(annotation -> annotation.name().equals(phaseAnnotation))
+                .anyMatch(annotation -> annotation.value("order") != null);
+    }
+
+    private static boolean hasMethodAnnotation(MethodInfo method, DotName annotationName) {
+        return method.annotations().stream()
+                .anyMatch(annotation -> annotation.target().kind() == AnnotationTarget.Kind.METHOD
+                        && annotation.name().equals(annotationName));
     }
 
     private static void validateMethod(ClassInfo agentClass, MethodInfo method, List<String> errors) {
