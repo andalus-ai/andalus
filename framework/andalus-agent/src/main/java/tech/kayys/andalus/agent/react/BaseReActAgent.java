@@ -58,6 +58,8 @@ public abstract class BaseReActAgent implements Agent {
 
     /** Optional cooperative pause gate supplied by the owning Runtime execution. */
     protected PauseBridge pauseBridge;
+    /** Optional observer for each provider stream invocation; never receives provider instances or credentials. */
+    protected Consumer<ProviderInvocationContext> providerInvocationObserver;
 
     /** Execution ID used for checkpoint keys. */
     protected String executionId;
@@ -206,6 +208,9 @@ public abstract class BaseReActAgent implements Agent {
                 java.util.Optional.ofNullable(executionId).filter(value -> !value.isBlank()),
                 java.util.UUID.randomUUID().toString(),
                 java.time.Instant.now());
+        if (providerInvocationObserver != null) {
+            providerInvocationObserver.accept(invocation);
+        }
         tech.kayys.andalus.provider.ProviderStreamHandle stream =
                 provider.streamChatCancellable(invocation, messages, prompt, toolSpecs, temperature, maxTokens, event -> {
                     if (!isCancellationRequested()) {
@@ -278,6 +283,11 @@ public abstract class BaseReActAgent implements Agent {
 
     public void setPauseBridge(PauseBridge pauseBridge) {
         this.pauseBridge = pauseBridge;
+    }
+
+    /** Registers an optional observer invoked once for each provider stream attempt. */
+    public void setProviderInvocationObserver(Consumer<ProviderInvocationContext> observer) {
+        this.providerInvocationObserver = observer;
     }
 
     public void setListeners(List<AgentListener> listeners) {
