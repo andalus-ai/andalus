@@ -1074,3 +1074,29 @@ The provider-model field is also not ready to populate: the current call site kn
 5. Add tests proving distinct provider-call IDs across rounds, correct execution association, observer behavior on stream success/failure/cancellation, and no accidental persistence of credentials or mutable provider objects.
 
 This audit does not add a provider revision registry or make provider configuration reconstructible. It identifies the exact capture seam and identity semantics needed before that implementation can be safe. Resume remains fail-closed.
+
+
+
+## M1.16 capture provider-call identities at the pause safe point (2026-12-30)
+
+The first narrow implementation slice now connects the existing provider-call identity to the Runtime lifecycle without changing the Provider streaming contract:
+
+- `BaseReActAgent` exposes an optional `Consumer<ProviderInvocationContext>` observer. Existing users that do not register an observer retain the same behavior.
+- The observer receives the exact immutable context created for each provider stream, immediately before dispatch. It receives no provider instance, request body, prompt, credentials or response content.
+- `DefaultAgentExecution` registers an execution-scoped thread-safe collector and writes all observed calls into the paused lifecycle checkpoint under `andalus.runtime.provider-invocations`.
+- The allow-listed metadata envelope has schema version 1 and stores provider ID, model ID, explicitly optional model revision, execution ID, provider-call invocation UUID and start timestamp. Missing optional model revision is represented as an empty string, not guessed.
+- The checkpoint is written only at the existing quiescent pause safe point, after the active provider operation and its tool callback have ended. All provider rounds observed before that boundary are retained; later ReAct rounds do not overwrite earlier records.
+
+A focused pause-checkpoint test now verifies the envelope, provider/execution association, nonblank provider-call UUID/model ID, and explicit unknown model revision.
+
+### Scope and remaining gaps
+
+This is a durable record of provider-call identities, not an executable provider dependency pin:
+- The observer fires immediately before dispatch, so it records a provider-call attempt. The pause boundary proves the active call has quiesced, but the record does not yet contain a per-call terminal outcome.
+- The current ReAct call site still supplies no model revision.
+- Provider configuration revision and canonical configuration digest are still not available from the authoritative provider/configuration owner.
+- The records do not authorize replay, reconstruct credentials, or prove that a provider configuration remains available.
+- The top-level continuation `invocationId` remains distinct and unresolved; these child provider-call UUIDs must not be substituted for it.
+- The safe-point capability remains `continuationRestorationAvailable=false`; no `AgentContinuationSnapshot` is assembled and resume remains fail-closed.
+
+Next, add a separately modeled terminal outcome to provider-call observations and capture immutable provider/model configuration coordinates from the configuration owner. Do not mark the snapshot provider dependency complete until both are bound and tested.
