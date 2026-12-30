@@ -1040,3 +1040,37 @@ Do not turn this marker on or write a partial schema-3 object merely to make the
 5. Only after an actual continuation entry point restores the transcript/cursor and exact dependencies, change the safe-point capability marker and add restart/negative tests.
 
 This slice is a source-provenance audit and implementation gate, not a claim that continuation has been implemented. The existing `AgentContinuationSnapshot` remains a data contract only. Resume remains fail-closed.
+
+
+
+## M1.15 provider-call identity is not the continuation invocation identity (2026-12-30)
+
+A focused trace of the current provider invocation path establishes the following facts:
+
+- `BaseReActAgent.streamChatCancellable(...)` creates a fresh `ProviderInvocationContext` for every provider stream, including follow-up model calls in a ReAct execution.
+- Its `invocationId` is a random UUID generated at the provider-call boundary. Its `executionId` is the owning execution ID.
+- It passes the selected `modelId` into the context, but currently supplies `Optional.empty()` for `modelRevision` on every call.
+- The context exists only as a local variable in the provider-call method. No invocation-context observer or lifecycle callback currently forwards it to `DefaultAgentExecution` or the pause checkpoint writer.
+- The `Provider` compatibility overload validates the provider ID and delegates to the older streaming API. It does not supply an immutable provider configuration revision or configuration digest.
+- `AgentRequest` has its own generated-or-caller-supplied `id`, plus content, metadata, artifacts and parameters. That request ID is not the provider-call UUID, and the current source does not define it as the continuation snapshot's top-level `invocationId`.
+
+Therefore the earlier field-provenance matrix needs a sharper distinction:
+
+| Identity/value | Current meaning | Can populate snapshot `invocationId`? |
+|---|---|---|
+| Lifecycle `executionId` | One agent execution, shared across ReAct model/tool rounds | No; different scope. |
+| `AgentRequest.id` | One inbound agent request | Not without an explicit contract defining snapshot invocation identity as request identity and preserving it through all entry points. |
+| `ProviderInvocationContext.invocationId` | One actual provider stream call; a new UUID per ReAct model round | No; it identifies a child operation, not the enclosing agent invocation. It is also not currently persisted or observed by Runtime. |
+| `AgentContext.id()` | Context resource identity | No; it is a separate resource identifier. |
+
+The provider-model field is also not ready to populate: the current call site knows the selected provider and selected model ID, but explicitly supplies no model revision. There is no immutable provider configuration revision or SHA-256 in this path. Provider ID and model ID are routing coordinates, not configuration pins.
+
+### Correct next integration
+
+1. Define the continuation-level invocation identity at the Runtime request boundary. Decide explicitly whether it is a dedicated ID or the inbound `AgentRequest.id`; do not silently conflate it with execution or provider-call IDs.
+2. Add a narrow, additive provider-invocation observation bridge from `BaseReActAgent` to the owning execution. It should report the exact immutable `ProviderInvocationContext` for each provider call and preserve existing provider implementations and streaming overloads.
+3. Keep provider-call records as child operations in an execution-owned collection/ledger. Do not overwrite one provider invocation with the next; a ReAct execution can have several.
+4. Resolve provider/model configuration pins from the authoritative provider/configuration owner. Until that owner can provide an immutable revision and canonical configuration digest, the continuation provider-model reference remains unavailable and snapshot assembly must fail closed.
+5. Add tests proving distinct provider-call IDs across rounds, correct execution association, observer behavior on stream success/failure/cancellation, and no accidental persistence of credentials or mutable provider objects.
+
+This audit does not add a provider revision registry or make provider configuration reconstructible. It identifies the exact capture seam and identity semantics needed before that implementation can be safe. Resume remains fail-closed.
