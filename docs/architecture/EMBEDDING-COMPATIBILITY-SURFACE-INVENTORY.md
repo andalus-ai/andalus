@@ -37,7 +37,7 @@ Existing tests cover these providers and service behavior. Preserve model names,
 
 ### Gamelan integration
 
-`executor.EmbeddingNodeExecutor` imports Gamelan task/result/error and executor SDK types. The artifact registers it via `META-INF/services/tech.kayys.gamelan.executor.NodeExecutor`. Its two Gamelan dependencies are ordinary POM dependencies. This is a compile-time and service-loader coupling, not merely optional runtime lookup.
+`executor.EmbeddingNodeExecutor` imports Gamelan task/result/error and executor SDK types. The artifact retains the legacy `META-INF/services/tech.kayys.gamelan.executor.NodeExecutor` descriptor and registers the current SDK contract through `META-INF/services/tech.kayys.gamelan.sdk.executor.core.WorkflowExecutor`. Its two Gamelan dependencies are ordinary POM dependencies. This is a compile-time and service-loader coupling, not merely optional runtime lookup.
 
 ## Confirmed internal consumers
 

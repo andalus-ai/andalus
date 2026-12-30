@@ -59,6 +59,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         };
 
         AgentContext context = AgentContext.builder()
+                .tenantId("tenant-a")
                 .request(AgentRequest.builder().content("summarize the current state").build())
                 .build();
         AgentDefinition definition = AgentDefinition.builder()
@@ -116,7 +117,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals(ExecutionStatus.PAUSED, execution.status());
         assertFalse(active.isDone(), "paused execution must not complete as if it had finished");
         ExecutionCheckpoint checkpoint = execution.executionCheckpointStore()
-                .load("exec-conversation-snapshot").orElseThrow();
+                .load("tenant-a", "exec-conversation-snapshot").orElseThrow();
         Object rawSnapshot = checkpoint.metadata().get(CONVERSATION_KEY);
         assertNotNull(rawSnapshot);
 
@@ -153,7 +154,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals(1, providerInvocationRecords.size());
         assertTrue(providerInvocationRecords.get(0) instanceof Map<?, ?>);
         Map<?, ?> providerInvocation = (Map<?, ?>) providerInvocationRecords.get(0);
-        assertEquals("pause-conversation-snapshot", providerInvocation.get("providerId"));
+        assertEquals("openai", providerInvocation.get("providerId"));
         assertEquals("exec-conversation-snapshot", providerInvocation.get("executionId"));
         assertFalse(((String) providerInvocation.get("invocationId")).isBlank());
         assertFalse(((String) providerInvocation.get("modelId")).isBlank());

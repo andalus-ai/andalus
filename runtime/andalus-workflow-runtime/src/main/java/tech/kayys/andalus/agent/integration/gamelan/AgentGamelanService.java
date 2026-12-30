@@ -64,38 +64,27 @@ public class AgentGamelanService {
         if (tenantId == null || tenantId.isBlank()) {
             return Uni.createFrom().failure(new IllegalArgumentException("tenantId must not be blank"));
         }
-        if (workflowService == null) {
+
+        // The explicit tenant is a compatibility argument, not an authority.
+        // Bind it to the authenticated tenant before delegating to the backend-neutral facade.
+        final String authenticatedTenant;
+        try {
+            authenticatedTenant = workflowTenantContext.requireTenantId();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+        if (!tenantId.equals(authenticatedTenant)) {
+            return Uni.createFrom().failure(new SecurityException(
+                    "Requested workflow tenant does not match the authenticated tenant"));
+        }
+        if (agentWorkflowFacade == null) {
             return Uni.createFrom().failure(new IllegalStateException(
-                    "No AgentWorkflowService is available for backend-neutral workflow execution"));
+                    "No AgentWorkflowFacade is available for backend-neutral workflow execution"));
         }
 
-        String initiatedAt = Instant.now().toString();
-        Map<String, Object> enrichedInputs = new HashMap<>(inputs != null ? inputs : Map.of());
-        enrichedInputs.put("_agentId", agentId);
-        enrichedInputs.put("_initiatedAt", initiatedAt);
-
-        Uni<String> contextPrompt = memoryService == null
-                ? Uni.createFrom().nullItem()
-                : memoryService.getContextPrompt(agentId, 5)
-                        .onFailure().recoverWithItem(failure -> {
-                            logger.warnf("Could not enrich workflow with agent memory for %s", agentId);
-                            return null;
-                        });
-
-        return contextPrompt
-                .map(context -> {
-                    if (context != null) {
-                        enrichedInputs.put("_agentContext", context);
-                    }
-                    return enrichedInputs;
-                })
-                .flatMap(finalInputs -> workflowService.createAndStart(
-                        workflowId, tenantId, null, finalInputs,
-                        Map.of("agentId", agentId, "initiatedAt", initiatedAt)))
-                .flatMap(response -> storeWorkflowInMemory(agentId, workflowId, response)
-                        .replaceWith(response))
-                .onFailure().invoke(failure -> logger.errorf(
-                        failure, "Failed to create workflow run for agent %s", agentId));
+        // AgentWorkflowFacade owns memory enrichment, tenant resolution, workflow execution,
+        // and best-effort interaction persistence. Do not duplicate those responsibilities here.
+        return agentWorkflowFacade.createAndStart(agentId, workflowId, inputs);
     }
 
     /**
