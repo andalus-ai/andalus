@@ -987,3 +987,20 @@ The REST-to-Runtime path now has an optional, source-compatible revision-aware r
 This contract does not make a resolver revision-aware automatically. A host integration must implement the capability and capture the revision in the same authorized lookup; resolving a definition first and reading a mutable latest revision later is not equivalent. Wayang's generic workflow invoker remains a separate, outstanding integration path. Snapshot assembly, exact-revision resume resolution and all other recovery prerequisites remain outstanding. Resume remains fail-closed.
 
 **M1.12 status:** the REST transport can now carry a host-owned immutable revision without changing the legacy resolver API. A focused unit test verifies exact object propagation into Runtime creation. This does not claim that Wayang's REST resolver is already registered or that end-to-end recovery is enabled.
+
+
+## M1.13 host revision digest-domain and checkpoint binding correction (2026-12-30)
+
+The schema-3 snapshot previously required the host's canonical published-document SHA-256 to equal `agentDefinitionSha256`. That equality is invalid: the host digest identifies the canonical published Wayang document, while the Runtime digest identifies the mapped Andalus agent definition. Mapping and normalization can legitimately produce different bytes. Neither digest is a substitute for the other.
+
+The snapshot now validates host revision tenant and logical definition ID independently from the Runtime definition digest. It retains both digests in their own fields and serializes the host coordinate through one allow-listed `HostDefinitionRevision.toMetadataValue()` representation.
+
+`validateAgainst(ExecutionCheckpoint)` now binds the complete host revision coordinate to the lifecycle checkpoint's `andalus.runtime.host-definition-revision` metadata:
+- A snapshot with a host revision requires matching checkpoint evidence.
+- A missing or changed host coordinate fails closed.
+- A checkpoint containing a host coordinate when the snapshot has none is rejected as unbound evidence.
+- Equality covers host namespace, tenant, kind, logical definition ID, published version, canonical host-document digest and mapper-compatibility version.
+
+Tests cover distinct host/runtime digests, exact coordinate binding, missing evidence and mismatched coordinates. Schema-1/2 decoding and the existing workspace-facing `agentId` semantics remain unchanged.
+
+This is checkpoint-integrity validation only. It does not resolve the historical revision, establish authorization/revocation, pin provider/tool/skill implementations, or enable continuation. Resume remains fail-closed.
