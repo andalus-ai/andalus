@@ -147,7 +147,7 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertNotNull(rawProviderInvocations);
         assertTrue(rawProviderInvocations instanceof Map<?, ?>);
         Map<?, ?> providerInvocationEnvelope = (Map<?, ?>) rawProviderInvocations;
-        assertEquals(1, providerInvocationEnvelope.get("schemaVersion"));
+        assertEquals(2, providerInvocationEnvelope.get("schemaVersion"));
         assertTrue(providerInvocationEnvelope.get("invocations") instanceof List<?>);
         List<?> providerInvocationRecords = (List<?>) providerInvocationEnvelope.get("invocations");
         assertEquals(1, providerInvocationRecords.size());
@@ -160,5 +160,11 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals("", providerInvocation.get("modelRevision"),
                 "unknown model revision must remain explicit rather than inferred");
         assertTrue(providerInvocation.get("startedAt") instanceof String);
+        assertEquals("COMPLETED", providerInvocation.get("outcome"));
+        assertTrue(providerInvocation.get("finishedAt") instanceof String);
+        assertEquals("", providerInvocation.get("failureType"));
+        assertFalse(providerInvocation.containsKey("prompt"));
+        assertFalse(providerInvocation.containsKey("credentials"));
+        assertFalse(providerInvocation.containsKey("provider"));
     }
 }

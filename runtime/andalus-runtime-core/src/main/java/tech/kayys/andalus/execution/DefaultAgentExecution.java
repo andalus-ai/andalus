@@ -70,9 +70,10 @@ public class DefaultAgentExecution implements AgentExecution {
     private final AgentToolExecutor toolExecutor;
     /** Providers resolved from CDI — may be empty when running without a provider. */
     private final List<Provider> providers;
-    /** Immutable provider-call identities observed during this execution; captured at pause safe points. */
-    private final List<ProviderInvocationContext> providerInvocations =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** Ordered provider-call lifecycle records captured at pause safe points. */
+    private final java.util.concurrent.ConcurrentMap<String, ProviderInvocationRecord> providerInvocations =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong providerInvocationSequence = new java.util.concurrent.atomic.AtomicLong();
     
     // Phase 4 components (fully CDI-injected via AgentExecutionService)
     private final tech.kayys.andalus.provider.ModelRouter modelRouter;
@@ -537,7 +538,21 @@ public class DefaultAgentExecution implements AgentExecution {
             .build();
 
         if (reactAgent instanceof tech.kayys.andalus.agent.react.BaseReActAgent baseReActAgent) {
-            baseReActAgent.setProviderInvocationObserver(providerInvocations::add);
+            baseReActAgent.setProviderInvocationLifecycleObserver(new tech.kayys.andalus.agent.react.BaseReActAgent.ProviderInvocationLifecycleObserver() {
+                @Override public void onStarted(ProviderInvocationContext invocation) {
+                    providerInvocations.putIfAbsent(invocation.invocationId(), ProviderInvocationRecord.started(
+                            providerInvocationSequence.incrementAndGet(), invocation));
+                }
+                @Override public void onCompleted(ProviderInvocationContext invocation, java.time.Instant at) {
+                    finishProviderInvocation(invocation, ProviderInvocationOutcome.COMPLETED, at, "");
+                }
+                @Override public void onFailed(ProviderInvocationContext invocation, java.time.Instant at, String type) {
+                    finishProviderInvocation(invocation, ProviderInvocationOutcome.FAILED, at, type);
+                }
+                @Override public void onCancelled(ProviderInvocationContext invocation, java.time.Instant at) {
+                    finishProviderInvocation(invocation, ProviderInvocationOutcome.CANCELLED, at, "");
+                }
+            });
             baseReActAgent.setPauseBridge(new tech.kayys.andalus.agent.react.BaseReActAgent.PauseBridge() {
                 @Override
                 public boolean tryBeginProviderOperation() {
@@ -908,8 +923,9 @@ public class DefaultAgentExecution implements AgentExecution {
             metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
                     reactCursor.toMetadataValue());
             metadata.put(PROVIDER_INVOCATIONS_METADATA_KEY, java.util.Map.of(
-                    "schemaVersion", 1,
-                    "invocations", providerInvocations.stream()
+                    "schemaVersion", 2,
+                    "invocations", providerInvocations.values().stream()
+                            .sorted(java.util.Comparator.comparingLong(ProviderInvocationRecord::sequence))
                             .map(DefaultAgentExecution::providerInvocationMetadata)
                             .toList()));
             putHostDefinitionRevisionMetadata(metadata);
@@ -1006,15 +1022,38 @@ public class DefaultAgentExecution implements AgentExecution {
         }
     }
 
-    private static java.util.Map<String, Object> providerInvocationMetadata(
-            ProviderInvocationContext invocation) {
+    private void finishProviderInvocation(ProviderInvocationContext invocation,
+            ProviderInvocationOutcome outcome, java.time.Instant finishedAt, String failureType) {
+        providerInvocations.computeIfPresent(invocation.invocationId(), (key, current) ->
+                current.finish(outcome, finishedAt, failureType));
+    }
+
+    private static java.util.Map<String, Object> providerInvocationMetadata(ProviderInvocationRecord record) {
+        ProviderInvocationContext invocation = record.invocation();
         return java.util.Map.of(
                 "providerId", invocation.providerId(),
                 "modelId", invocation.modelId().orElse(""),
                 "modelRevision", invocation.modelRevision().orElse(""),
                 "executionId", invocation.executionId().orElse(""),
                 "invocationId", invocation.invocationId(),
-                "startedAt", invocation.startedAt().toString());
+                "startedAt", invocation.startedAt().toString(),
+                "finishedAt", record.finishedAt() != null ? record.finishedAt().toString() : "",
+                "outcome", record.outcome().name(),
+                "failureType", record.failureType());
+    }
+
+    private enum ProviderInvocationOutcome { STARTED, COMPLETED, FAILED, CANCELLED }
+    private record ProviderInvocationRecord(long sequence, ProviderInvocationContext invocation,
+            ProviderInvocationOutcome outcome, java.time.Instant finishedAt, String failureType) {
+        private static ProviderInvocationRecord started(long sequence, ProviderInvocationContext invocation) {
+            return new ProviderInvocationRecord(sequence, invocation, ProviderInvocationOutcome.STARTED, null, "");
+        }
+        private ProviderInvocationRecord finish(ProviderInvocationOutcome outcome,
+                java.time.Instant finishedAt, String failureType) {
+            if (this.outcome != ProviderInvocationOutcome.STARTED) return this;
+            return new ProviderInvocationRecord(sequence, invocation, outcome, finishedAt,
+                    failureType != null ? failureType : "");
+        }
     }
 
     private static AgentToolExecutionContext defaultToolExecutionContext(
