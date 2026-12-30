@@ -805,3 +805,33 @@ Do not change Andalus dependency coordinates or versions based on this evidence.
 - Gamelan publish cannot be mistaken for test validation; required tests are green before release publication.
 - Andalus and Wayang resolve and build against the exact published artifact set from clean repositories.
 - No existing module, API, service registration, or dependency is removed as part of this verification-only phase.
+
+### FND-020 — Embedding compatibility surface and optional-adapter extraction contract
+
+**Status:** Focused source/consumer surface inventoried; exhaustive repository scan and binary/runtime verification remain open  
+**Priority:** P0 — safe optional-backend boundary
+
+**Evidence (2026-12-30)**
+
+- The artifact is `tech.kayys.andalus:andalus-embedding`; the README's former `andalus-embedding-core` name did not match its POM artifactId.
+- Provider-neutral API includes `EmbeddingProvider`, `EmbeddingService`, request/response, registry, config/runtime, cache, batch pipeline and tenant strategy types.
+- Built-in hash, TF-IDF and character-ngram providers have tests.
+- `AqliEmbeddingProvider` imports AQLI types directly; CDI `Instance<AqliSdk>` does not remove compile-time linkage.
+- `EmbeddingNodeExecutor` imports Gamelan task/result/error and executor SDK types; its service descriptor shares the artifact with the Andalus NodeProvider descriptor.
+- Knowledge's `VectorKnowledgeSource` consumes `EmbeddingProvider` directly. RAG's `EmbeddingServiceRagEmbedder` consumes service/request/response and has behavior tests.
+- Memory runtime declares the artifact but focused implementation files use a distinct memory-local SPI. Its dependency remains unresolved pending complete import/effective-POM evidence.
+- The earlier claim that runtime-core directly declares embedding was not confirmed in the current POM excerpt; recheck complete POM/effective model rather than repeating the stale claim.
+- Jandex/CDI/service-loader behavior is part of compatibility. Existing tests do not yet prove core-only startup or all adapter combinations.
+
+**Decision:** No extraction or dependency removal in this phase. Target neutral core + optional AQLI adapter + optional Gamelan executor adapter, preserving the existing artifact coordinate, public packages and legacy service behavior through a tested compatibility path.
+
+**Remaining work**
+- [ ] Complete whole-repository main/test import scan and resolve Memory dependency usage.
+- [ ] Generate public/protected binary API report.
+- [ ] Add ServiceLoader and Quarkus CDI tests for no adapters, each adapter independently, and both together.
+- [ ] Prove core-only classpath has no AQLI/Gamelan linkage.
+- [ ] Choose compatibility packaging based on binary/deployment tests.
+- [ ] Migrate Knowledge/RAG only after new artifacts and compatibility path are proven.
+- [ ] Build all consumers from clean repositories and verify published artifacts.
+
+**Acceptance criteria:** Core boots without AQLI/Gamelan; each adapter installs and registers independently; old public APIs, artifact coordinate and service behavior remain available during migration; no dependency is removed without source/test/effective-model evidence.
