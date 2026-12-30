@@ -184,3 +184,50 @@ The current ExecutionCheckpointStore contract exposes save(checkpoint), load(exe
 | ExecutionCheckpointStore interface | Runtime lifecycle checkpoint operations and identity-keyed API | Tenant-isolated backing queries, transactionality or durability |
 | Ownership metadata validation in resume | Caller/checkpoint ownership is checked before continuation | Storage-boundary tenant isolation or executable recovery |
 
+
+
+## 8. Concrete PostgreSQL checkpoint implementation: tenant isolation and transaction boundary
+
+The follow-up source trace found a concrete durable checkpoint implementation:
+
+- `runtime/andalus-runtime-core/.../PostgresExecutionCheckpointValueStore.java` implements the value-store persistence contract using JDBC.
+- `ExecutionCheckpointStoreProducer` composes it with `EncodedExecutionCheckpointStore` only when `andalus.execution.checkpoint-store=postgres` is selected.
+- `V20261210_01__execution_checkpoints.sql` creates the append-only `andalus_execution_checkpoints` table.
+
+This is stronger evidence than the dependency inventory: PostgreSQL-backed lifecycle checkpoint persistence exists. However, the implementation exposes a material tenant-isolation gap:
+
+1. The table has `execution_id`, `checkpoint_id`, schema version, timestamp and JSONB payload, but no tenant column or tenant-scoped key/constraint.
+2. Every read, history query and delete filters only by `execution_id`; the repository API likewise accepts no tenant coordinate.
+3. The checkpoint envelope codec embeds `AgentContext.tenantId` inside the JSONB context. That is payload metadata, not a storage-boundary predicate or relational constraint.
+4. The in-memory store is also keyed only by execution ID. A globally unique execution ID may reduce accidental collisions, but it is not a substitute for tenant authorization and repository-level isolation.
+
+**Security decision:** do not treat post-load ownership checks as sufficient tenant isolation. Tenant identity must be resolved from trusted execution context and enforced by the persistence boundary for load, exact load, history and delete. Missing tenant identity must not silently become an unrestricted lookup in a multi-tenant deployment.
+
+### Transaction ownership found in the PostgreSQL store
+
+The PostgreSQL value store explicitly obtains a DataSource connection, requires auto-commit to be enabled, starts and commits its own transaction, and rejects a non-auto-commit connection rather than committing a host-managed transaction. Per-execution advisory transaction locks serialize append/delete operations, and the unique execution/checkpoint constraint plus JSONB equality handles identical retries.
+
+This is a clear store-owned transaction boundary. It does **not** participate in an enclosing host/JTA transaction, so callers must not assume checkpoint persistence is atomic with unrelated state changes or external side effects. The side-effect ledger/reconciliation boundary must remain explicit.
+
+### Correct next implementation tranche
+
+Before adding provider deployment tables, first close the checkpoint tenant boundary without weakening compatibility:
+
+- Add tenant-scoped repository operations and make tenant scope part of durable key/query semantics.
+- Ensure tenant identity comes from the trusted runtime security context, and cross-check it against the checkpoint envelope before returning a decoded checkpoint.
+- Define a deliberate migration/backfill policy for existing rows; do not assign legacy rows to an arbitrary tenant or silently expose them through tenantless APIs.
+- Preserve an explicitly documented single-tenant/system mode only if its authorization semantics are unambiguous; multi-tenant mode must fail closed on missing tenant.
+- Add PostgreSQL integration tests for same execution ID under different tenants, wrong-tenant load/history/delete, missing tenant, restart persistence, duplicate replay and concurrent append/delete.
+- Keep store-owned transaction semantics documented and test that the implementation never commits a caller-owned transaction.
+
+Do not make the existing tenantless methods silently resolve a tenant from untrusted checkpoint JSON. The caller's trusted tenant scope is authoritative; the stored envelope is a consistency check, not an authorization source.
+
+| Concern | Concrete evidence | Assessment |
+|---|---|---|
+| Durable PostgreSQL checkpoint storage | JDBC value store + migration + opt-in CDI producer | Implemented |
+| Append ordering and duplicate handling | Identity order, advisory transaction lock, unique key, JSONB replay check | Implemented within one execution-ID namespace |
+| Tenant-scoped database key/query | No tenant column; SQL predicates use execution ID only | Missing |
+| Tenant in serialized payload | AgentContext codec stores tenantId in JSONB | Useful consistency metadata; not isolation |
+| Transaction ownership | Store owns JDBC transaction and rejects non-auto-commit connections | Explicit; not part of an enclosing host transaction |
+| Provider deployment revision store | No implementation found in this trace | Not implemented |
+| Safe automatic resume | Exact dependency restoration remains incomplete | Fail-closed |
