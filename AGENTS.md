@@ -738,6 +738,7 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Let the Quarkus extension processor generate extension metadata and build-step indexes. Never hand-maintain generated `META-INF/quarkus-build-steps.list` or generated extension descriptors.
 - Treat Jakarta Agentic AI RC APIs as draft compatibility targets. Pin API/specification/TCK versions and do not claim compatibility until the official TCK passes.
 - Keep the 1.0 annotated workflow sequential and synchronous unless a later specification explicitly standardizes additional behavior. Do not silently add async semantics or claim arbitrary CDI context propagation.
+- Every Quarkus extension must have a deployment-module `QuarkusExtensionTest` proving augmentation and CDI integration for custom build steps/scopes. Keep pure unit tests as a separate layer; a `Context` unit test alone is not proof that ArC registered the scope.
 - Workflow-scoped state must be isolated per workflow, destroyed on every terminal path, and never stored on an application-scoped agent or LLM singleton.
 - Any thread-confined workflow context must enforce owner-thread and LIFO lifecycle rules, remove thread-local state after the outermost activation, and reject cross-thread use. Async/virtual-thread propagation requires a separate explicit design and tests.
 - Parameter resolution, lifecycle ordering, method inheritance, validation, exception specificity, CDI interceptors, and LLM JSON-B conversion must follow the pinned specification exactly; do not infer behavior from examples alone.
