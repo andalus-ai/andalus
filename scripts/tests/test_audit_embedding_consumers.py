@@ -32,6 +32,9 @@ class EmbeddingConsumerScanTest(unittest.TestCase):
             (module / "src/main/resources/META-INF/services/example.Service").write_text(
                 "tech.kayys.andalus.embedding.node.EmbeddingNodeProvider\n", encoding="utf-8"
             )
+            (module / "src/test/resources/application.properties").write_text(
+                "andalus.embedding.provider=tech.kayys.andalus.embedding.TestProvider\n", encoding="utf-8"
+            )
 
             report = scan(root, ("runtime/example-runtime",))
 
