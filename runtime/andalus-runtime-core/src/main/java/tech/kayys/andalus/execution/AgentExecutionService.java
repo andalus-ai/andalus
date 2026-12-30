@@ -127,7 +127,18 @@ public class AgentExecutionService {
     /** Creates an execution with a trusted caller snapshot supplied by the transport boundary. */
     public AgentExecution create(AgentDefinition agent, AgentRequest request, ExecutionBudget budget,
                                  AgentCallerContext caller) {
+        return create(agent, request, budget, caller, null);
+    }
+
+    /**
+     * Creates an execution with an immutable host-owned definition revision.
+     * The revision is optional for non-hosted definitions, but when supplied it
+     * must identify this exact tenant-scoped logical agent.
+     */
+    public AgentExecution create(AgentDefinition agent, AgentRequest request, ExecutionBudget budget,
+                                 AgentCallerContext caller, AgentDefinitionRevision hostDefinitionRevision) {
         AgentCallerContext trustedCaller = java.util.Objects.requireNonNull(caller, "caller");
+        validateHostDefinitionRevision(agent, trustedCaller, hostDefinitionRevision);
         ExecutionIdentity identity = ExecutionIdentity.create();
 
         AgentContext agentContext = AgentContext.builder()
@@ -164,8 +175,27 @@ public class AgentExecutionService {
             trustedCaller.userId(),
             resolveEventLedger(),
             toolContext,
-            resolveOrchestrationMetrics()
+            resolveOrchestrationMetrics(),
+            hostDefinitionRevision
         );
+    }
+
+    static void validateHostDefinitionRevision(
+            AgentDefinition agent,
+            AgentCallerContext caller,
+            AgentDefinitionRevision revision) {
+        if (revision == null) {
+            return;
+        }
+        if (agent == null || agent.identity() == null
+                || !revision.definitionId().equals(agent.identity().id())) {
+            throw new IllegalArgumentException(
+                    "Host definition revision logical ID does not match the resolved AgentDefinition");
+        }
+        if (caller.tenantId() == null || !caller.tenantId().equals(revision.tenantId())) {
+            throw new IllegalArgumentException(
+                    "Host definition revision tenant does not match the trusted caller tenant");
+        }
     }
 
     /** Convenience overload using the {@code balanced} profile. */
