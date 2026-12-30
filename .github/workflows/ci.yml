@@ -36,6 +36,9 @@ jobs:
       - name: Audit Maven project-version declarations (report-only)
         run: python3 scripts/audit_maven_project_versions.py --output-dir governance-reports
 
+      - name: Scan embedding consumer source references (report-only)
+        run: python3 scripts/audit_embedding_consumers.py --output-dir governance-reports
+
       - name: Setup GraalVM (Java 25)
         uses: actions/setup-java@v4
         with:
