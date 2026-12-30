@@ -81,6 +81,41 @@ class AgentWorkflowFacadeTest {
     }
 
     @Test
+    void continuesWhenMemoryInteractionRecordingFails() {
+        AgentWorkflowService workflows = mock(AgentWorkflowService.class);
+        AgentMemoryService memory = mock(AgentMemoryService.class);
+        WorkflowTenantContext tenant = mock(WorkflowTenantContext.class);
+        when(tenant.requireTenantId()).thenReturn("tenant-a");
+        when(memory.getContextPrompt("agent-a", 5)).thenReturn(Uni.createFrom().item(""));
+        WorkflowRunId runId = new WorkflowRunId("run-memory-failure");
+        RunResponse expected = new RunResponse(runId, "workflow-a",
+                new RunStatus(runId, "COMPLETED", 1, 1, 5, Instant.EPOCH, Instant.EPOCH.plusMillis(5)),
+                Map.of(), null, 5, null);
+        when(workflows.createAndStart(eq("workflow-a"), eq("tenant-a"), isNull(), anyMap(), anyMap()))
+                .thenReturn(Uni.createFrom().item(expected));
+        when(memory.storeInteraction(anyString(), any(), any(), anyString(), anyString()))
+                .thenReturn(Uni.createFrom().failure(new IllegalStateException("memory write failed")));
+
+        assertThat(facade(workflows, memory, tenant)
+                .createAndStart("agent-a", "workflow-a", Map.of())
+                .await().indefinitely()).isEqualTo(expected);
+    }
+
+    @Test
+    void requiresAuthenticatedTenantBeforeRunIdOperations() {
+        AgentWorkflowService workflows = mock(AgentWorkflowService.class);
+        AgentMemoryService memory = mock(AgentMemoryService.class);
+        WorkflowTenantContext tenant = mock(WorkflowTenantContext.class);
+        when(tenant.requireTenantId()).thenThrow(new IllegalStateException("no authenticated tenant"));
+
+        assertThatThrownBy(() -> facade(workflows, memory, tenant)
+                .status(new WorkflowRunId("run-tenant-check")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("authenticated tenant");
+        verifyNoInteractions(workflows);
+    }
+
+    @Test
     void keepsAgentAttributionOutOfExecutionInputs() {
         AgentWorkflowService workflows = mock(AgentWorkflowService.class);
         AgentMemoryService memory = mock(AgentMemoryService.class);
