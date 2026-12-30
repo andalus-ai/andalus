@@ -220,7 +220,7 @@ class AgentDefinitionValidatorTest {
             return true;
         }
 
-        @Action
+        @Action(order = 0)
         void secondAction() {
         }
 
