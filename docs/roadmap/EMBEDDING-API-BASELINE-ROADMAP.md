@@ -15,7 +15,7 @@
 
 ### Remaining gates
 
-- [ ] Obtain a successful CI execution and inspect the generated report.
+- [ ] Obtain a successful CI execution and inspect the generated report, including implicit interface members that require manual review.
 - [ ] Build the embedding module from a clean root reactor with Java 25.
 - [ ] Preserve and inspect the resulting JAR with `javap -public -s` or an equivalent bytecode tool.
 - [ ] Verify whether a prior released JAR exists; use it as a compatibility baseline only after its origin and version are confirmed.
