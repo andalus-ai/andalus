@@ -41,6 +41,69 @@ public interface WorkflowBackend {
     Uni<WorkflowTypes.RunResponse> signalRun(WorkflowTypes.WorkflowRunId runId, WorkflowTypes.Signal signal);
     Uni<WorkflowTypes.RunHistory> getRunHistory(WorkflowTypes.WorkflowRunId runId);
     Uni<WorkflowTypes.RunStatus> getRunStatus(WorkflowTypes.WorkflowRunId runId);
+
+    /**
+     * Starts a run only when the backend can enforce the supplied tenant scope.
+     * The default fails closed rather than delegating to the legacy run-ID-only method.
+     */
+    default Uni<WorkflowTypes.RunResponse> startRun(
+            String tenantId,
+            WorkflowTypes.WorkflowRunId runId,
+            Map<String, Object> inputs) {
+        return tenantBoundOperationUnsupported("start");
+    }
+
+    /** Tenant-bound suspension; adapters must verify run ownership before mutation. */
+    default Uni<WorkflowTypes.RunResponse> suspendRun(
+            String tenantId,
+            WorkflowTypes.WorkflowRunId runId,
+            String reason) {
+        return tenantBoundOperationUnsupported("suspend");
+    }
+
+    /** Tenant-bound resume; adapters must verify run ownership before mutation. */
+    default Uni<WorkflowTypes.RunResponse> resumeRun(
+            String tenantId,
+            WorkflowTypes.WorkflowRunId runId,
+            Map<String, Object> inputs) {
+        return tenantBoundOperationUnsupported("resume");
+    }
+
+    /** Tenant-bound cancellation; adapters must verify run ownership before mutation. */
+    default Uni<WorkflowTypes.RunResponse> cancelRun(
+            String tenantId,
+            WorkflowTypes.WorkflowRunId runId,
+            String reason) {
+        return tenantBoundOperationUnsupported("cancel");
+    }
+
+    /** Tenant-bound signal delivery; adapters must verify run ownership before mutation. */
+    default Uni<WorkflowTypes.RunResponse> signalRun(
+            String tenantId,
+            WorkflowTypes.WorkflowRunId runId,
+            WorkflowTypes.Signal signal) {
+        return tenantBoundOperationUnsupported("signal");
+    }
+
+    /** Tenant-bound history lookup; adapters must not return another tenant's history. */
+    default Uni<WorkflowTypes.RunHistory> getRunHistory(
+            String tenantId,
+            WorkflowTypes.WorkflowRunId runId) {
+        return tenantBoundOperationUnsupported("history");
+    }
+
+    /** Tenant-bound status lookup; adapters must not return another tenant's status. */
+    default Uni<WorkflowTypes.RunStatus> getRunStatus(
+            String tenantId,
+            WorkflowTypes.WorkflowRunId runId) {
+        return tenantBoundOperationUnsupported("status");
+    }
+
+    private static <T> Uni<T> tenantBoundOperationUnsupported(String operation) {
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+                "Tenant-bound workflow " + operation
+                        + " is not supported by this backend; refusing unscoped run-ID access"));
+    }
     /**
      * Lists the first page of workflow runs for a tenant.
      *

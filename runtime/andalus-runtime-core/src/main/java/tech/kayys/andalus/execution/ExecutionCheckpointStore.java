@@ -23,4 +23,39 @@ public interface ExecutionCheckpointStore {
     List<ExecutionCheckpoint> history(String executionId);
 
     void delete(String executionId);
+
+    /** Reserved namespace used only by deprecated tenantless compatibility methods. */
+    String LEGACY_TENANT_ID = "__andalus_legacy_single_tenant__";
+
+    default void save(String tenantId, ExecutionCheckpoint checkpoint) {
+        if (LEGACY_TENANT_ID.equals(tenantId)) {
+            save(checkpoint);
+            return;
+        }
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint writes are not supported by this store");
+    }
+
+    default Optional<ExecutionCheckpoint> load(String tenantId, String executionId) {
+        if (LEGACY_TENANT_ID.equals(tenantId)) return load(executionId);
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint reads are not supported by this store");
+    }
+
+    default Optional<ExecutionCheckpoint> load(
+            String tenantId, String executionId, ExecutionCheckpointId checkpointId) {
+        if (LEGACY_TENANT_ID.equals(tenantId)) return load(executionId, checkpointId);
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint reads are not supported by this store");
+    }
+
+    default List<ExecutionCheckpoint> history(String tenantId, String executionId) {
+        if (LEGACY_TENANT_ID.equals(tenantId)) return history(executionId);
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint history is not supported by this store");
+    }
+
+    default void delete(String tenantId, String executionId) {
+        if (LEGACY_TENANT_ID.equals(tenantId)) {
+            delete(executionId);
+            return;
+        }
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint deletion is not supported by this store");
+    }
 }

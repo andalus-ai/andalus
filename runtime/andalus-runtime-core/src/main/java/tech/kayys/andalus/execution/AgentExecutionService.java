@@ -127,10 +127,22 @@ public class AgentExecutionService {
     /** Creates an execution with a trusted caller snapshot supplied by the transport boundary. */
     public AgentExecution create(AgentDefinition agent, AgentRequest request, ExecutionBudget budget,
                                  AgentCallerContext caller) {
+        return create(agent, request, budget, caller, null);
+    }
+
+    /**
+     * Creates an execution with an immutable host-owned definition revision.
+     * The revision is optional for non-hosted definitions, but when supplied it
+     * must identify this exact tenant-scoped logical agent.
+     */
+    public AgentExecution create(AgentDefinition agent, AgentRequest request, ExecutionBudget budget,
+                                 AgentCallerContext caller, AgentDefinitionRevision hostDefinitionRevision) {
         AgentCallerContext trustedCaller = java.util.Objects.requireNonNull(caller, "caller");
+        validateHostDefinitionRevision(agent, trustedCaller, hostDefinitionRevision);
         ExecutionIdentity identity = ExecutionIdentity.create();
 
         AgentContext agentContext = AgentContext.builder()
+            .tenantId(trustedCaller.tenantId())
             .id(new tech.kayys.andalus.identity.ResourceId.ExecutionId(
                     new tech.kayys.andalus.extension.Id(java.util.UUID.fromString(identity.executionId()))))
             .request(request)
@@ -163,8 +175,27 @@ public class AgentExecutionService {
             trustedCaller.userId(),
             resolveEventLedger(),
             toolContext,
-            resolveOrchestrationMetrics()
+            resolveOrchestrationMetrics(),
+            hostDefinitionRevision
         );
+    }
+
+    static void validateHostDefinitionRevision(
+            AgentDefinition agent,
+            AgentCallerContext caller,
+            AgentDefinitionRevision revision) {
+        if (revision == null) {
+            return;
+        }
+        if (agent == null || agent.identity() == null
+                || !revision.definitionId().equals(agent.identity().id())) {
+            throw new IllegalArgumentException(
+                    "Host definition revision logical ID does not match the resolved AgentDefinition");
+        }
+        if (caller.tenantId() == null || !caller.tenantId().equals(revision.tenantId())) {
+            throw new IllegalArgumentException(
+                    "Host definition revision tenant does not match the trusted caller tenant");
+        }
     }
 
     /** Convenience overload using the {@code balanced} profile. */
@@ -196,11 +227,14 @@ public class AgentExecutionService {
         ExecutionCheckpointStore lifecycleStore = resolveExecutionCheckpointStore();
         java.util.Optional<ExecutionCheckpoint> lifecycleCheckpoint =
                 lifecycleStore != null
-                        ? lifecycleStore.load(executionId)
+                        ? lifecycleStore.load(checkpointTenantScope(trustedCaller), executionId)
                         : java.util.Optional.empty();
 
         java.util.Optional<AgentContext> contextOpt =
-                resolveResumeContext(lifecycleCheckpoint, checkpointStore, executionId);
+                resolveResumeContext(lifecycleCheckpoint,
+                        trustedCaller.principalType() == AgentCallerContext.PrincipalType.ANONYMOUS
+                                && trustedCaller.tenantId() == null ? checkpointStore : null,
+                        executionId);
         if (contextOpt.isEmpty()) {
             throw new IllegalArgumentException("Execution not found: " + executionId);
         }
@@ -325,6 +359,19 @@ public class AgentExecutionService {
                 || !java.util.Objects.equals(expectedPrincipalId, metadata.get("principalId"))) {
             throw new SecurityException("Execution belongs to a different caller or tenant");
         }
+    }
+
+    private static String checkpointTenantScope(AgentCallerContext caller) {
+        if (caller.tenantId() != null && !caller.tenantId().isBlank()) {
+            if (ExecutionCheckpointStore.LEGACY_TENANT_ID.equals(caller.tenantId())) {
+                throw new SecurityException("The reserved legacy checkpoint namespace is not a caller tenant");
+            }
+            return caller.tenantId();
+        }
+        if (caller.principalType() == AgentCallerContext.PrincipalType.ANONYMOUS) {
+            return ExecutionCheckpointStore.LEGACY_TENANT_ID;
+        }
+        throw new SecurityException("A tenant scope is required to access execution checkpoints");
     }
 
     private static AgentCallerContext legacyCallerContext(
