@@ -13,7 +13,7 @@ The extension currently provides:
 - Inherited phase-method discovery with unannotated overrides suppressing inherited annotations, as required by the RC1 draft.
 - An internal `AgentDefinitionBuildItem` carrying the full Jandex trigger event type, including parameterized type arguments, for subsequent observer registration.
 
-This is still an incremental implementation. Trigger observer registration, lifecycle phase invocation, full method/parameter validation, LLM integration, async context propagation, and TCK compatibility are **not** implemented or claimed. The Jakarta Agentic AI 1.0.0-RC1 specification remains a draft; compatibility must be tracked against the exact pinned API version.
+This is still an incremental implementation. Trigger observer registration, lifecycle phase invocation, complete exception hierarchy resolution for unindexed external types, remaining method/parameter validation, LLM integration, async context propagation, and TCK compatibility are **not** implemented or claimed. The Jakarta Agentic AI 1.0.0-RC1 specification remains a draft; compatibility must be tracked against the exact pinned API version.
 
 ## Module boundary
 
