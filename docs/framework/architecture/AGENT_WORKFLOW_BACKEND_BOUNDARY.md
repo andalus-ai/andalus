@@ -105,20 +105,13 @@ The existing metric calculation remains a bounded first-page sample of at most 1
 This extraction is additive at the public API boundary. Existing SDK method signatures and behavior are retained; backend-neutral behavior is moved behind the Andalus-owned facade to prevent the legacy Gamelan bridge from becoming the owner of new workflow features.
 
 
-### Tenant binding limitation for run-ID operations
+### Tenant-bound workflow backend operations
 
-The agent facade now requires an authenticated tenant context before dispatching run-ID lifecycle, status, and history operations. This is an authentication precondition, not proof that the selected run belongs to that tenant.
+The initial audit identified that run-ID lifecycle/status/history methods accepted only a `WorkflowRunId`, which did not bind access to the authenticated tenant. The SPI now has additive tenant-bound overloads for start, suspend, resume, cancel, signal, status and history. New application-facing operations in `AgentWorkflowFacade` resolve the trusted tenant and pass it through `AgentWorkflowService` to the backend.
 
-The current `WorkflowBackend` lifecycle methods accept a `WorkflowRunId` without a tenant parameter. The Gamelan adapter currently scopes these calls through its configured client/transport tenant, but the SPI does not prove that this configured tenant equals the authenticated `WorkflowTenantContext` tenant. Do not treat this as complete tenant isolation for multi-tenant deployments.
+The existing run-ID-only methods remain for compatibility. They are not the path for new tenant-scoped application operations and must not be used as an implicit fallback.
 
-Follow-up requirement: add tenant-bound lifecycle/status/history operations to the backend contract, require adapters to enforce the supplied tenant against their authoritative storage/transport scope, and make adapters fail closed when they cannot provide that guarantee. Preserve existing run-ID-only methods for compatibility; do not silently route tenant-bound operations through an unverified legacy method.
-
-
-## Tenant-bound workflow backend operations
-
-The backend SPI now has additive tenant-bound overloads for start, suspend, resume, cancel, signal, status and history. New application-facing operations in `AgentWorkflowFacade` resolve the trusted tenant and pass it through `AgentWorkflowService` to the backend. The existing run-ID-only methods remain for compatibility.
-
-The tenant-bound SPI defaults fail closed with `UnsupportedOperationException`; they never fall back to the legacy unscoped methods. A backend must explicitly implement the tenant-bound operation and verify the tenant against its authoritative isolation boundary before reading or mutating a run.
+The tenant-bound SPI defaults fail closed with `UnsupportedOperationException`; they never delegate to legacy unscoped methods. A backend must explicitly implement the tenant-bound operation and verify the tenant against its authoritative isolation boundary before reading or mutating a run.
 
 The Gamelan adapter validates that the supplied tenant matches its configured client tenant before each tenant-bound run operation. It also validates the tenant on run creation, so a request cannot create a run labeled for a tenant different from the SDK transport's configured tenant. The SDK's transport then applies that configured tenant to the operation.
 
