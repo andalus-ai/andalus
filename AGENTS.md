@@ -745,3 +745,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - The Jakarta LLM facade must use the canonical Andalus inference dispatch and routing policy. Do not fabricate AgentDefinition values, bypass model/provider selection, replace JSON-B semantics with Jackson, or leak conversation state across workflows.
 - Do not make Jakarta annotated lifecycle execution a second general-purpose workflow engine. Gamelan remains the optional durable workflow orchestration integration.
 - Keep a coexistence test proving native Andalus agents and Jakarta agents can run in the same application without sharing incompatible lifecycle or conversation state.
+
+## Build toolchain and reproducibility
+
+- Java 25 is the repository baseline. Keep the root Enforcer rule, CI JDK and compiler release aligned.
+- Use the repository Maven Wrapper (`./mvnw`) as the canonical build entry point. Keep the Maven distribution checksum pinned.
+- Keep the Quarkus platform BOM and Quarkus extension plugin versions aligned through `quarkus.platform.version`.
+- Apply Quarkus security patch releases promptly; verify the focused extension build and full reactor before claiming the upgrade is complete.
+- Keep Maven Compiler, Jandex, Enforcer and test-runner plugin versions centrally managed where practical. Avoid relying on Maven's legacy super-POM plugin defaults.
+- Do not adopt Maven 4 release candidates for production builds; require a separate compatibility review after a GA release.
