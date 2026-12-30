@@ -79,7 +79,7 @@ public final class OpenAiProvider implements Provider {
             }
             streamChatWithApiKey(value, messages, systemPrompt, tools, temperature, maxTokens, onEvent);
         } finally {
-            java.util.Arrays.fill(credential, '\\0');
+            java.util.Arrays.fill(credential, '\0');
         }
     }
 
