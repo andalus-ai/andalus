@@ -6,7 +6,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
-import tech.kayys.andalus.agent.integration.gamelan.WorkflowMetrics;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.RunStatus;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.Signal;
@@ -149,7 +148,7 @@ public class AgentWorkflowFacade {
      * Preserves the historical bounded metric window: the first 100 tenant runs.
      * This is a windowed estimate, not a complete lifetime aggregate.
      */
-    public Uni<WorkflowMetrics> metrics(String agentId) {
+    public Uni<AgentWorkflowMetrics> metrics(String agentId) {
         if (agentId == null || agentId.isBlank()) {
             return Uni.createFrom().failure(new IllegalArgumentException("agentId must not be blank"));
         }
@@ -165,24 +164,21 @@ public class AgentWorkflowFacade {
                         .filter(run -> agentId.equals(agentMarker(run)))
                         .toList())
                 .map(runs -> {
-                    WorkflowMetrics metrics = new WorkflowMetrics();
-                    metrics.setTotalRuns(runs.size());
-                    metrics.setCompletedRuns((int) runs.stream()
+                    int completedRuns = (int) runs.stream()
                             .filter(run -> run.status() != null
                                     && "COMPLETED".equalsIgnoreCase(run.status().state()))
-                            .count());
-                    metrics.setFailedRuns((int) runs.stream()
+                            .count();
+                    int failedRuns = (int) runs.stream()
                             .filter(run -> run.status() != null
                                     && "FAILED".equalsIgnoreCase(run.status().state()))
-                            .count());
-                    metrics.setAverageDurationMs(runs.stream()
+                            .count();
+                    double averageDurationMs = runs.stream()
                             .mapToLong(run -> run.status() == null ? 0 : run.status().durationMs())
                             .average()
-                            .orElse(0.0));
-                    metrics.setSuccessRate(metrics.getTotalRuns() > 0
-                            ? (double) metrics.getCompletedRuns() / metrics.getTotalRuns()
-                            : 0.0);
-                    return metrics;
+                            .orElse(0.0);
+                    double successRate = runs.isEmpty() ? 0.0 : (double) completedRuns / runs.size();
+                    return new AgentWorkflowMetrics(
+                            runs.size(), completedRuns, failedRuns, averageDurationMs, successRate);
                 })
                 .onFailure().invoke(failure ->
                         logger.errorf(failure, "Could not calculate metrics for agent %s", agentId));
