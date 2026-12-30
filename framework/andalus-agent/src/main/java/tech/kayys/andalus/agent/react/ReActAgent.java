@@ -127,6 +127,9 @@ public class ReActAgent extends BaseReActAgent {
                         java.util.Optional.ofNullable(executionId).filter(value -> !value.isBlank()),
                         java.util.UUID.randomUUID().toString(),
                         java.time.Instant.now());
+        if (providerInvocationObserver != null) {
+            providerInvocationObserver.accept(invocation);
+        }
         notifyInvocationStarted(invocation);
         ProviderStreamHandle stream = null;
         try {
