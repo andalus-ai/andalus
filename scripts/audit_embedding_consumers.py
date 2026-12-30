@@ -20,8 +20,8 @@ DEFAULT_MODULES = (
     "runtime/andalus-memory-runtime",
     "runtime/andalus-runtime-core",
 )
-PACKAGE_PATTERN = re.compile(r"tech\\.kayys\\.andalus\\.embedding(?:\\.[A-Za-z_$][\\w$]*)*")
-ARTIFACT_PATTERN = re.compile(r"<artifactId>\\s*andalus-embedding\\s*</artifactId>")
+PACKAGE_PATTERN = re.compile(r"tech\.kayys\.andalus\.embedding(?:\.[A-Za-z_$][\w$]*)*")
+ARTIFACT_PATTERN = re.compile(r"<artifactId>\s*andalus-embedding\s*</artifactId>")
 
 
 @dataclass
