@@ -825,3 +825,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Ensure every concrete agent provider-dispatch path emits the shared lifecycle callbacks; do not assume a BaseReActAgent convenience method is used by the active execution loop.
 - Add focused tests for normal completion, synchronous dispatch failure, exceptional completion, cooperative cancellation and interruption. Assert exactly one terminal outcome per provider-call UUID.
 - Classify embedding references according to their source area: Java imports/textual references belong to Java roots; service descriptors and resource files belong to resource/configuration evidence. Keep lexical scanner limitations explicit.
+
+
+## Provider deployment revision ownership guardrails
+
+- Keep provider invocation SPI, provider plugin package lifecycle, model metadata catalog, operational health, and tenant provider deployment configuration as separate ownership domains.
+- Do not treat logical provider IDs, model IDs, plugin versions, model descriptor revisions, catalog generations, deployment timestamps, or generic configuration resource versions as immutable provider deployment revisions.
+- Do not use the application-scoped CDI provider producer, process-local inference adapter map, plugin `OwnedProvider` instances, or in-memory model deployment registry as durable tenant-scoped recovery authority.
+- Before adding provider deployment persistence, inventory existing configuration producers and persistence implementations in every supported deployment profile; identify concrete secret-provider implementations and consumers; and verify tenant/principal authorization, transactionality, immutable revision retention, and exact historical lookup.
+- Keep secret values out of checkpoints, configuration digests, manifests, logs, and provider metadata. Rehydrate secrets only at execution time through a governed lease under fresh tenant/principal authorization; test expiry, close, cancellation, and failure cleanup.
+- Keep `ProviderModelReference` as the continuation coordinate unless source evidence proves it insufficient. Resolve the exact provider deployment revision and canonical non-secret digest; never fall back to latest/default/provider ID.
+- Do not enable continuation restoration until provider, agent, tool/skill, authorization, side-effect reconciliation, and cursor restoration are proven end-to-end.
