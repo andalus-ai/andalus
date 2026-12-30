@@ -99,6 +99,45 @@ class RuntimeAgentClientTest {
     }
 
     @Test
+    void revisionAwareResolverPassesTheCapturedHostRevisionToRuntime() {
+        AgentDefinition definition = AgentDefinition.builder()
+                .identity(AgentIdentity.of("agent-revisioned"))
+                .build();
+        tech.kayys.andalus.execution.AgentDefinitionRevision revision =
+                new tech.kayys.andalus.execution.AgentDefinitionRevision(
+                        "wayang", "tenant-a", "AGENT", "agent-revisioned",
+                        4, "c".repeat(64), 2);
+        RevisionAwareAgentDefinitionResolver resolver = (agentId, request, caller) ->
+                Optional.of(new RevisionAwareAgentDefinitionResolver.Resolution(definition, revision));
+
+        AtomicReference<tech.kayys.andalus.execution.AgentDefinitionRevision> capturedRevision =
+                new AtomicReference<>();
+        AgentExecutionService service = new AgentExecutionService() {
+            @Override
+            public AgentExecution create(AgentDefinition agent,
+                    tech.kayys.andalus.agent.AgentRequest request,
+                    ExecutionBudget budget,
+                    AgentCallerContext caller,
+                    tech.kayys.andalus.execution.AgentDefinitionRevision hostRevision) {
+                assertThat(agent).isSameAs(definition);
+                assertThat(caller.tenantId()).isEqualTo("tenant-a");
+                capturedRevision.set(hostRevision);
+                return execution("execution-revisioned");
+            }
+        };
+
+        RuntimeAgentClient client = new RuntimeAgentClient();
+        client.executions = service;
+        client.definitionResolvers = resolverInstance(resolver);
+
+        client.execute(AgentRequest.builder().prompt("hello").build(),
+                AgentCallerContext.user("tenant-a", "user-a", Set.of(), Set.of()),
+                "agent-revisioned").await().indefinitely();
+
+        assertThat(capturedRevision.get()).isEqualTo(revision);
+    }
+
+    @Test
     void failsClosedWhenNoTenantAwareResolverIsConfigured() {
         RuntimeAgentClient client = new RuntimeAgentClient();
         client.executions = new AgentExecutionService() { };

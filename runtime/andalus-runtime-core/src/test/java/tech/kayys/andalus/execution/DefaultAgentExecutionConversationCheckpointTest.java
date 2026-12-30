@@ -32,6 +32,8 @@ class DefaultAgentExecutionConversationCheckpointTest {
 
     private static final String CONVERSATION_KEY = "andalus.runtime.conversation-snapshot";
     private static final String CURSOR_KEY = AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY;
+    private static final String HOST_REVISION_KEY =
+            AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY;
 
     @Test
     void pauseCheckpointContainsTheExactQuiescedConversationTranscript() throws Exception {
@@ -61,6 +63,15 @@ class DefaultAgentExecutionConversationCheckpointTest {
                 .identity(AgentIdentity.of("logical.pause.snapshot"))
                 .metadata(Metadata.builder().name("PauseSnapshotAgent").build())
                 .build();
+        AgentDefinitionRevision hostRevision = new AgentDefinitionRevision(
+                "wayang", "tenant-a", "AGENT", "logical.pause.snapshot", 1,
+                "a".repeat(64), 1);
+        AgentToolExecutionContext toolContext = new AgentToolExecutionContext(
+                "exec-conversation-snapshot", "corr-conversation-snapshot", null,
+                "tenant-a", "user-a", definition.id().value().asString(),
+                AgentToolExecutionContext.PrincipalType.USER, "user-a",
+                Set.of(), Set.of(), ExecutionBudget.fast(), null, Map.of(), Map.of(),
+                java.time.Instant.now());
         DefaultAgentExecution execution = new DefaultAgentExecution(
                 "exec-conversation-snapshot",
                 definition,
@@ -68,13 +79,18 @@ class DefaultAgentExecutionConversationCheckpointTest {
                 ExecutionBudget.fast(),
                 null,
                 null,
+                null,
                 List.of(provider),
                 new DefaultModelRouter(RoutingStrategy.ADAPTIVE),
                 null,
                 null,
                 null,
+                "tenant-a",
+                "user-a",
                 null,
-                null);
+                toolContext,
+                null,
+                hostRevision);
 
         CompletableFuture<?> active = execution.execute().toCompletableFuture();
         assertTrue(providerEntered.await(5, TimeUnit.SECONDS), "provider did not start");
@@ -113,6 +129,8 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals(AgentContinuationSnapshot.SafePoint.BETWEEN_PROVIDER_OPERATIONS, cursor.safePoint());
         assertEquals(null, cursor.pendingOperationId());
         assertEquals(ExecutionStatus.PAUSED, checkpoint.status());
+        assertEquals(hostRevision.toMetadataValue(), checkpoint.metadata().get(HOST_REVISION_KEY),
+                "pause checkpoint must retain the exact host-owned immutable revision");
         assertEquals("logical.pause.snapshot",
                 checkpoint.metadata().get(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY));
         assertEquals(definition.id().value().asString(),

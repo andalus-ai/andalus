@@ -122,6 +122,33 @@ class WorkflowContextTest {
         assertFalse(context.isActive());
     }
 
+    @Test
+    void allInstancesAreDestroyedAndFatalErrorsAreRethrown() {
+        AtomicInteger destroyed = new AtomicInteger();
+        Contextual<Object> succeeding = contextual(new AtomicInteger(), destroyed);
+        Contextual<Object> failing = new Contextual<>() {
+            @Override
+            public Object create(CreationalContext<Object> creationalContext) {
+                return new Object();
+            }
+
+            @Override
+            public void destroy(Object instance, CreationalContext<Object> creationalContext) {
+                destroyed.incrementAndGet();
+                throw new AssertionError("expected fatal test failure");
+            }
+        };
+
+        WorkflowScopeController.Scope scope = WorkflowScopeController.activate();
+        context.get(succeeding, creationalContext());
+        context.get(failing, creationalContext());
+
+        AssertionError failure = assertThrows(AssertionError.class, scope::close);
+        assertEquals("expected fatal test failure", failure.getMessage());
+        assertEquals(2, destroyed.get());
+        assertFalse(context.isActive());
+    }
+
     private static Contextual<Object> contextual(AtomicInteger creates) {
         return contextual(creates, new AtomicInteger());
     }

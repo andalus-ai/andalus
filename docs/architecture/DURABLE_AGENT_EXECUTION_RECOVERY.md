@@ -951,3 +951,39 @@ The revision coordinate is an identity/integrity claim, not an authorization tok
 - Do not enable resume from this slice alone. Provider/model configuration, tool implementation and skill revisions, authorization/revocation, durable checkpoint authority, fencing and side-effect reconciliation remain separate prerequisites.
 
 **M1.10 status:** source ownership and the existing Wayang revision resolver are now verified. The revision coordinate is not yet propagated through Andalus execution creation or persisted by the live checkpoint writer. This audit does not claim M1.3 complete and does not enable resume.
+
+
+## M1.11 portable host revision handoff (2026-12-30)
+
+### Implemented in this slice
+
+- Added `AgentDefinitionRevision` to `andalus-runtime-spi` as a portable immutable coordinate. It carries host namespace, tenant, definition kind, logical definition ID, published version, canonical document SHA-256 and mapper-compatibility version. Its checkpoint representation contains only these allow-listed values.
+- Added an additive `AgentExecutionService.create(..., AgentCallerContext, AgentDefinitionRevision)` overload. The existing overload remains source-compatible and delegates with no host revision.
+- Runtime rejects a supplied revision unless its tenant equals the trusted caller tenant and its definition ID equals the mapped `AgentDefinition.identity().id()`. It does not derive revision values from the definition.
+- `DefaultAgentExecution` accepts the captured value through an additive constructor overload and writes the exact coordinate to lifecycle checkpoint metadata at pause safe points under `andalus.runtime.host-definition-revision`. Existing constructor overloads remain available.
+- Wayang's resolver now exposes conversion from its `RevisionReference` to the portable Runtime value, and `ResolvedAgentDefinition.runtimeRevision()` provides the handoff value. The adapter declares the Runtime SPI dependency directly.
+
+### Deliberate boundary still outstanding
+
+This is a handoff and checkpoint-evidence slice, not complete end-to-end integration:
+
+- Andalus REST `RuntimeAgentClient` still uses the legacy `AgentDefinitionResolver` result and does not yet receive/pass a revision. The existing resolver interface was intentionally not changed.
+- Wayang's generic `AndalusAgentInvoker` still calls the generic workflow `ExecutionService`; it does not yet use `AgentDefinitionRevisionResolver` or pass the revision to `AgentExecutionService`.
+- The revision is persisted as a typed top-level lifecycle metadata value at pause; it is not yet assembled into a complete `AgentContinuationSnapshot`. Schema-3 snapshot creation and checkpoint binding remain subsequent work.
+- No exact-revision re-resolution, current authorization/revocation decision, provider/model/tool/skill pinning, fencing or side-effect reconciliation is implemented here.
+
+**M1.11 status:** portable revision contract, explicit creation overload, identity/tenant validation and pause-checkpoint persistence are implemented. Wayang can convert its captured coordinate without leaking Wayang types into Runtime. Neither REST nor the generic workflow invoker is yet wired end to end. Resume remains fail-closed.
+
+
+## M1.12 REST revision-aware resolution handoff (2026-12-30)
+
+The REST-to-Runtime path now has an optional, source-compatible revision-aware resolver capability:
+
+- The existing `AgentDefinitionResolver` remains a functional interface with its original `Optional<AgentDefinition>` contract. Existing lambdas and implementations continue to use the legacy path.
+- Hosts that capture an immutable revision during the same tenant-authorized resolution may implement `RevisionAwareAgentDefinitionResolver`. Its result contains the mapped `AgentDefinition` and the portable `AgentDefinitionRevision`.
+- `RuntimeAgentClient` uses the revision-aware result when the configured resolver implements that capability and passes the exact captured coordinate to the additive five-argument `AgentExecutionService.create(..., caller, revision)` overload.
+- Legacy resolvers continue through the existing four-argument creation overload. REST still checks that the requested logical agent ID exactly matches `AgentDefinition.identity().id()`; missing/unauthorized definitions remain indistinguishable as not-found.
+
+This contract does not make a resolver revision-aware automatically. A host integration must implement the capability and capture the revision in the same authorized lookup; resolving a definition first and reading a mutable latest revision later is not equivalent. Wayang's generic workflow invoker remains a separate, outstanding integration path. Snapshot assembly, exact-revision resume resolution and all other recovery prerequisites remain outstanding. Resume remains fail-closed.
+
+**M1.12 status:** the REST transport can now carry a host-owned immutable revision without changing the legacy resolver API. A focused unit test verifies exact object propagation into Runtime creation. This does not claim that Wayang's REST resolver is already registered or that end-to-end recovery is enabled.

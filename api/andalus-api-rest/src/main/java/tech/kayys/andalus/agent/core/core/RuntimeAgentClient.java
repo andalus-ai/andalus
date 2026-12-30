@@ -64,18 +64,32 @@ public class RuntimeAgentClient implements AgentClient {
         }
 
         try {
-            Optional<tech.kayys.andalus.core.AgentDefinition> resolved =
-                    definitionResolvers.get().resolve(agentId, request, caller);
+            AgentDefinitionResolver resolver = definitionResolvers.get();
+            Optional<RevisionAwareAgentDefinitionResolver.Resolution> resolved;
+            boolean revisionAware = resolver instanceof RevisionAwareAgentDefinitionResolver;
+            if (revisionAware) {
+                resolved = ((RevisionAwareAgentDefinitionResolver) resolver)
+                        .resolveWithRevision(agentId, request, caller);
+            } else {
+                Optional<tech.kayys.andalus.core.AgentDefinition> legacy =
+                        resolver.resolve(agentId, request, caller);
+                resolved = legacy == null ? null : legacy.map(definition ->
+                        new RevisionAwareAgentDefinitionResolver.Resolution(definition, null));
+            }
             if (resolved == null || resolved.isEmpty()
-                    || resolved.get().identity() == null
-                    || !agentId.equals(resolved.get().identity().id())) {
+                    || resolved.get().definition().identity() == null
+                    || !agentId.equals(resolved.get().definition().identity().id())) {
                 return Uni.createFrom().failure(new NotFoundException(
                         "Agent not found or caller is not authorized"));
             }
 
             tech.kayys.andalus.agent.AgentRequest runtimeRequest = toRuntimeRequest(request, caller);
-            AgentExecution execution = executions.create(
-                    resolved.get(), runtimeRequest, executionBudget(request), caller);
+            RevisionAwareAgentDefinitionResolver.Resolution resolution = resolved.get();
+            AgentExecution execution = revisionAware
+                    ? executions.create(resolution.definition(), runtimeRequest,
+                            executionBudget(request), caller, resolution.revision())
+                    : executions.create(resolution.definition(), runtimeRequest,
+                            executionBudget(request), caller);
             CompletionStage<tech.kayys.andalus.agent.AgentResponse> completion = execution.execute();
 
             return Uni.createFrom().completionStage(completion)
