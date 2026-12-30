@@ -260,6 +260,13 @@ public class DefaultAgentExecution implements AgentExecution {
         this.tenantId = tenantId;
         this.userId = userId;
         this.toolExecutionContext = java.util.Objects.requireNonNull(toolExecutionContext, "toolExecutionContext");
+        if (hostDefinitionRevision != null
+                && (agent == null || agent.identity() == null
+                || !hostDefinitionRevision.definitionId().equals(agent.identity().id())
+                || tenantId == null || !tenantId.equals(hostDefinitionRevision.tenantId()))) {
+            throw new IllegalArgumentException(
+                    "Host definition revision must match the execution tenant and logical agent identity");
+        }
         this.hostDefinitionRevision = hostDefinitionRevision;
         this.eventLedger = eventLedger;
         this.orchestrationMetrics = orchestrationMetrics;
