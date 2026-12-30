@@ -142,6 +142,38 @@ class AgentDefinitionValidatorTest {
     }
 
     @Test
+    void acceptsJdkThrowableSubtypeForExceptionHandler() throws IOException {
+        Index index = Index.of(JdkExceptionHandlerAgent.class);
+
+        List<AgentDefinitionValidator.AgentDescriptor> agents =
+                AgentDefinitionValidator.discover(index);
+
+        assertEquals(1, agents.size());
+    }
+
+    @Test
+    void acceptsIndexedApplicationExceptionSubtype() throws IOException {
+        Index index = Index.of(ApplicationAgentException.class, ApplicationExceptionHandlerAgent.class);
+
+        List<AgentDefinitionValidator.AgentDescriptor> agents =
+                AgentDefinitionValidator.discover(index);
+
+        assertEquals(1, agents.size());
+    }
+
+    @Test
+    void rejectsDefinitelyNonThrowableExceptionHandlerParameter() throws IOException {
+        Index index = Index.of(InvalidExceptionHandlerAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("must be Throwable or a subtype"));
+        assertTrue(failure.getMessage().contains("java.lang.String"));
+    }
+
+    @Test
     void inheritsAnnotatedMethodsWhenNotOverridden() throws IOException {
         Index index = Index.of(InheritedTriggerBase.class, InheritedAgent.class);
 
@@ -325,6 +357,43 @@ class AgentDefinitionValidatorTest {
         @OnException
         String recover(RuntimeException failure) {
             return "recovered";
+        }
+    }
+
+    @Agent
+    static class JdkExceptionHandlerAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @OnException
+        void recover(IllegalStateException failure) {
+        }
+    }
+
+    static class ApplicationAgentException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    @Agent
+    static class ApplicationExceptionHandlerAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @OnException
+        void recover(ApplicationAgentException failure) {
+        }
+    }
+
+    @Agent
+    static class InvalidExceptionHandlerAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @OnException
+        void recover(String failure) {
         }
     }
 
