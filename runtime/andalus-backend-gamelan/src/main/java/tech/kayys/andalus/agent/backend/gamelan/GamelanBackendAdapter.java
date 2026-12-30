@@ -52,6 +52,11 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     @Override
     public Uni<WorkflowRun> createRun(CreateRunRequest request) {
         ensureInitialized();
+        try {
+            requireConfiguredTenant(request.tenantId());
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
         final Map<String, String> metadataLabels;
         try {
             metadataLabels = toLabels(request.metadata());
@@ -74,6 +79,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     }
 
     @Override
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> startRun(
+            String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
+        return tenantBound(tenantId, () -> startRun(runId, inputs));
+    }
+
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> startRun(
             WorkflowRunId runId,
             Map<String, Object> inputs) {
@@ -94,6 +105,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     }
 
     @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> suspendRun(
+            String tenantId, WorkflowRunId runId, String reason) {
+        return tenantBound(tenantId, () -> suspendRun(runId, reason));
+    }
+
+    @Override
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> suspendRun(WorkflowRunId runId) {
         ensureInitialized();
 
@@ -103,6 +120,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 .execute()
                 .map(this::toRunResponse)
                 .onFailure().transform(error -> wrap("suspend", runId, error));
+    }
+
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> resumeRun(
+            String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
+        return tenantBound(tenantId, () -> resumeRun(runId, inputs));
     }
 
     @Override
@@ -121,6 +144,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
 
     @Override
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> cancelRun(
+            String tenantId, WorkflowRunId runId, String reason) {
+        return tenantBound(tenantId, () -> cancelRun(runId, reason));
+    }
+
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> cancelRun(
             WorkflowRunId runId,
             String reason) {
         ensureInitialized();
@@ -130,6 +159,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 .flatMap(ignored -> gamelanClient.runs().get(runId.id()))
                 .map(this::toRunResponse)
                 .onFailure().transform(error -> wrap("cancel", runId, error));
+    }
+
+    @Override
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> signalRun(
+            String tenantId, WorkflowRunId runId, Signal signal) {
+        return tenantBound(tenantId, () -> signalRun(runId, signal));
     }
 
     @Override
@@ -149,6 +184,11 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     }
 
     @Override
+    public Uni<RunHistory> getRunHistory(String tenantId, WorkflowRunId runId) {
+        return tenantBound(tenantId, () -> getRunHistory(runId));
+    }
+
+    @Override
     public Uni<RunHistory> getRunHistory(WorkflowRunId runId) {
         ensureInitialized();
 
@@ -156,6 +196,11 @@ public class GamelanBackendAdapter implements WorkflowBackend {
                 .getHistory(runId.id())
                 .map(this::toRunHistory)
                 .onFailure().transform(error -> wrap("history", runId, error));
+    }
+
+    @Override
+    public Uni<RunStatus> getRunStatus(String tenantId, WorkflowRunId runId) {
+        return tenantBound(tenantId, () -> getRunStatus(runId));
     }
 
     @Override
@@ -478,6 +523,27 @@ public class GamelanBackendAdapter implements WorkflowBackend {
             }
         }
         return null;
+    }
+
+    private <T> Uni<T> tenantBound(String tenantId, java.util.function.Supplier<Uni<T>> operation) {
+        try {
+            ensureInitialized();
+            requireConfiguredTenant(tenantId);
+            return operation.get();
+        } catch (RuntimeException failure) {
+            return Uni.createFrom().failure(failure);
+        }
+    }
+
+    private void requireConfiguredTenant(String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId must not be blank");
+        }
+        GamelanClientConfig clientConfig = gamelanClient.config();
+        if (clientConfig == null || !tenantId.equals(clientConfig.tenantId())) {
+            throw new SecurityException(
+                    "Authenticated tenant does not match the configured Gamelan client tenant");
+        }
     }
 
     private void ensureInitialized() {
