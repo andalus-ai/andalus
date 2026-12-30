@@ -12,16 +12,16 @@
     <description>andalus Agentic</description>
 
     <distributionManagement>
-        <!-- Publish release and snapshot artifacts to this repository's GitHub Packages endpoint. -->
+        <!-- Publish to the existing GitHub Packages owner; migration requires package inventory and consumer compatibility review. -->
         <repository>
             <id>github</id>
             <name>GitHub Packages — Andalus (Release)</name>
-            <url>https://maven.pkg.github.com/andalus-ai/andalus</url>
+            <url>https://maven.pkg.github.com/bhangun/andalus</url>
         </repository>
         <snapshotRepository>
             <id>github</id>
             <name>GitHub Packages — Andalus (Snapshot)</name>
-            <url>https://maven.pkg.github.com/andalus-ai/andalus</url>
+            <url>https://maven.pkg.github.com/bhangun/andalus</url>
         </snapshotRepository>
     </distributionManagement>
 
