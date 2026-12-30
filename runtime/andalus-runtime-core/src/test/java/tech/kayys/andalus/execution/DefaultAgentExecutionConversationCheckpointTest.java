@@ -32,6 +32,8 @@ class DefaultAgentExecutionConversationCheckpointTest {
 
     private static final String CONVERSATION_KEY = "andalus.runtime.conversation-snapshot";
     private static final String CURSOR_KEY = AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY;
+    private static final String HOST_REVISION_KEY =
+            AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY;
 
     @Test
     void pauseCheckpointContainsTheExactQuiescedConversationTranscript() throws Exception {
@@ -113,6 +115,8 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals(AgentContinuationSnapshot.SafePoint.BETWEEN_PROVIDER_OPERATIONS, cursor.safePoint());
         assertEquals(null, cursor.pendingOperationId());
         assertEquals(ExecutionStatus.PAUSED, checkpoint.status());
+        assertFalse(checkpoint.metadata().containsKey(HOST_REVISION_KEY),
+                "legacy execution creation must not synthesize a host-owned revision");
         assertEquals("logical.pause.snapshot",
                 checkpoint.metadata().get(AgentContinuationSnapshot.LOGICAL_AGENT_ID_METADATA_KEY));
         assertEquals(definition.id().value().asString(),
