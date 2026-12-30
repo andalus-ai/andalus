@@ -79,7 +79,7 @@ The legacy `AgentGamelanService` now exposes additive Andalus-contract methods f
 
 The original SDK-typed methods remain unchanged for source/binary compatibility. They still use the Gamelan SDK directly and are not wrappers around the new methods: converting backend-neutral values back into SDK response/history objects would require fabricating Gamelan-specific fields and could silently lose information.
 
-The new create methods preserve the existing agent context enrichment contract. Execution context remains in workflow inputs; `agentId` and creation/initiated timestamps are separately persisted as run metadata. The create-and-start path retains best-effort memory-context enrichment and best-effort interaction recording. Tenant scope continues to come from the configured workflow client because the current integration has no independent tenant-context provider.
+The new create methods preserve the existing agent context enrichment contract. Execution context remains in workflow inputs; `agentId` and creation/initiated timestamps are separately persisted as run metadata. The create-and-start path retains best-effort memory-context enrichment and best-effort interaction recording. At this stage, tenant scope is supplied by the then-current configured workflow client; the follow-up tenant-context change replaces this for new application-facing operations.
 
 This step makes the backend-neutral path usable for new callers; it does not remove the legacy bridge or Gamelan SDK dependency. A later dependency-isolation step still requires a repository-wide caller inventory and a migration/compatibility decision for existing SDK-typed APIs.
 
