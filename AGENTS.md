@@ -864,3 +864,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Preserve existing provider discovery, plugin ownership, ModelRouter selection, and legacy Provider overloads. Add a compatibility adapter/capability only after proving how the resolved endpoint/configuration and lease reach provider implementations without shared mutable state.
 - Preserve the Harness inference bridge's `andalus.*` metadata allow-list; never forward arbitrary request attributes or credential values.
 - Test lease release on success, failure, timeout, cancellation, interruption and pause; reauthorize and resolve the exact deployment revision on resume; fail closed on missing/mismatched revisions.
+
+
+## Invocation-scoped provider credential consumption
+
+- For provider transports that support per-invocation credentials, pass a short-lived caller-owned buffer into the invocation; do not write it into an application-scoped provider field, global configuration map, request metadata, or checkpoint.
+- Clear caller-owned credential buffers in a `finally` block on every exit path. Be explicit that APIs requiring immutable `String` headers cannot guarantee in-memory zeroization of the temporary header value.
+- The code that consumes a credential buffer does not replace the secret lease: the trusted Runtime caller must retain and close the lease only after the provider stream has terminated, including cancellation and failure paths.
+- Do not treat a provider-side per-call credential method as tenant authorization or deployment resolution. Bind tenant, principal, execution, exact provider deployment revision, endpoint/model selection, and secret reference through a trusted Runtime boundary before dispatch.
+- Preserve existing provider constructors and legacy `Provider` methods when introducing invocation-scoped credential consumption. Do not migrate the separate application-scoped inference plugin implicitly.
