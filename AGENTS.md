@@ -712,6 +712,17 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not normalize Gamelan versions or alter AQLI/Gamelan dependencies until package metadata, producer publication and clean consumer builds prove the supported coordinates.
 - A source POM, Gradle publication configuration, GitHub Package version, successful dependency resolution and runtime compatibility are separate evidence levels; never conflate them.
 
+
+## Host-owned immutable agent revision boundary
+
+- Wayang owns publication and historical storage of Wayang-authored agent definitions. Andalus Runtime must not add a parallel definition repository or registry for these definitions.
+- The Wayang host adapter's immutable coordinate is `(hostNamespace, tenantId, definitionKind, logicalDefinitionId, publishedVersion)`, additionally bound to the canonical document SHA-256 and mapper-compatibility version.
+- A mutable draft revision counter, generated `AgentDefinition.id()`, metadata version, or a lookup of the latest published definition is not an immutable recovery revision.
+- Resolve the exact captured tenant/kind/logical-ID/published-version and verify the stored identity, canonical digest and mapper compatibility before mapping. Never fall back to latest.
+- Revision identity is not authorization. Re-authorize the current caller and apply current revocation policy separately; the current Wayang DefinitionStore contract does not itself prove revocation status.
+- Keep the existing Wayang `AgentDefinitionRevisionResolver` host-owned. Any Andalus integration must use a small portable value/port contract and an adapter in the owning host module; do not make Runtime Core depend on Wayang or the REST transport module.
+- Do not claim this boundary is wired into normal execution/checkpoint creation until the exact revision reference is propagated from the host's initial authorized resolution into the execution and persisted checkpoint. Do not synthesize a reference from an AgentDefinition alone.
+- Schema-3 continuation binds the host revision's definition ID to `logicalAgentId`; preserve the legacy workspace-facing `agentId` and generated resource ID semantics.
 ## Upstream publication validation gates
 
 - Treat Maven publication to mavenLocal() as local-development support only; it is not evidence that external consumers or clean CI can resolve an artifact.
