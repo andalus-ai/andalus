@@ -183,3 +183,8 @@ Before introducing a Runtime repository or resolver, complete the remaining impl
 - No fallback to latest, default provider, or a matching provider ID is permitted.
 - Automatic continuation resume remains disabled / fail-closed.
 
+
+
+### Additional configuration-source security finding
+
+The repository's tracked `config/providers/cerebras.yaml` contains a credential-shaped value under the provider API-key property. This audit does not reproduce or validate that value. Treat it as exposed until the provider owner confirms otherwise: revoke/rotate it if active, replace the tracked value with a secret reference or non-secret example, and separately assess Git-history remediation. Do not use the file as a canonical digest input until the credential has been removed and a credential-free configuration schema is defined.
