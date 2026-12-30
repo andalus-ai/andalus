@@ -757,3 +757,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Apply Quarkus security patch releases promptly; verify the focused extension build and full reactor before claiming the upgrade is complete.
 - Keep Maven Compiler, Jandex, Enforcer and test-runner plugin versions centrally managed where practical. Avoid relying on Maven's legacy super-POM plugin defaults.
 - Do not adopt Maven 4 release candidates for production builds; require a separate compatibility review after a GA release.
+
+
+## Workflow backend tenant-isolation requirements
+
+- Keep the `WorkflowBackend` adapter inventory and transport-specific tenant evidence in `docs/framework/architecture/AGENT_WORKFLOW_BACKEND_BOUNDARY.md`; distinguish source inspection, unit tests and end-to-end integration proof.
+- A tenant ID in `GamelanClientConfig`, an HTTP `X-Tenant-ID` header, or gRPC `x-tenant-id` metadata is not by itself authenticated tenant identity. Verify the authenticated credential/identity bridge at the receiving service.
+- Gamelan LOCAL, REST and gRPC tenant behavior must be assessed independently. Do not infer remote tenant isolation from LOCAL behavior or from client-side configured-tenant equality checks.
+- Any new `WorkflowBackend` implementation must enforce tenant ownership at its authoritative storage/transport boundary for every tenant-bound lifecycle, status and history operation. If it cannot, preserve the fail-closed SPI defaults; never fall back to run-ID-only methods.
+- Add same-tenant, cross-tenant, missing-identity and no-unscoped-fallback tests for each adapter. Keep remote integration tests separate from adapter unit tests.
+- Do not describe multi-tenant remote workflow isolation as verified until the authenticated tenant is demonstrably bound end to end and cross-tenant access is denied by the receiving backend.
