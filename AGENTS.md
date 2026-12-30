@@ -853,3 +853,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - A secret request must be bound to tenant, principal/subject, execution, provider deployment, purpose, and secret reference/version; authorization must be re-evaluated at use time. The current Harness request contract does not express all of these coordinates by itself.
 - Keep raw secret values out of request metadata, provider configuration digests, continuation checkpoints, logs, traces, and error messages. Use bounded leases and close them on success, failure, timeout, and cancellation.
 - If an exact provider deployment revision or authorized secret lease is unavailable, fail closed; never substitute a global environment credential or latest provider configuration.
+
+
+## Runtime provider-binding architecture guardrails
+
+- Resolve tenant-scoped provider deployment bindings only after trusted caller identity is established and a logical provider/model has been selected, but before provider dispatch.
+- Do not route tenants by mutating shared application-scoped provider beans or global CDI provider maps. A binding is immutable and execution-scoped.
+- Keep tenant/principal authorization, provider deployment persistence, secret leases and Quarkus composition in Runtime/host-owned modules; do not add these dependencies to the portable Framework `Provider` SPI.
+- Keep `ProviderInvocationContext` a portable per-call identity. Do not place raw credentials, secret leases, persistence handles or authorization services in it.
+- Preserve existing provider discovery, plugin ownership, ModelRouter selection, and legacy Provider overloads. Add a compatibility adapter/capability only after proving how the resolved endpoint/configuration and lease reach provider implementations without shared mutable state.
+- Preserve the Harness inference bridge's `andalus.*` metadata allow-list; never forward arbitrary request attributes or credential values.
+- Test lease release on success, failure, timeout, cancellation, interruption and pause; reauthorize and resolve the exact deployment revision on resume; fail closed on missing/mismatched revisions.

@@ -232,3 +232,57 @@ The provider implementations are registered through Java `ServiceLoader` descrip
 - No implementation of a new provider repository, secret store, or registry in this audit.
 - No automatic fallback to environment/global credentials when an exact tenant deployment revision cannot be resolved.
 - No continuation restoration enablement; recovery remains fail-closed.
+
+
+## M1.21 Runtime provider-binding insertion-point audit (2026-12-31)
+
+The concrete execution paths were traced to identify where a tenant-authorized immutable provider deployment can be selected without changing the portable provider invocation SPI or creating a parallel provider registry.
+
+### Path A — agent execution / ReAct provider SPI
+
+1. The transport supplies a trusted `AgentCallerContext` to `AgentExecutionService.create(..., caller)`.
+2. `AgentExecutionService` validates the optional host agent revision, creates an `AgentToolExecutionContext` carrying tenant, principal type/ID, roles, permissions and execution budget, and separately collects all CDI `Provider` beans into a process-wide list.
+3. `DefaultAgentExecution.runAgentLoop` calls `ModelRouter.plan(..., providers)`, then takes `InferencePlan.selectedProvider()` as a live provider object.
+4. `DefaultAgentExecution` constructs the ReAct agent with that selected provider and the chosen model/execution identifiers.
+5. The active `ReActAgent.executeLoop` creates `ProviderInvocationContext` with provider ID, model ID, execution ID, a random per-call invocation ID and start time. It does not carry tenant, principal, provider deployment ID, configuration revision, digest, or secret reference.
+6. The provider's context-aware `streamChatCancellable` overload is backward-compatible and delegates to the legacy method by default. Provider implementations may ignore the context.
+
+**Consequence:** routing is performed against a global list of live CDI provider instances. The trusted tenant/principal context exists in Runtime but is not part of provider selection or provider configuration resolution. The invocation context records the provider/model selector, not the concrete tenant deployment that supplied the credentials and endpoint.
+
+### Path B — Harness inference runtime / provider bridge
+
+1. `InferenceRequest` contains an `InferencePlan`, input and generic attributes.
+2. `DefaultInferenceRuntime` selects an application-registered `InferenceProviderAdapter` by logical provider ID and model support.
+3. `AndalusInferenceProviderAdapter` maps the request into a legacy `CompletionRequest` and calls `InferenceProvider.generateAsync`.
+4. The bridge deliberately forwards only `andalus.*` keys from plan metadata and constraint attributes; it does not forward arbitrary `InferenceRequest.attributes` into provider metadata.
+5. The Quarkus producer composes CDI provider adapters globally and indexes them by provider ID. Plugin-owned instances are excluded from the global set and registered through the plugin resolver.
+
+**Consequence:** this is a separate provider execution pipeline with its own process-wide adapter registry. It has no tenant-aware deployment resolver or exact revision binding. The bridge's metadata allow-list is a useful boundary and should be preserved; do not broaden it to forward arbitrary attributes or credentials.
+
+### Safe insertion point and ownership decision
+
+For the primary ReAct execution path, the earliest trusted insertion point is in Runtime after `ModelRouter.plan(...)` has selected the logical provider and before `DefaultAgentExecution` constructs/starts the ReAct agent. At that point Runtime has both:
+
+- the trusted `AgentCallerContext` / `AgentToolExecutionContext` identity and authorization snapshot; and
+- the selected provider implementation identity plus selected model selector.
+
+The binding must be resolved against a tenant-scoped deployment authority and then attached to this one execution's provider adapter/binding. It must not be written into shared application-scoped provider instances, CDI global maps, request metadata, or thread-local state.
+
+The Framework `Provider` contract and `ProviderInvocationContext` should remain portable invocation abstractions. Do not put secret leases, tenant authorization services, persistence repositories, or Quarkus CDI dependencies into `framework/andalus-provider`. The Runtime can own the deployment resolver and a per-execution binding wrapper/adapter, provided the selected provider can consume the resolved non-secret configuration and short-lived secret lease without process-global mutation. That consumption seam is not currently present in the legacy provider SPI and must be designed explicitly before coding.
+
+### Required compatibility and lifecycle properties
+
+- Existing `ModelRouter` implementations remain selectors; they do not become tenant configuration authorities.
+- Preserve current CDI provider discovery and plugin ownership boundaries. Do not replace the provider registry or alter plugin lifecycle as part of this seam.
+- Keep the selected provider/model IDs as selectors and bind them to a separate immutable tenant deployment identity/revision/digest.
+- Resolve tenant/principal authorization and the secret reference together before dispatch. The provider binding is execution-scoped and immutable except for the bounded lease lifecycle.
+- A provider binding must close/release its lease on normal completion, synchronous dispatch failure, asynchronous failure, timeout, cancellation, interruption and pause-safe-point completion. It must not outlive its authorized execution window.
+- Retries/fallbacks must resolve a new exact binding for the chosen deployment; do not reuse a lease for a different provider/deployment or silently fall back to global credentials.
+- Keep Path B's namespaced metadata allow-list. If tenant-aware binding is added there later, it needs an explicit trusted runtime entry point and must not be inferred from generic request attributes.
+- Resume must resolve the same immutable provider deployment revision and reauthorize current access before any provider dispatch. If exact resolution fails, fail closed.
+
+### Decision
+
+Implement provider deployment resolution in Runtime, not in the Framework provider SPI or generic model catalog. The next implementation step is to define the smallest Runtime-owned immutable binding contract and its lifecycle/authorization tests, then adapt one provider execution path without breaking legacy providers. Do not migrate all provider plugins in one change; prove the contract with one additive adapter and retain existing compatibility overloads.
+
+No runtime behavior is changed by this source audit. Continuation restoration remains disabled / fail-closed.
