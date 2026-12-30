@@ -802,6 +802,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Preserve both direct dependencies until the scan, semantic review, effective Maven model and clean consumer builds jointly justify a change.
 
 
+## Tenant-scoped execution checkpoint storage
+
+- Every authenticated execution checkpoint read, write, history query and deletion must carry the verified tenant ID from AgentCallerContext; never infer caller authority from checkpoint JSON.
+- Tenant ID is part of the durable and in-memory checkpoint key together with execution ID. PostgreSQL uniqueness, history/latest indexes, advisory locks, and every query predicate must include tenant ID.
+- Legacy tenantless checkpoint APIs are compatibility-only and must map exclusively to the reserved `__andalus_legacy_single_tenant__` namespace; they must never act as wildcard access to tenant-owned records.
+- Authenticated callers without a tenant scope must not fall back to the legacy namespace or the unscoped AgentContext checkpoint store.
+- Preserve tenant identity in AgentContext and verify it against the storage scope when decoding tenant-owned checkpoints.
+- Existing rows are migrated to the reserved legacy namespace. Never backfill ownership by trusting tenantId embedded in historical JSONB payloads.
 ## Provider invocation lifecycle evidence
 
 - Keep provider-call identity distinct from enclosing agent invocation and execution IDs.

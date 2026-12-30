@@ -277,9 +277,13 @@ public class DefaultAgentExecution implements AgentExecution {
         this.eventLedger = eventLedger;
         this.orchestrationMetrics = orchestrationMetrics;
         DefaultExecutionStateStore lifecycleStateStore =
-                new DefaultExecutionStateStore(checkpointStore, eventLedger, this.executionCheckpointStore);
+                new DefaultExecutionStateStore(checkpointStore, eventLedger, this.executionCheckpointStore,
+                        tenantId != null && !tenantId.isBlank()
+                                ? tenantId : ExecutionCheckpointStore.LEGACY_TENANT_ID);
         this.stateStore = lifecycleStateStore;
-        var cp = this.executionCheckpointStore.load(id);
+        var cp = this.executionCheckpointStore.load(
+                tenantId != null && !tenantId.isBlank()
+                        ? tenantId : ExecutionCheckpointStore.LEGACY_TENANT_ID, id);
         if (cp.isPresent()) {
             AgentExecutionState restored = lifecycleStateStore.restore(cp.get());
             this.status = restored.status();
@@ -890,7 +894,9 @@ public class DefaultAgentExecution implements AgentExecution {
 
             // Persist the intended PAUSED snapshot before publishing PAUSED in
             // the live lifecycle projection. Preserve the current attempt ID.
-            ExecutionAttemptId attemptId = executionCheckpointStore.load(id)
+            ExecutionAttemptId attemptId = executionCheckpointStore.load(
+                    tenantId != null && !tenantId.isBlank()
+                            ? tenantId : ExecutionCheckpointStore.LEGACY_TENANT_ID, id)
                     .filter(previous -> previous.attempt() == current.attempt())
                     .map(ExecutionCheckpoint::attemptId)
                     .orElseGet(ExecutionAttemptId::create);
@@ -928,7 +934,9 @@ public class DefaultAgentExecution implements AgentExecution {
                     ExecutionCheckpointId.create(), id, ExecutionStatus.PAUSED,
                     current.phase(), current.attempt(), attemptId, completedModelSteps,
                     agentContext, java.time.Instant.now(), metadata);
-            executionCheckpointStore.save(pausedCheckpoint);
+            executionCheckpointStore.save(
+                    tenantId != null && !tenantId.isBlank()
+                            ? tenantId : ExecutionCheckpointStore.LEGACY_TENANT_ID, pausedCheckpoint);
 
             try {
                 stateStore.transitionStatus(id, ExecutionStatus.RUNNING, ExecutionStatus.PAUSED);

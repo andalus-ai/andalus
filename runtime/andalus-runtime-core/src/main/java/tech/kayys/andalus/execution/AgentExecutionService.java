@@ -142,6 +142,7 @@ public class AgentExecutionService {
         ExecutionIdentity identity = ExecutionIdentity.create();
 
         AgentContext agentContext = AgentContext.builder()
+            .tenantId(trustedCaller.tenantId())
             .id(new tech.kayys.andalus.identity.ResourceId.ExecutionId(
                     new tech.kayys.andalus.extension.Id(java.util.UUID.fromString(identity.executionId()))))
             .request(request)
@@ -226,11 +227,14 @@ public class AgentExecutionService {
         ExecutionCheckpointStore lifecycleStore = resolveExecutionCheckpointStore();
         java.util.Optional<ExecutionCheckpoint> lifecycleCheckpoint =
                 lifecycleStore != null
-                        ? lifecycleStore.load(executionId)
+                        ? lifecycleStore.load(checkpointTenantScope(trustedCaller), executionId)
                         : java.util.Optional.empty();
 
         java.util.Optional<AgentContext> contextOpt =
-                resolveResumeContext(lifecycleCheckpoint, checkpointStore, executionId);
+                resolveResumeContext(lifecycleCheckpoint,
+                        trustedCaller.principalType() == AgentCallerContext.PrincipalType.ANONYMOUS
+                                && trustedCaller.tenantId() == null ? checkpointStore : null,
+                        executionId);
         if (contextOpt.isEmpty()) {
             throw new IllegalArgumentException("Execution not found: " + executionId);
         }
@@ -355,6 +359,19 @@ public class AgentExecutionService {
                 || !java.util.Objects.equals(expectedPrincipalId, metadata.get("principalId"))) {
             throw new SecurityException("Execution belongs to a different caller or tenant");
         }
+    }
+
+    private static String checkpointTenantScope(AgentCallerContext caller) {
+        if (caller.tenantId() != null && !caller.tenantId().isBlank()) {
+            if (ExecutionCheckpointStore.LEGACY_TENANT_ID.equals(caller.tenantId())) {
+                throw new SecurityException("The reserved legacy checkpoint namespace is not a caller tenant");
+            }
+            return caller.tenantId();
+        }
+        if (caller.principalType() == AgentCallerContext.PrincipalType.ANONYMOUS) {
+            return ExecutionCheckpointStore.LEGACY_TENANT_ID;
+        }
+        throw new SecurityException("A tenant scope is required to access execution checkpoints");
     }
 
     private static AgentCallerContext legacyCallerContext(
