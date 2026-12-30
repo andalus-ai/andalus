@@ -800,3 +800,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Treat a zero-match report as incomplete evidence, never proof of no usage. Generated sources, reflection, CDI/Jandex discovery, transitive dependencies, and external consumers require separate checks.
 - Keep the scanner report-only. Do not turn source-match counts into an automatic dependency-removal or build-failure rule.
 - Preserve both direct dependencies until the scan, semantic review, effective Maven model and clean consumer builds jointly justify a change.
+
+
+## Provider invocation lifecycle evidence
+
+- Keep provider-call identity distinct from enclosing agent invocation and execution IDs.
+- Preserve the existing Consumer observer and Provider streaming overloads; lifecycle observation is additive and must not expose provider objects, prompts, messages, credentials or response content.
+- Mark a call COMPLETED only after ProviderStreamHandle.completion() completes normally. Record synchronous/stream failures as FAILED and cancellation/interruption as CANCELLED; never infer success from handle creation or partial events.
+- Lifecycle observer failures must not replace provider execution outcomes.
+- Persist one ordered record per provider-call UUID with allow-listed identity, timestamps, terminal outcome and exception class name only. Never persist exception messages or stack traces.
+- Provider/model routing IDs are not immutable configuration revisions. Keep continuation restoration disabled until the authoritative provider configuration owner supplies exact revision/digest evidence and recovery tests prove resolution.
