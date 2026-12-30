@@ -22,12 +22,17 @@ class AgentGamelanServiceMetricsTest {
         service.logger = mock(Logger.class);
         service.agentWorkflowFacade = facade;
 
-        assertThat(service.getMetrics("agent-a").await().indefinitely()).isEqualTo(expected);
+        WorkflowMetrics actual = service.getMetrics("agent-a").await().indefinitely();
+        assertThat(actual.getTotalRuns()).isEqualTo(expected.getTotalRuns());
+        assertThat(actual.getCompletedRuns()).isEqualTo(expected.getCompletedRuns());
+        assertThat(actual.getFailedRuns()).isEqualTo(expected.getFailedRuns());
+        assertThat(actual.getAverageDurationMs()).isEqualTo(expected.getAverageDurationMs());
+        assertThat(actual.getSuccessRate()).isEqualTo(expected.getSuccessRate());
         verify(facade).metrics("agent-a");
     }
 
     @Test
-    void rejectsBlankAgentIdInFacadeWithoutRequiringLegacyGamelanClient() {
+    void propagatesAgentIdentifierValidationFailureFromFacade() {
         AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
         when(facade.metrics(" ")).thenReturn(Uni.createFrom().failure(
                 new IllegalArgumentException("agentId must not be blank")));
