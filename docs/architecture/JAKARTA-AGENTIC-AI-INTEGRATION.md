@@ -1,10 +1,10 @@
 # Jakarta Agentic AI integration audit and roadmap
 
-**Status:** accepted architectural direction; initial Quarkus workflow-scope prototype added; augmentation verification pending  
+**Status:** accepted architectural direction; workflow-scope and build-time agent-discovery prototypes added; CI verification pending  
 **Date:** 2026-12-30  
 **Target:** `andalus-ai/andalus`  
 **Baseline inspected:** `main` at `6df505127984559854dec264db4f7f9221aa7a48`  
-**Java / Quarkus baseline:** Java 25 / Quarkus 4.0.2
+**Java / Quarkus baseline:** Java 25 / Quarkus 4.0.2.1
 
 ## 1. Decision
 
@@ -101,7 +101,7 @@ The Jakarta extension must use JSON-B for the specification's prompt parameter a
 
 ### 3.3 Dependency evidence
 
-The root parent currently declares Java 25 and Quarkus 4.0.2.
+The root parent currently declares Java 25 and Quarkus 4.0.2.1.
 
 The Runtime Core POM already declares:
 
@@ -125,7 +125,7 @@ The Quarkus 4 CDI integration guide documents the supported alternatives:
 
 Official reference: https://quarkus.io/guides/cdi-integration/
 
-This is a material design constraint, not a reason to weaken Jakarta semantics. Prototype the custom `@WorkflowScoped` context and `@Trigger` observer registration against the pinned Quarkus 4.0.2 platform before committing to a detailed implementation shape.
+This is a material design constraint, not a reason to weaken Jakarta semantics. Prototype the custom `@WorkflowScoped` context and `@Trigger` observer registration against the pinned Quarkus 4.0.2.1 platform before committing to a detailed implementation shape.
 
 The integration must also verify the Jakarta API's required CDI Lite behavior against ArC's actual supported feature set. Do not assume CDI API presence alone proves compatibility.
 
@@ -138,7 +138,7 @@ Proposed reactor artifacts:
 - `runtime/andalus-jakarta-agentic-ai` — extension runtime artifact: Jakarta API integration, workflow context/runtime services, LLM facade adapter and public extension configuration.
 - `runtime/andalus-jakarta-agentic-ai-deployment` — Quarkus deployment artifact: build-time discovery, metadata validation, custom-scope registration, trigger observer/bridge registration and extension wiring.
 
-The exact module names and packaging metadata must be validated against the Quarkus 4.0.2 extension tooling before the root reactor is changed.
+The exact module names and packaging metadata must be validated against the Quarkus 4.0.2.1 extension tooling before the root reactor is changed.
 
 Dependency direction:
 
@@ -177,7 +177,7 @@ Rules:
 
 ### JAI-1 — Quarkus extension feasibility prototype
 
-- Verify Quarkus 4.0.2 extension packaging and runtime/deployment module conventions.
+- Verify Quarkus 4.0.2.1 extension packaging and runtime/deployment module conventions.
 - Prototype `@WorkflowScoped` context registration and activation/deactivation.
 - Prototype `@Trigger` discovery and CDI event dispatch for trigger methods with and without explicit `@Observes`.
 - Verify bean discovery, inherited lifecycle methods, interceptors and `@ApplicationScoped` concurrent invocation behavior.
@@ -203,7 +203,7 @@ Rules:
 
 ### JAI-4 — TCK and compatibility verification
 
-- Run the Jakarta Agentic AI TCK against the extension and Quarkus 4.0.2.
+- Run the Jakarta Agentic AI TCK against the extension and Quarkus 4.0.2.1.
 - Keep TCK failures visible; do not exclude or weaken tests to obtain a green build.
 - Add focused tests for workflow-scope lifecycle, concurrent workflows, event observation, ordering, parameter resolution, validation, exception specificity, inherited methods, JSON-B conversion and LLM conversation isolation.
 - Add a minimal host test proving Andalus starts without the optional extension.
@@ -252,13 +252,15 @@ The first additive implementation has now been added to the audit branch:
 - Runtime extension POM with the centrally pinned Jakarta Agentic AI 1.0.0-RC1 API, explicit Quarkus runtime dependencies and extension descriptor generation.
 - Quarkus extension annotation processing configured in both runtime and deployment modules, as required by the Quarkus extension build guide.
 - Build-time indexing of the Jakarta Agentic AI API dependency so ArC can discover its stereotype and scope metadata.
-- A focused CI build/test gate for the Jakarta runtime and deployment modules, ahead of the full reactor build.
+- A focused CI verify gate, including packaging and tests, for the Jakarta runtime and deployment modules, ahead of the full reactor build.
 - Deployment processor registering `@WorkflowScoped` through Quarkus ArC `ContextRegistrationPhaseBuildItem` and `CustomScopeBuildItem`.
 - Runtime `WorkflowContext` and `WorkflowScopeController` with per-activation instance storage, nested-scope isolation, LIFO closure, owner-thread enforcement, reverse-order destruction, and cleanup of the outermost thread-local.
-- Focused unit tests for inactive context, instance reuse/destruction, nested isolation, LIFO enforcement, cross-thread close rejection, and best-effort destruction.
+- Focused unit tests for inactive context, instance reuse/destruction, nested isolation, LIFO enforcement, cross-thread close rejection, reverse-order destruction and best-effort destruction.
+- A Quarkus 4 `QuarkusExtensionTest` in the deployment module verifying actual ArC scope registration, CDI bean resolution, per-activation instance reuse, nested workflow isolation and inactive-scope failure.
+- Maven Surefire 3.6.1 pinned in both extension modules so JUnit 5 execution does not depend on Maven's legacy default lifecycle plugin version.
 - Module README and Jakarta-specific repository engineering guardrails.
 
-**Important limitation:** this is only the CDI scope foundation. The scope is intentionally thread-confined and synchronous, consistent with the RC1 event-triggered execution model. It is not yet connected to a Jakarta lifecycle dispatcher, and no `@Agent` discovery, trigger observer registration, lifecycle runner, LLM facade, Quarkus augmentation test, or Jakarta TCK run is claimed. The activation controller must be called by the future lifecycle dispatcher; merely registering a CDI scope does not activate it.
+**Important limitation:** this is only the CDI scope foundation. The scope is intentionally thread-confined and synchronous, consistent with the RC1 event-triggered execution model. It is not yet connected to a Jakarta lifecycle dispatcher, and no `@Agent` discovery, trigger observer registration, lifecycle runner, LLM facade, or Jakarta TCK run is claimed. The Quarkus augmentation test is now present but has not yet been executed. The activation controller must be called by the future lifecycle dispatcher; merely registering a CDI scope does not activate it.
 
 The implementation deliberately avoids hand-maintaining Quarkus-generated build-step metadata. Quarkus extension tooling must generate the extension descriptors/indexes during build. The repository CI now has a focused Maven gate for these modules; the current branch has no reported workflow run yet, so this gate is configured but not verified as passing.
 
@@ -273,12 +275,85 @@ The implementation deliberately avoids hand-maintaining Quarkus-generated build-
 | Workflow / Gamelan boundary | Verified |
 | Quarkus CDI extension constraint | Verified |
 | Canonical inference dispatch contract | Identified; model-plan and conversation mapping remain open |
-| Quarkus custom context source prototype | Added; not yet compiled or augmentation-tested |
+| Quarkus custom context source prototype | Added; compilation/augmentation verification pending |
 | Trigger observer prototype | Not started |
 | Extension runtime/deployment modules | Added to reactor; build verification pending |
 | Focused workflow-scope unit tests | Added; execution pending CI |
-| Quarkus augmentation test | Not implemented / not run |
+| Quarkus augmentation test | Added with QuarkusExtensionTest; execution pending CI |
 | TCK execution | Not run |
 | Compatibility claim | Not made |
 
 The implementation tranche adds two optional runtime modules and focused scope code/tests. Existing modules, public coordinates and native behavior are preserved. The code has not yet been compiled or run; do not treat the prototype as production-ready or TCK-compatible until the validation gates pass.
+
+
+## 9. Incremental implementation status — 2026-12-30
+
+The optional extension now contains the following implementation increments:
+
+| Capability | Current state | Evidence / limitation |
+|---|---|---|
+| Quarkus `@WorkflowScoped` registration | Implemented as a prototype | Custom ArC context registration and thread-confined activation controller exist. |
+| Scope teardown resilience | Implemented in an open PR | Reverse-order destruction continues after ordinary failures; VM-fatal errors are not delayed. |
+| Build-time `@Agent` discovery | Implemented in an open PR | Uses `CombinedIndexBuildItem` and Jandex; no reflective classpath scan. |
+| Structural declaration validation | Implemented in an open PR | Trigger cardinality, outcome cardinality, phase annotation exclusivity, trigger parameter count, static phase methods, and void-only outcome/exception methods are checked. |
+| Inherited phase methods | Implemented in an open PR | Superclass methods are collected; unannotated overrides suppress inherited phase annotations. |
+| Agent metadata handoff | Implemented in an open PR | Internal `AgentDefinitionBuildItem` exposes agent class, trigger method, and event type to later deployment steps. |
+| Synthetic CDI trigger observers | Not implemented | Requires a separate Quarkus bytecode-generation / observer-registration increment. |
+| Lifecycle phase runner | Not implemented | No trigger-to-outcome invocation or parameter resolution is active. |
+| Full method contract validation | Not implemented | Complete exception hierarchy resolution for external/unindexed types, all parameter resolution rules, return-type rules, sorted execution-plan generation, and Jakarta Validation integration remain open. The first `@OnException` parameter is now checked where its Throwable ancestry can be proven from the index or the known JDK hierarchy table. Decision/Action ordering consistency is now validated at augmentation. |
+| Jakarta LLM facade | Not implemented | Must use explicit Andalus inference planning, JSON-B conversion, and workflow-isolated conversation state. |
+| Jakarta Agentic AI TCK | Not run | No conformance claim is made. |
+
+The discovery validator is intentionally an initial structural gate, not a complete implementation of the normative lifecycle rules. The metadata build item is internal and does not create a new public Andalus API.
+
+### JAI-2 implementation boundaries
+
+The discovery step:
+
+1. Reads only the Quarkus combined Jandex index.
+2. Selects class-level `jakarta.ai.agent.Agent` declarations.
+3. Traverses indexed superclass metadata to collect inherited lifecycle methods.
+4. Applies the specified unannotated-override suppression rule.
+5. Rejects zero or multiple effective triggers, multiple outcomes, multiple lifecycle annotations on one method, static lifecycle methods, invalid trigger parameter counts, and non-void outcome/exception handlers.
+6. Emits internal metadata for each valid agent.
+
+It does not register observers, instantiate agents, invoke lifecycle methods, or resolve method parameters. Those responsibilities remain in later increments so that discovery can be independently tested and failures remain attributable.
+
+### Verification gate
+
+The branch adds Jandex unit tests for discovery, cardinality, phase exclusivity, terminal return types, and inherited overrides, plus a valid agent fixture in the Quarkus extension test archive. The GitHub Actions workflow must execute the focused command:
+
+```bash
+./mvnw -B -ntp -Pci -pl runtime/andalus-jakarta-agentic-ai-deployment -am verify
+```
+
+No successful Maven or CI result is claimed until that command completes successfully on GitHub Actions. Keep the extension optional and do not merge based solely on a mergeable PR state.
+
+
+## 11. JAI-2 ordering validation increment
+
+The build-time validator now enforces the RC1 Decision/Action ordering consistency rule across the combined sequence of inherited and locally declared phase methods:
+
+- If no Decision or Action method declares explicit ordering, declaration-order fallback remains available.
+- If any such method declares an explicit order member or method-level @Priority, every Decision/Action method must declare at least one of those mechanisms.
+- An explicitly supplied order = 0 is distinguished from the annotation's omitted default by inspecting the class-file annotation values through Jandex.
+- Method-level @Priority is recognized as an ordering declaration. Priority takes precedence over an annotation's order value, as specified by RC1.
+
+Focused tests cover mixed ordered/unordered methods, inherited-versus-declared ordering consistency, explicit zero, and Priority mixed with an implicit method. This is a consistency validation increment only; it does not yet produce a sorted execution plan or claim source-order portability.
+
+Normative reference: Jakarta Agentic AI 1.0.0-RC1, sections 3.7 and 3.7.1. The specification remains a draft.
+
+
+## 12. JAI-2 exception-handler parameter validation
+
+The build-time validator now checks the first parameter of each `@OnException` method against the Throwable hierarchy without loading application classes:
+
+- It follows indexed application superclass metadata, allowing application-defined exception classes to be checked through their indexed ancestry.
+- It recognizes a deliberately small set of common JDK exception hierarchy edges when `java.base` classes are not present in the combined index.
+- It rejects types that are provably not `Throwable` (including primitive and known non-throwable indexed types), and accepts types whose indexed/known ancestry reaches `java.lang.Throwable`.
+- If an ancestor is absent and is not in the known JDK hierarchy table, assignability is unresolved. The validator does not guess based on a class-name suffix or package name and does not reject that declaration solely because the hierarchy is unavailable.
+
+This is an incremental safety check, not yet complete assignability proof for every possible JDK or third-party exception type. The focused tests cover a common JDK runtime exception, an indexed application-defined exception, and a definitely non-Throwable parameter. Complete resolution of external dependency hierarchies remains open until the build-time index contract is verified across the supported Quarkus application/dependency indexing modes.
+
+The focused Maven verification gate remains mandatory before merge:
+`./mvnw -B -ntp -Pci -pl runtime/andalus-jakarta-agentic-ai-deployment -am verify`.

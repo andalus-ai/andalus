@@ -23,17 +23,30 @@ import java.util.concurrent.ConcurrentHashMap;
 public class InMemoryExecutionCheckpointStore
     implements ExecutionCheckpointStore {
 
-    private final Map<String, List<ExecutionCheckpoint>> checkpoints =
+    private record Key(String tenantId, String executionId) { }
+
+    private final Map<Key, List<ExecutionCheckpoint>> checkpoints =
         new ConcurrentHashMap<>();
 
     @Override
     public void save(ExecutionCheckpoint checkpoint) {
+        save(LEGACY_TENANT_ID, checkpoint);
+    }
+
+    @Override
+    public void save(String tenantId, ExecutionCheckpoint checkpoint) {
         Objects.requireNonNull(checkpoint, "checkpoint");
+        Key key = key(tenantId, checkpoint.executionId());
+        if (!LEGACY_TENANT_ID.equals(tenantId)
+                && (checkpoint.context() == null
+                    || !Objects.equals(tenantId, checkpoint.context().tenantId()))) {
+            throw new SecurityException("Checkpoint AgentContext tenant does not match storage tenant scope");
+        }
 
         // Compute serializes save/delete for this execution key. Mutating the
         // history inside that boundary prevents a writer from appending to a
         // list that delete has already detached from the map.
-        checkpoints.compute(checkpoint.executionId(), (executionId, existing) -> {
+        checkpoints.compute(key, (executionId, existing) -> {
             List<ExecutionCheckpoint> history = existing != null
                 ? existing
                 : new ArrayList<>();
@@ -54,7 +67,12 @@ public class InMemoryExecutionCheckpointStore
 
     @Override
     public Optional<ExecutionCheckpoint> load(String executionId) {
-        List<ExecutionCheckpoint> history = checkpoints.get(executionId);
+        return load(LEGACY_TENANT_ID, executionId);
+    }
+
+    @Override
+    public Optional<ExecutionCheckpoint> load(String tenantId, String executionId) {
+        List<ExecutionCheckpoint> history = checkpoints.get(key(tenantId, executionId));
         if (history == null) {
             return Optional.empty();
         }
@@ -71,7 +89,14 @@ public class InMemoryExecutionCheckpointStore
         String executionId,
         ExecutionCheckpointId checkpointId
     ) {
-        List<ExecutionCheckpoint> history = checkpoints.get(executionId);
+        return load(LEGACY_TENANT_ID, executionId, checkpointId);
+    }
+
+    @Override
+    public Optional<ExecutionCheckpoint> load(
+        String tenantId, String executionId, ExecutionCheckpointId checkpointId
+    ) {
+        List<ExecutionCheckpoint> history = checkpoints.get(key(tenantId, executionId));
         if (history == null) {
             return Optional.empty();
         }
@@ -85,7 +110,12 @@ public class InMemoryExecutionCheckpointStore
 
     @Override
     public List<ExecutionCheckpoint> history(String executionId) {
-        List<ExecutionCheckpoint> history = checkpoints.get(executionId);
+        return history(LEGACY_TENANT_ID, executionId);
+    }
+
+    @Override
+    public List<ExecutionCheckpoint> history(String tenantId, String executionId) {
+        List<ExecutionCheckpoint> history = checkpoints.get(key(tenantId, executionId));
         if (history == null) {
             return Collections.emptyList();
         }
@@ -97,8 +127,23 @@ public class InMemoryExecutionCheckpointStore
 
     @Override
     public void delete(String executionId) {
-        // ConcurrentHashMap.compute and save's compute use the same per-key
-        // serialization boundary, so delete cannot race with a detached writer.
-        checkpoints.computeIfPresent(executionId, (ignored, history) -> null);
+        delete(LEGACY_TENANT_ID, executionId);
+    }
+
+    @Override
+    public void delete(String tenantId, String executionId) {
+        Key key = key(tenantId, executionId);
+        // Serialize delete with save on the same composite key.
+        checkpoints.computeIfPresent(key, (ignored, history) -> null);
+    }
+
+    private static Key key(String tenantId, String executionId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId cannot be blank");
+        }
+        if (executionId == null || executionId.isBlank()) {
+            throw new IllegalArgumentException("executionId cannot be blank");
+        }
+        return new Key(tenantId, executionId);
     }
 }

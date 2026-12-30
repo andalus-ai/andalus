@@ -22,6 +22,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import java.util.function.Consumer;
+import java.time.Instant;
+import java.util.logging.Logger;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -32,6 +34,7 @@ import java.io.IOException;
  * A base implementation of a Reasoning and Acting (ReAct) agent.
  */
 public abstract class BaseReActAgent implements Agent {
+    private static final Logger LOGGER = Logger.getLogger(BaseReActAgent.class.getName());
     protected Provider provider;
     protected Memory<ChatMessage> memory;
     protected String modelId;
@@ -58,6 +61,9 @@ public abstract class BaseReActAgent implements Agent {
 
     /** Optional cooperative pause gate supplied by the owning Runtime execution. */
     protected PauseBridge pauseBridge;
+    /** Optional observer for each provider stream invocation; never receives provider instances or credentials. */
+    protected Consumer<ProviderInvocationContext> providerInvocationObserver;
+    protected ProviderInvocationLifecycleObserver providerInvocationLifecycleObserver;
 
     /** Execution ID used for checkpoint keys. */
     protected String executionId;
@@ -110,6 +116,14 @@ public abstract class BaseReActAgent implements Agent {
         boolean isPauseRequested();
         boolean onSafePoint(int completedModelSteps);
         void onExecutionCompleted();
+    }
+
+    /** Additive lifecycle callbacks for one provider stream attempt. */
+    public interface ProviderInvocationLifecycleObserver {
+        void onStarted(ProviderInvocationContext invocation);
+        void onCompleted(ProviderInvocationContext invocation, Instant finishedAt);
+        void onFailed(ProviderInvocationContext invocation, Instant finishedAt, String failureType);
+        void onCancelled(ProviderInvocationContext invocation, Instant finishedAt);
     }
 
     @Override
@@ -206,20 +220,18 @@ public abstract class BaseReActAgent implements Agent {
                 java.util.Optional.ofNullable(executionId).filter(value -> !value.isBlank()),
                 java.util.UUID.randomUUID().toString(),
                 java.time.Instant.now());
-        tech.kayys.andalus.provider.ProviderStreamHandle stream =
-                provider.streamChatCancellable(invocation, messages, prompt, toolSpecs, temperature, maxTokens, event -> {
-                    if (!isCancellationRequested()) {
-                        onEvent.accept(event);
-                    }
-                });
+        if (providerInvocationObserver != null) providerInvocationObserver.accept(invocation);
+        notifyInvocationStarted(invocation);
+        tech.kayys.andalus.provider.ProviderStreamHandle stream = null;
         try {
+            stream = provider.streamChatCancellable(invocation, messages, prompt, toolSpecs, temperature, maxTokens, event -> {
+                if (!isCancellationRequested()) onEvent.accept(event);
+            });
             while (true) {
-                if (isCancellationRequested()) {
-                    stream.cancel();
-                    throw new CancellationException("Agent execution cancelled.");
-                }
+                if (isCancellationRequested()) throw new CancellationException("Agent execution cancelled.");
                 try {
                     stream.completion().toCompletableFuture().get(50, TimeUnit.MILLISECONDS);
+                    notifyInvocationCompleted(invocation);
                     return;
                 } catch (TimeoutException waiting) {
                     // Re-check cancellation without busy-waiting.
@@ -233,12 +245,18 @@ public abstract class BaseReActAgent implements Agent {
                 }
             }
         } catch (InterruptedException interrupted) {
-            stream.cancel();
+            if (stream != null) stream.cancel();
+            notifyInvocationCancelled(invocation);
             throw interrupted;
+        } catch (CancellationException cancelled) {
+            if (stream != null) stream.cancel();
+            notifyInvocationCancelled(invocation);
+            throw cancelled;
+        } catch (IOException | RuntimeException | Error failed) {
+            notifyInvocationFailed(invocation, failed);
+            throw failed;
         } finally {
-            if (isCancellationRequested()) {
-                stream.cancel();
-            }
+            if (stream != null && isCancellationRequested()) stream.cancel();
         }
     }
 
@@ -278,6 +296,36 @@ public abstract class BaseReActAgent implements Agent {
 
     public void setPauseBridge(PauseBridge pauseBridge) {
         this.pauseBridge = pauseBridge;
+    }
+
+    /** Registers an optional observer invoked once for each provider stream attempt. */
+    public void setProviderInvocationObserver(Consumer<ProviderInvocationContext> observer) {
+        this.providerInvocationObserver = observer;
+    }
+
+    public void setProviderInvocationLifecycleObserver(ProviderInvocationLifecycleObserver observer) {
+        this.providerInvocationLifecycleObserver = observer;
+    }
+
+    protected final void notifyInvocationStarted(ProviderInvocationContext invocation) {
+        notifyLifecycleObserver(o -> o.onStarted(invocation));
+    }
+    protected final void notifyInvocationCompleted(ProviderInvocationContext invocation) {
+        notifyLifecycleObserver(o -> o.onCompleted(invocation, Instant.now()));
+    }
+    protected final void notifyInvocationFailed(ProviderInvocationContext invocation, Throwable failure) {
+        notifyLifecycleObserver(o -> o.onFailed(invocation, Instant.now(), failure.getClass().getName()));
+    }
+    protected final void notifyInvocationCancelled(ProviderInvocationContext invocation) {
+        notifyLifecycleObserver(o -> o.onCancelled(invocation, Instant.now()));
+    }
+    private void notifyLifecycleObserver(Consumer<ProviderInvocationLifecycleObserver> notification) {
+        ProviderInvocationLifecycleObserver observer = providerInvocationLifecycleObserver;
+        if (observer == null) return;
+        try { notification.accept(observer); }
+        catch (RuntimeException ignored) {
+            LOGGER.warning("Provider invocation lifecycle observer failed; provider execution is unaffected.");
+        }
     }
 
     public void setListeners(List<AgentListener> listeners) {

@@ -44,9 +44,19 @@ public class AgentWorkflowService {
             String tenantId,
             String correlationId,
             Map<String, Object> inputs) {
-        CreateRunRequest request = createRequest(workflowId, tenantId, correlationId, inputs);
+        return createAndStart(workflowId, tenantId, correlationId, inputs, Map.of());
+    }
+
+    /** Creates and starts a run with distinct execution inputs and run metadata. */
+    public Uni<RunResponse> createAndStart(
+            String workflowId,
+            String tenantId,
+            String correlationId,
+            Map<String, Object> inputs,
+            Map<String, Object> metadata) {
+        CreateRunRequest request = createRequest(workflowId, tenantId, correlationId, inputs, metadata);
         return workflowBackend.createRun(request)
-                .flatMap(run -> workflowBackend.startRun(run.runId(), Map.of()));
+                .flatMap(run -> workflowBackend.startRun(tenantId, run.runId(), Map.of()));
     }
 
     /** Creates a workflow run without starting it. */
@@ -55,40 +65,109 @@ public class AgentWorkflowService {
             String tenantId,
             String correlationId,
             Map<String, Object> inputs) {
-        return workflowBackend.createRun(createRequest(workflowId, tenantId, correlationId, inputs));
+        return create(workflowId, tenantId, correlationId, inputs, Map.of());
     }
 
-    /** Starts a previously created run. */
+    /** Creates a run with distinct execution inputs and descriptive metadata. */
+    public Uni<WorkflowRun> create(
+            String workflowId,
+            String tenantId,
+            String correlationId,
+            Map<String, Object> inputs,
+            Map<String, Object> metadata) {
+        return workflowBackend.createRun(createRequest(
+                workflowId, tenantId, correlationId, inputs, metadata));
+    }
+
+    /**
+     * @deprecated Run-ID-only access cannot prove tenant ownership. Use
+     *             {@link #start(String, WorkflowRunId, Map)}.
+     */
+    @Deprecated(forRemoval = false)
     public Uni<RunResponse> start(WorkflowRunId runId, Map<String, Object> inputs) {
-        return workflowBackend.startRun(requireRunId(runId), inputs == null ? Map.of() : inputs);
+        return rejectUnscopedRunOperation("start");
     }
 
+    /**
+     * Starts a previously created run with an explicit tenant ownership check.
+     * New tenant-scoped application code must use this overload.
+     */
+    public Uni<RunResponse> start(String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.startRun(tenantId, requireRunId(runId), inputs == null ? Map.of() : inputs);
+    }
+
+    /** @deprecated Use {@link #suspend(String, WorkflowRunId, String)}. */
+    @Deprecated(forRemoval = false)
     public Uni<RunResponse> suspend(WorkflowRunId runId) {
-        return workflowBackend.suspendRun(requireRunId(runId));
+        return rejectUnscopedRunOperation("suspend");
     }
 
+    /** @deprecated Use {@link #suspend(String, WorkflowRunId, String)}. */
+    @Deprecated(forRemoval = false)
     public Uni<RunResponse> suspend(WorkflowRunId runId, String reason) {
-        return workflowBackend.suspendRun(requireRunId(runId), reason);
+        return rejectUnscopedRunOperation("suspend");
     }
 
+    public Uni<RunResponse> suspend(String tenantId, WorkflowRunId runId, String reason) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.suspendRun(tenantId, requireRunId(runId), reason);
+    }
+
+    /** @deprecated Use {@link #resume(String, WorkflowRunId, Map)}. */
+    @Deprecated(forRemoval = false)
     public Uni<RunResponse> resume(WorkflowRunId runId, Map<String, Object> inputs) {
-        return workflowBackend.resumeRun(requireRunId(runId), inputs == null ? Map.of() : inputs);
+        return rejectUnscopedRunOperation("resume");
     }
 
+    public Uni<RunResponse> resume(String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.resumeRun(tenantId, requireRunId(runId), inputs == null ? Map.of() : inputs);
+    }
+
+    /** @deprecated Use {@link #cancel(String, WorkflowRunId, String)}. */
+    @Deprecated(forRemoval = false)
     public Uni<RunResponse> cancel(WorkflowRunId runId, String reason) {
-        return workflowBackend.cancelRun(requireRunId(runId), reason);
+        return rejectUnscopedRunOperation("cancel");
     }
 
+    public Uni<RunResponse> cancel(String tenantId, WorkflowRunId runId, String reason) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.cancelRun(tenantId, requireRunId(runId), reason);
+    }
+
+    /** @deprecated Use {@link #signal(String, WorkflowRunId, Signal)}. */
+    @Deprecated(forRemoval = false)
     public Uni<RunResponse> signal(WorkflowRunId runId, Signal signal) {
-        return workflowBackend.signalRun(requireRunId(runId), Objects.requireNonNull(signal, "signal"));
+        return rejectUnscopedRunOperation("signal");
     }
 
+    public Uni<RunResponse> signal(String tenantId, WorkflowRunId runId, Signal signal) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.signalRun(
+                tenantId, requireRunId(runId), Objects.requireNonNull(signal, "signal"));
+    }
+
+    /** @deprecated Use {@link #status(String, WorkflowRunId)}. */
+    @Deprecated(forRemoval = false)
     public Uni<RunStatus> status(WorkflowRunId runId) {
-        return workflowBackend.getRunStatus(requireRunId(runId));
+        return rejectUnscopedRunOperation("status");
     }
 
+    public Uni<RunStatus> status(String tenantId, WorkflowRunId runId) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.getRunStatus(tenantId, requireRunId(runId));
+    }
+
+    /** @deprecated Use {@link #history(String, WorkflowRunId)}. */
+    @Deprecated(forRemoval = false)
     public Uni<RunHistory> history(WorkflowRunId runId) {
-        return workflowBackend.getRunHistory(requireRunId(runId));
+        return rejectUnscopedRunOperation("history");
+    }
+
+    public Uni<RunHistory> history(String tenantId, WorkflowRunId runId) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.getRunHistory(tenantId, requireRunId(runId));
     }
 
     public Uni<List<WorkflowRun>> list(String tenantId, int page, int size) {
@@ -107,17 +186,32 @@ public class AgentWorkflowService {
         return workflowBackend.countActiveRuns(tenantId);
     }
 
+    private static <T> Uni<T> rejectUnscopedRunOperation(String operation) {
+        return Uni.createFrom().failure(new UnsupportedOperationException(
+                "Tenant-scoped workflow " + operation
+                        + " is required; use the overload that supplies tenantId"));
+    }
+
     private static CreateRunRequest createRequest(
             String workflowId,
             String tenantId,
             String correlationId,
-            Map<String, Object> inputs) {
+            Map<String, Object> inputs,
+            Map<String, Object> metadata) {
         requireText(workflowId, "workflowId");
         requireText(tenantId, "tenantId");
-        Map<String, Object> copiedInputs = inputs == null
+        return new CreateRunRequest(
+                workflowId,
+                tenantId,
+                correlationId,
+                immutableCopy(inputs),
+                immutableCopy(metadata));
+    }
+
+    private static Map<String, Object> immutableCopy(Map<String, Object> values) {
+        return values == null
                 ? Map.of()
-                : Collections.unmodifiableMap(new HashMap<>(inputs));
-        return new CreateRunRequest(workflowId, tenantId, correlationId, copiedInputs);
+                : Collections.unmodifiableMap(new HashMap<>(values));
     }
 
     private static WorkflowRunId requireRunId(WorkflowRunId runId) {

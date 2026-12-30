@@ -60,7 +60,7 @@ The current two-repository split is a coordination cost, but repository consolid
 
 - The `andalus-ai/andalus` root POM includes `framework` as its first Maven module, before API, Runtime, feature and CLI consumers.
 - The nested `framework/pom.xml` builds Framework modules under the unified root parent.
-- The active root publish workflow builds and deploys Framework and Runtime from the unified reactor to `https://maven.pkg.github.com/andalus-ai/andalus`.
+- The active root publish workflow builds and deploys Framework and Runtime from the unified reactor to `https://maven.pkg.github.com/bhangun/andalus` (the canonical source repository is `andalus-ai/andalus`, but the configured package owner remains `bhangun`).
 - GitHub repository metadata confirms that the former `andalus-ai/andalus-framework` repository is archived and read-only. Attempts to create a branch and update files there were rejected by GitHub.
 - The archived repository still contains a root POM targeting `https://maven.pkg.github.com/andalus-ai/andalus-framework` and a historical publisher workflow with `main` push and manual-dispatch triggers. Because the repository is archived, do not treat that workflow as an editable or supported release path; do not manually dispatch it.
 - Legacy PR #341 and PR #342 remain open in the archived repository. They cannot be merged there; PR #342 is also marked dirty. Their useful policy changes must be revalidated and ported to the active monorepo rather than repaired in the archive.
@@ -565,8 +565,8 @@ Use the existing `andalus-graph` artifact for the graph API contract. Keep graph
 
 **Evidence (2026-12-26)**
 
-- The active monorepo root POM declares both release and snapshot GitHub Packages endpoints as `https://maven.pkg.github.com/andalus-ai/andalus`.
-- The active root `.github/workflows/publish.yml` configures Maven server id `github`, grants `packages: write`, builds the unified reactor and runs `./mvnw deploy`.
+- The active monorepo root POM declares both release and snapshot GitHub Packages endpoints as `https://maven.pkg.github.com/bhangun/andalus`.
+- The active root `.github/workflows/publish.yml` configures Maven server id `github`, grants `packages: write`, builds the unified reactor and runs `./mvnw deploy`; the root POM currently directs that deployment to `https://maven.pkg.github.com/bhangun/andalus`.
 - The archived Framework repository's POM points to a different package endpoint. Its old workflow is not maintainable because the repository is read-only.
 - A source-level policy check is being added to ensure the active root POM and publisher continue to agree and do not reintroduce the archived endpoint.
 
@@ -773,3 +773,136 @@ Treat these as unresolved producer/publication inconsistencies, not as permissio
 - [ ] Inspect actual package versions for gamelan-plugin-spi and gamelan-sdk-executor-core at both version lines.
 - [ ] Build Andalus and Wayang against the selected exact artifacts using empty Maven local repositories.
 - [ ] Record CI evidence and runtime/CDI discovery tests before extracting AQLI/Gamelan adapters.
+
+### FND-019 — Upstream artifact publication is not a release-quality validation gate
+
+**Status:** Producer workflow configuration inspected; remote package contents and clean consumer resolution remain unverified  
+**Priority:** P0 — release dependency integrity
+
+**Evidence (2026-12-30)**
+
+- AQLI root Gradle publishing config creates Maven publications for Java subprojects, but the inspected publication repository is only mavenLocal(). No remote Maven/GitHub Packages publisher appears in the inspected current workflow tree.
+- Gamelan's Gradle publisher installs JDK 25 and Gradle 9.6.0, publishes with -Pgamelan.version=1.0.0-SNAPSHOT, and explicitly excludes tests with -x test.
+- Gamelan Maven POMs declare 0.1.1 and its Gradle root default is 0.1.0. The Gradle publisher override does not itself prove parity with Maven module artifacts.
+- Producer publication configuration and successful publication are not equivalent to test evidence, package availability, generated-POM correctness, or downstream runtime compatibility.
+
+**Decision**
+
+Do not change Andalus dependency coordinates or versions based on this evidence. Keep AQLI/Gamelan independent. Treat remote AQLI artifact resolution as unproven and Gamelan publication as separate from test validation.
+
+**Remaining work**
+
+- [ ] Establish an authoritative remote publication workflow for AQLI or document a supported alternative distribution contract.
+- [ ] Inspect AQLI generated Maven artifact IDs and POMs for the exact three coordinates used by Andalus.
+- [ ] Ensure Gamelan publication is gated by required successful CI tests; verify repository branch protection/rules and workflow dependencies.
+- [ ] Inspect actual GitHub Packages versions and download generated POMs/checksums for both Gamelan publication lines.
+- [ ] Resolve all required dependencies in empty local Maven repositories and build Andalus plus Wayang against the exact intended artifacts.
+- [ ] Record producer CI and consumer CI evidence independently.
+
+**Acceptance criteria**
+
+- Every external first-party artifact has an authoritative immutable remote publication source and generated metadata.
+- Gamelan publish cannot be mistaken for test validation; required tests are green before release publication.
+- Andalus and Wayang resolve and build against the exact published artifact set from clean repositories.
+- No existing module, API, service registration, or dependency is removed as part of this verification-only phase.
+
+### FND-020 — Embedding compatibility surface and optional-adapter extraction contract
+
+**Status:** Focused source/consumer surface inventoried; exhaustive repository scan and binary/runtime verification remain open  
+**Priority:** P0 — safe optional-backend boundary
+
+**Evidence (2026-12-30)**
+
+- The artifact is `tech.kayys.andalus:andalus-embedding`; the README's former `andalus-embedding-core` name did not match its POM artifactId.
+- Provider-neutral API includes `EmbeddingProvider`, `EmbeddingService`, request/response, registry, config/runtime, cache, batch pipeline and tenant strategy types.
+- Built-in hash, TF-IDF and character-ngram providers have tests.
+- `AqliEmbeddingProvider` imports AQLI types directly; CDI `Instance<AqliSdk>` does not remove compile-time linkage.
+- `EmbeddingNodeExecutor` imports Gamelan task/result/error and executor SDK types; its service descriptor shares the artifact with the Andalus NodeProvider descriptor.
+- Knowledge's `VectorKnowledgeSource` consumes `EmbeddingProvider` directly. RAG's `EmbeddingServiceRagEmbedder` consumes service/request/response and has behavior tests.
+- Both `runtime/andalus-memory-runtime/pom.xml` and `runtime/andalus-runtime-core/pom.xml` directly declare `tech.kayys.andalus:andalus-embedding:${project.version}`; this is now verified from their complete current POMs.
+- Focused Memory implementation files use a distinct memory-local SPI, so the reason for its direct artifact edge remains unresolved until a complete main/test source scan and effective dependency model are available.
+- Runtime Core's direct POM edge is confirmed, but its exact source/call-site requirement has not yet been mapped. Do not describe this dependency as absent or stale.
+- Jandex/CDI/service-loader behavior is part of compatibility. Existing tests do not yet prove core-only startup or all adapter combinations.
+
+**Decision:** No extraction or dependency removal in this phase. Target neutral core + optional AQLI adapter + optional Gamelan executor adapter, preserving the existing artifact coordinate, public packages and legacy service behavior through a tested compatibility path.
+
+**Remaining work**
+- [ ] Complete whole-repository main/test import scan and resolve Memory dependency usage.
+- [ ] Generate public/protected binary API report.
+- [ ] Add ServiceLoader and Quarkus CDI tests for no adapters, each adapter independently, and both together.
+- [ ] Prove core-only classpath has no AQLI/Gamelan linkage.
+- [ ] Choose compatibility packaging based on binary/deployment tests.
+- [ ] Migrate Knowledge/RAG only after new artifacts and compatibility path are proven.
+- [ ] Build all consumers from clean repositories and verify published artifacts.
+
+**Acceptance criteria:** Core boots without AQLI/Gamelan; each adapter installs and registers independently; old public APIs, artifact coordinate and service behavior remain available during migration; no dependency is removed without source/test/effective-model evidence.
+
+
+### FND-021 — Reproducible embedding consumer source inventory
+
+**Status:** Scanner and CI report step added; first verified execution and semantic review pending  
+**Priority:** P1 — compatibility evidence before dependency extraction
+
+- Added `scripts/audit_embedding_consumers.py` to inventory lexical references to `tech.kayys.andalus.embedding` across all main/test Java sources and resources in Memory Runtime and Runtime Core.
+- The report includes per-module file counts, line-level matches, resource references and direct `andalus-embedding` POM declarations in JSON and Markdown formats.
+- Added unit coverage for imports, fully-qualified/textual references, service/resource descriptors, POM declarations and report rendering.
+- Added a report-only CI step; generated output is included in the existing governance artifact upload.
+- The scanner is deliberately not a compiler or Maven resolver. It cannot establish absence of reflection, generated-source, CDI/Jandex or transitive dependency use. The report must be inspected, and the effective model plus clean builds remain separate gates.
+- No dependency, class, module, service descriptor, API, artifact coordinate or version was changed.
+
+**Next:** Obtain a successful CI run and inspect its JSON/Markdown artifacts. Then perform semantic call-site/CDI review and public/protected binary API inventory before considering any dependency or packaging change.
+
+
+---
+
+## 3. Production and enterprise readiness audit (2026-12-30)
+
+**Audit report:** [Production & Enterprise Readiness Audit](PRODUCTION-ENTERPRISE-READINESS-AUDIT-2026-12-30.md)  
+**Audited main baseline:** `c21c03195e6c8e600a4b985b0d439ac8d3e0eace`
+
+**Decision: NO-GO for production release and NO-GO for enterprise-ready claims.**
+
+This is based on live repository and CI evidence, not the architecture roadmap alone. The audit was remote/source/CI based; it did not execute a local clean Maven build, runtime deployment, load test or penetration test.
+
+### Verified P0 findings
+
+- **AND-REL-001 — CI governance test failure:** Main Build & Test run `52754997762` fails in `test_scans_main_test_resources_and_direct_pom_edge`. Resource/configuration references are classified as Java textual references because the scanner checks the package text before resource context. The failure blocks later CI steps.
+- **AND-REL-002 — Jakarta extension parent mismatch:** Both Jakarta Agentic AI extension POMs declare `andalus-parent:0.0.1`, while the root POM is `0.1.2-SNAPSHOT`. Their focused CI verification fails with a non-resolvable parent POM.
+- **AND-REL-003 — Publication ownership mismatch:** Root `AGENTS.md` documents `maven.pkg.github.com/andalus-ai/andalus`, while root `pom.xml` currently declares `maven.pkg.github.com/bhangun/andalus`. Confirm actual package ownership and consumers before changing either endpoint.
+- **AND-REL-004 — Full supported reactor unproven:** The current required CI paths fail before the full `clean verify -Pci` reactor build; no green full-reactor evidence is available in this snapshot.
+- **AND-REL-007 — Tenant isolation and durable recovery not certified:** Source changes exist, including tenant-scoped checkpoint work, but hostile cross-tenant, process-restart, side-effect replay and concurrent recovery evidence is still required.
+
+### Additional P1 findings
+
+- No GitHub Releases were present at audit time; root project version remains `0.1.2-SNAPSHOT`.
+- The repository's dependency-graph report records 129 Maven modules and 302 internal dependency declarations. This is not itself a defect, but makes module ownership, dependency direction, API compatibility and build-cost governance essential.
+- The supported release matrix must explicitly cover modules excluded from the default root reactor, including the agent runner and CLI modules.
+
+### Required next sequence
+
+1. Restore the governance test suite.
+2. Align stale Jakarta extension parent declarations and inventory all POM parent versions.
+3. Reconcile canonical Maven publication ownership and downstream consumers.
+4. Prove the complete supported reactor from a clean checkout and clean local repository.
+5. Certify tenant isolation, durable pause/resume, crash recovery, cancellation, concurrency and side-effect idempotency.
+6. Establish reproducible release artifacts, compatibility/upgrade checks, SBOM/provenance and operational runbooks.
+
+Do not mark a finding complete because code was changed or a PR merged. Update readiness only when the corresponding CI, integration, security or deployment evidence passes.
+### FND-023 — Source repository and Maven package owner are distinct
+
+**Status:** Current configuration verified; package inventory and migration remain open  
+**Priority:** P0 — release continuity
+
+**Evidence (2026-12-30)**
+
+- The canonical source repository is `andalus-ai/andalus`.
+- The current root POM (version `0.1.2-SNAPSHOT` at inspection) declares both release and snapshot destinations as `https://maven.pkg.github.com/bhangun/andalus`.
+- The root publisher workflow uses Maven server id `github` and invokes `./mvnw deploy`; the root POM determines the destination.
+- `scripts/verify-canonical-publication.py` expects `https://maven.pkg.github.com/bhangun/andalus`, matching the current root POM.
+- PR #48 added `docs/governance/MAVEN-PUBLICATION-OWNERSHIP-CLARIFICATION.md` and was merged as `5b4d4d8677874a92c0a8744aa275b2ff567d8762`.
+
+**Correction:** Earlier roadmap statements that the active publisher currently targets `maven.pkg.github.com/andalus-ai/andalus` were inaccurate. The source repository owner and Maven package owner are distinct.
+
+**Decision:** Preserve the current `bhangun/andalus` endpoint. Do not rename it to `andalus-ai/andalus` merely for naming consistency. First inventory actual package versions, generated POMs, consumer usage and clean-repository resolution; then design a compatibility migration if needed.
+
+**Evidence limits:** No authenticated package inventory, historical artifact download, clean Maven resolution, Wayang consumer build or CI execution was performed for this correction. The empty GitHub Releases API response does not establish absence of tags or package versions. No POM, workflow, coordinate or production module changed.

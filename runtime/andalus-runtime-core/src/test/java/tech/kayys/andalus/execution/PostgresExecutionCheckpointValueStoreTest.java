@@ -51,21 +51,22 @@ class PostgresExecutionCheckpointValueStoreTest {
             statement.execute("""
                     CREATE TABLE andalus_execution_checkpoints (
                         checkpoint_order BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                        tenant_id VARCHAR(512) NOT NULL,
                         execution_id VARCHAR(512) NOT NULL,
                         checkpoint_id VARCHAR(512) NOT NULL,
                         schema_version INTEGER NOT NULL CHECK (schema_version > 0),
                         created_at TIMESTAMPTZ NOT NULL,
                         checkpoint_json JSONB NOT NULL,
-                        CONSTRAINT uq_andalus_execution_checkpoint UNIQUE (execution_id, checkpoint_id)
+                        CONSTRAINT uq_andalus_execution_checkpoint UNIQUE (tenant_id, execution_id, checkpoint_id)
                     )
                     """);
             statement.execute("""
                     CREATE INDEX idx_andalus_execution_checkpoints_history
-                    ON andalus_execution_checkpoints (execution_id, checkpoint_order ASC)
+                    ON andalus_execution_checkpoints (tenant_id, execution_id, checkpoint_order ASC)
                     """);
             statement.execute("""
                     CREATE INDEX idx_andalus_execution_checkpoints_latest
-                    ON andalus_execution_checkpoints (execution_id, checkpoint_order DESC)
+                    ON andalus_execution_checkpoints (tenant_id, execution_id, checkpoint_order DESC)
                     """);
         }
 
@@ -93,6 +94,23 @@ class PostgresExecutionCheckpointValueStoreTest {
         assertEquals(second, firstNode.loadLatest("exec-a").orElseThrow());
         assertEquals(first, secondNode.load("exec-a", "cp-1").orElseThrow());
         assertEquals(List.of(first, second), firstNode.history("exec-a"));
+    }
+
+    @Test
+    void sameExecutionIdIsIsolatedAcrossTenantKeys() {
+        var tenantA = checkpoint("exec-shared", "cp-a", 1, "2026-12-10T09:00:00Z", "tenant-a");
+        var tenantB = checkpoint("exec-shared", "cp-a", 1, "2026-12-10T09:00:00Z", "tenant-b");
+        firstNode.save("tenant-a", tenantA);
+        secondNode.save("tenant-b", tenantB);
+
+        assertEquals(tenantA, firstNode.loadLatest("tenant-a", "exec-shared").orElseThrow());
+        assertEquals(tenantB, firstNode.loadLatest("tenant-b", "exec-shared").orElseThrow());
+        assertTrue(firstNode.loadLatest("tenant-c", "exec-shared").isEmpty());
+        assertEquals(List.of(tenantA), firstNode.history("tenant-a", "exec-shared"));
+        assertEquals(tenantA, firstNode.load("tenant-a", "exec-shared", tenantA.checkpointId()).orElseThrow());
+        firstNode.delete("tenant-a", "exec-shared");
+        assertTrue(firstNode.loadLatest("tenant-a", "exec-shared").isEmpty());
+        assertEquals(tenantB, secondNode.loadLatest("tenant-b", "exec-shared").orElseThrow());
     }
 
     @Test
@@ -219,6 +237,11 @@ class PostgresExecutionCheckpointValueStoreTest {
 
     private static ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue checkpoint(
             String executionId, String checkpointId, int iteration, String createdAt) {
+        return checkpoint(executionId, checkpointId, iteration, createdAt, null);
+    }
+
+    private static ExecutionCheckpointEnvelopeCodec.ExecutionCheckpointValue checkpoint(
+            String executionId, String checkpointId, int iteration, String createdAt, String tenantId) {
         CheckpointValueCodec values = new CheckpointValueCodec();
         ArtifactCheckpointCodec artifacts = new ArtifactCheckpointCodec(values);
         AgentContextCheckpointCodec contexts = new AgentContextCheckpointCodec(
@@ -234,9 +257,9 @@ class PostgresExecutionCheckpointValueStoreTest {
                 ExecutionPhase.INFERENCE,
                 1,
                 iteration,
-                AgentContext.builder().sessionId("session-" + executionId).build(),
+                AgentContext.builder().sessionId("session-" + executionId).tenantId(tenantId).build(),
                 Instant.parse(createdAt),
-                Map.of("tenantId", "tenant-1", "attempt", iteration));
+                Map.of("tenantId", tenantId != null ? tenantId : "tenant-1", "attempt", iteration));
         return envelope.encode(checkpoint);
     }
 }

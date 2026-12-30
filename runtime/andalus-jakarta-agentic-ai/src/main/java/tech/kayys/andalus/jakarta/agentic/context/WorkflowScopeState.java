@@ -2,8 +2,11 @@ package tech.kayys.andalus.jakarta.agentic.context;
 
 import jakarta.enterprise.context.spi.Contextual;
 import jakarta.enterprise.context.spi.CreationalContext;
+import io.quarkus.arc.InjectableBean;
+import io.quarkus.arc.InjectableContext;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +16,7 @@ import java.util.Objects;
  * Storage owned by one workflow activation. Contextual identity is compared
  * by object identity, matching the CDI bean/contextual ownership contract.
  */
-final class WorkflowScopeState {
+final class WorkflowScopeState implements InjectableContext.ContextState {
 
     private final Thread owner;
     private final Map<Contextual<?>, Instance<?>> instances = new IdentityHashMap<>();
@@ -55,23 +58,66 @@ final class WorkflowScopeState {
         }
         destroyed = true;
 
-        RuntimeException failure = null;
+        RuntimeException runtimeFailure = null;
+        Error fatalFailure = null;
         for (int i = creationOrder.size() - 1; i >= 0; i--) {
             try {
                 creationOrder.get(i).destroy();
             } catch (RuntimeException exception) {
-                if (failure == null) {
-                    failure = new IllegalStateException("One or more workflow-scoped beans failed to destroy");
+                if (runtimeFailure == null) {
+                    runtimeFailure = new IllegalStateException(
+                            "One or more workflow-scoped beans failed to destroy");
                 }
-                failure.addSuppressed(exception);
+                runtimeFailure.addSuppressed(exception);
+            } catch (Error error) {
+                // VM-fatal conditions must not be delayed while attempting cleanup.
+                if (error instanceof VirtualMachineError || error instanceof ThreadDeath) {
+                    throw error;
+                }
+                if (fatalFailure == null) {
+                    fatalFailure = error;
+                } else {
+                    fatalFailure.addSuppressed(error);
+                }
             }
         }
         instances.clear();
         creationOrder.clear();
 
-        if (failure != null) {
-            throw failure;
+        if (fatalFailure != null) {
+            if (runtimeFailure != null) {
+                fatalFailure.addSuppressed(runtimeFailure);
+            }
+            throw fatalFailure;
         }
+        if (runtimeFailure != null) {
+            throw runtimeFailure;
+        }
+    }
+
+    void destroy(Contextual<?> contextual) {
+        assertActive();
+        Instance<?> instance = instances.remove(Objects.requireNonNull(contextual, "contextual"));
+        if (instance != null) {
+            creationOrder.remove(instance);
+            instance.destroy();
+        }
+    }
+
+    @Override
+    public Map<InjectableBean<?>, Object> getContextualInstances() {
+        Map<InjectableBean<?>, Object> snapshot = new IdentityHashMap<>();
+        for (Map.Entry<Contextual<?>, Instance<?>> entry : instances.entrySet()) {
+            if (entry.getKey() instanceof InjectableBean<?> bean) {
+                snapshot.put(bean, entry.getValue().instance());
+            }
+        }
+        return Collections.unmodifiableMap(snapshot);
+    }
+
+    @Override
+    public boolean isValid() {
+        return !destroyed;
     }
 
     private void assertActive() {
