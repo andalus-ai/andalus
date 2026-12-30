@@ -32,6 +32,7 @@ class BytecodeApiCaptureTest(unittest.TestCase):
                 manifest = capture(classes, output)
 
             self.assertEqual(manifest["class_count"], 1)
+            self.assertEqual(manifest["javap_version"], "25")
             self.assertTrue((output / "embedding-bytecode-api.txt").is_file())
             self.assertTrue((output / "embedding-bytecode-api-manifest.json").is_file())
             self.assertIn("-protected", run.call_args.args[0])
