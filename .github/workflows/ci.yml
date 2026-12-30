@@ -22,6 +22,9 @@ jobs:
       - name: Test Maven reactor inventory tooling
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 
+      - name: Inventory embedding public/protected source declarations (report-only)
+        run: python3 scripts/audit_java_api_surface.py --output-dir governance-reports
+
       - name: Inventory Maven reactor and artifact coordinates (report-only)
         run: |
           mkdir -p governance-reports
