@@ -57,17 +57,21 @@ A migration must preserve or bridge `EmbeddingProvider`, not only `EmbeddingServ
 
 Preserve these service/request/response contracts during extraction.
 
-### Memory runtime — unresolved POM edge
+### Memory runtime — direct POM edge; source usage unresolved
 
-- `runtime/andalus-memory-runtime/pom.xml` declares `andalus-embedding`.
-- The inspected implementation has a distinct `tech.kayys.andalus.memory.spi.EmbeddingService`, `LocalTFIDFEmbeddingService`, `OpenAIEmbeddingService`, and factory.
+- `runtime/andalus-memory-runtime/pom.xml` directly declares `tech.kayys.andalus:andalus-embedding:${project.version}`.
+- The focused implementation uses a distinct `tech.kayys.andalus.memory.spi.EmbeddingService`, `LocalTFIDFEmbeddingService`, `OpenAIEmbeddingService`, and factory.
 - The focused files inspected do not establish use of `tech.kayys.andalus.embedding.*`.
 
-This does not prove the POM dependency unused. A complete main/test import scan and effective dependency model are required before removal.
+The direct dependency is verified from the complete POM, but whether it is required by uninspected main/test sources, generated code, CDI/Jandex discovery, or downstream consumers remains unresolved. Do not remove it until a complete checked-out source/test scan and effective dependency model establish that it is unnecessary.
 
-### Runtime core — stale inventory assertion needs correction
+### Runtime core — direct POM edge confirmed; source usage unresolved
 
-The inspected current `runtime/andalus-runtime-core/pom.xml` excerpt does not show a direct `andalus-embedding` dependency. The earlier inventory assertion that runtime-core declares it must be rechecked against the complete current POM and effective model; do not act on the stale note.
+- The complete current `runtime/andalus-runtime-core/pom.xml` declares `tech.kayys.andalus:andalus-embedding:${project.version}` in its `Embedding Integration` section.
+- The same POM also declares `andalus-memory` separately; the embedding dependency is not merely inferred from that relationship.
+- No complete main/test source scan or effective dependency resolution has yet established which Runtime Core code requires the embedding artifact.
+
+This corrects the earlier stale inventory note that said the POM excerpt did not show the dependency. Keep the dependency in place pending source/call-site and resolved-model evidence.
 
 ## CDI, Jandex and service-loader risks
 
