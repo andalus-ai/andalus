@@ -163,6 +163,20 @@ class WorkflowContextTest {
         assertFalse(context.isActive());
     }
 
+    private static Contextual<Object> recordingContextual(String name, java.util.List<String> order) {
+        return new Contextual<>() {
+            @Override
+            public Object create(CreationalContext<Object> creationalContext) {
+                return new Object();
+            }
+
+            @Override
+            public void destroy(Object instance, CreationalContext<Object> creationalContext) {
+                order.add(name);
+            }
+        };
+    }
+
     private static Contextual<Object> contextual(AtomicInteger creates) {
         return contextual(creates, new AtomicInteger());
     }
