@@ -32,6 +32,19 @@ class AgentWorkflowServiceTest {
     }
 
     @Test
+    void tenantBoundOperationsFailClosedForLegacyBackends() {
+        AgentWorkflowService service = new AgentWorkflowService(new LegacyOnlyBackend());
+        WorkflowRunId runId = new WorkflowRunId("run-legacy");
+
+        assertThatThrownBy(() -> service.start("tenant-a", runId, Map.of()).await().indefinitely())
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("refusing unscoped run-ID access");
+        assertThatThrownBy(() -> service.status("tenant-a", runId).await().indefinitely())
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("refusing unscoped run-ID access");
+    }
+
+    @Test
     void keepsExecutionInputsSeparateFromRunMetadata() {
         RecordingBackend backend = new RecordingBackend();
         AgentWorkflowService service = new AgentWorkflowService(backend);
@@ -103,6 +116,27 @@ class AgentWorkflowServiceTest {
         assertThatThrownBy(() -> service.create(" ", "tenant-a", null, Map.of()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("workflowId");
+    }
+
+    private static final class LegacyOnlyBackend implements WorkflowBackend {
+        @Override public String name() { return "legacy-only"; }
+        @Override public String version() { return "test"; }
+        @Override public Uni<WorkflowRun> createRun(CreateRunRequest request) { return unsupported(); }
+        @Override public Uni<RunResponse> startRun(WorkflowRunId id, Map<String, Object> inputs) { return unsupported(); }
+        @Override public Uni<RunResponse> suspendRun(WorkflowRunId id) { return unsupported(); }
+        @Override public Uni<RunResponse> resumeRun(WorkflowRunId id, Map<String, Object> inputs) { return unsupported(); }
+        @Override public Uni<RunResponse> cancelRun(WorkflowRunId id, String reason) { return unsupported(); }
+        @Override public Uni<RunResponse> signalRun(WorkflowRunId id, Signal signal) { return unsupported(); }
+        @Override public Uni<RunHistory> getRunHistory(WorkflowRunId id) { return unsupported(); }
+        @Override public Uni<RunStatus> getRunStatus(WorkflowRunId id) { return unsupported(); }
+        @Override public Uni<List<WorkflowRun>> listRuns(String tenantId, int limit) { return unsupported(); }
+        @Override public boolean isHealthy() { return true; }
+        @Override public WorkflowCapabilities capabilities() {
+            return new WorkflowCapabilities(false, false, false, false, 0, List.of());
+        }
+        private static <T> Uni<T> unsupported() {
+            return Uni.createFrom().failure(new UnsupportedOperationException("legacy operation not used"));
+        }
     }
 
     private static final class RecordingBackend implements WorkflowBackend {
