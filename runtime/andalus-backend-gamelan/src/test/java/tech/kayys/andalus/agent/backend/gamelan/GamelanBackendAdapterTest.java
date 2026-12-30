@@ -207,7 +207,7 @@ class GamelanBackendAdapterTest {
 
         GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
 
-        var result = adapter.startRun(new WorkflowRunId("run-1"), Map.of()).await().indefinitely();
+        var result = adapter.startRun("tenant-a", new WorkflowRunId("run-1"), Map.of()).await().indefinitely();
 
         assertThat(result.runId()).isEqualTo(new WorkflowRunId("run-1"));
         assertThat(result.workflowId()).isEqualTo("workflow.alpha");
