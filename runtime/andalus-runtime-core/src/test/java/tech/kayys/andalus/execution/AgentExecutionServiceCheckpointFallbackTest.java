@@ -1,5 +1,6 @@
 package tech.kayys.andalus.execution;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,7 +87,7 @@ class AgentExecutionServiceCheckpointFallbackTest {
 
     @Test
     void authenticatedCallerUsesItsVerifiedTenantAsCheckpointScope() {
-        assertSame("tenant-a", AgentExecutionService.checkpointTenantScope(
+        assertEquals("tenant-a", AgentExecutionService.checkpointTenantScope(
                 AgentCallerContext.user("tenant-a", "user-a", java.util.Set.of(), java.util.Set.of())));
     }
 
