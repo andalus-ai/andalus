@@ -805,3 +805,49 @@ Do not change Andalus dependency coordinates or versions based on this evidence.
 - Gamelan publish cannot be mistaken for test validation; required tests are green before release publication.
 - Andalus and Wayang resolve and build against the exact published artifact set from clean repositories.
 - No existing module, API, service registration, or dependency is removed as part of this verification-only phase.
+
+### FND-020 — Embedding compatibility surface and optional-adapter extraction contract
+
+**Status:** Focused source/consumer surface inventoried; exhaustive repository scan and binary/runtime verification remain open  
+**Priority:** P0 — safe optional-backend boundary
+
+**Evidence (2026-12-30)**
+
+- The artifact is `tech.kayys.andalus:andalus-embedding`; the README's former `andalus-embedding-core` name did not match its POM artifactId.
+- Provider-neutral API includes `EmbeddingProvider`, `EmbeddingService`, request/response, registry, config/runtime, cache, batch pipeline and tenant strategy types.
+- Built-in hash, TF-IDF and character-ngram providers have tests.
+- `AqliEmbeddingProvider` imports AQLI types directly; CDI `Instance<AqliSdk>` does not remove compile-time linkage.
+- `EmbeddingNodeExecutor` imports Gamelan task/result/error and executor SDK types; its service descriptor shares the artifact with the Andalus NodeProvider descriptor.
+- Knowledge's `VectorKnowledgeSource` consumes `EmbeddingProvider` directly. RAG's `EmbeddingServiceRagEmbedder` consumes service/request/response and has behavior tests.
+- Both `runtime/andalus-memory-runtime/pom.xml` and `runtime/andalus-runtime-core/pom.xml` directly declare `tech.kayys.andalus:andalus-embedding:${project.version}`; this is now verified from their complete current POMs.
+- Focused Memory implementation files use a distinct memory-local SPI, so the reason for its direct artifact edge remains unresolved until a complete main/test source scan and effective dependency model are available.
+- Runtime Core's direct POM edge is confirmed, but its exact source/call-site requirement has not yet been mapped. Do not describe this dependency as absent or stale.
+- Jandex/CDI/service-loader behavior is part of compatibility. Existing tests do not yet prove core-only startup or all adapter combinations.
+
+**Decision:** No extraction or dependency removal in this phase. Target neutral core + optional AQLI adapter + optional Gamelan executor adapter, preserving the existing artifact coordinate, public packages and legacy service behavior through a tested compatibility path.
+
+**Remaining work**
+- [ ] Complete whole-repository main/test import scan and resolve Memory dependency usage.
+- [ ] Generate public/protected binary API report.
+- [ ] Add ServiceLoader and Quarkus CDI tests for no adapters, each adapter independently, and both together.
+- [ ] Prove core-only classpath has no AQLI/Gamelan linkage.
+- [ ] Choose compatibility packaging based on binary/deployment tests.
+- [ ] Migrate Knowledge/RAG only after new artifacts and compatibility path are proven.
+- [ ] Build all consumers from clean repositories and verify published artifacts.
+
+**Acceptance criteria:** Core boots without AQLI/Gamelan; each adapter installs and registers independently; old public APIs, artifact coordinate and service behavior remain available during migration; no dependency is removed without source/test/effective-model evidence.
+
+
+### FND-021 — Reproducible embedding consumer source inventory
+
+**Status:** Scanner and CI report step added; first verified execution and semantic review pending  
+**Priority:** P1 — compatibility evidence before dependency extraction
+
+- Added `scripts/audit_embedding_consumers.py` to inventory lexical references to `tech.kayys.andalus.embedding` across all main/test Java sources and resources in Memory Runtime and Runtime Core.
+- The report includes per-module file counts, line-level matches, resource references and direct `andalus-embedding` POM declarations in JSON and Markdown formats.
+- Added unit coverage for imports, fully-qualified/textual references, service/resource descriptors, POM declarations and report rendering.
+- Added a report-only CI step; generated output is included in the existing governance artifact upload.
+- The scanner is deliberately not a compiler or Maven resolver. It cannot establish absence of reflection, generated-source, CDI/Jandex or transitive dependency use. The report must be inspected, and the effective model plus clean builds remain separate gates.
+- No dependency, class, module, service descriptor, API, artifact coordinate or version was changed.
+
+**Next:** Obtain a successful CI run and inspect its JSON/Markdown artifacts. Then perform semantic call-site/CDI review and public/protected binary API inventory before considering any dependency or packaging change.
