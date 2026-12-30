@@ -35,38 +35,38 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
             """;
     private static final String INSERT = """
             INSERT INTO andalus_execution_checkpoints
-                (execution_id, checkpoint_id, schema_version, created_at, checkpoint_json)
-            VALUES (?, ?, ?, ?, ?::jsonb)
-            ON CONFLICT (execution_id, checkpoint_id) DO NOTHING
+                (tenant_id, execution_id, checkpoint_id, schema_version, created_at, checkpoint_json)
+            VALUES (?, ?, ?, ?, ?, ?::jsonb)
+            ON CONFLICT (tenant_id, execution_id, checkpoint_id) DO NOTHING
             """;
     private static final String SELECT_LATEST = """
             SELECT checkpoint_json::text
             FROM andalus_execution_checkpoints
-            WHERE execution_id = ?
+            WHERE tenant_id = ? AND execution_id = ?
             ORDER BY checkpoint_order DESC
             LIMIT 1
             """;
     private static final String SELECT_ONE = """
             SELECT checkpoint_json::text
             FROM andalus_execution_checkpoints
-            WHERE execution_id = ? AND checkpoint_id = ?
+            WHERE tenant_id = ? AND execution_id = ? AND checkpoint_id = ?
             """;
     private static final String SELECT_IDENTICAL = """
             SELECT schema_version = ? AND checkpoint_json = ?::jsonb
             FROM andalus_execution_checkpoints
-            WHERE execution_id = ? AND checkpoint_id = ?
+            WHERE tenant_id = ? AND execution_id = ? AND checkpoint_id = ?
             """;
     private static final String SELECT_HISTORY = """
             SELECT checkpoint_json::text
             FROM andalus_execution_checkpoints
-            WHERE execution_id = ?
+            WHERE tenant_id = ? AND execution_id = ?
             ORDER BY checkpoint_order ASC
             """;
     private static final String DELETE = """
-            DELETE FROM andalus_execution_checkpoints WHERE execution_id = ?
+            DELETE FROM andalus_execution_checkpoints WHERE tenant_id = ? AND execution_id = ?
             """;
     private static final String VERIFY_SCHEMA = """
-            SELECT checkpoint_order, execution_id, checkpoint_id, schema_version,
+            SELECT checkpoint_order, tenant_id, execution_id, checkpoint_id, schema_version,
                    created_at, checkpoint_json
             FROM andalus_execution_checkpoints
             WHERE 1 = 0
@@ -98,24 +98,37 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
 
     @Override
     public void save(ExecutionCheckpointValue checkpoint) {
+        save(ExecutionCheckpointStore.LEGACY_TENANT_ID, checkpoint);
+    }
+
+    @Override
+    public void save(String tenantId, ExecutionCheckpointValue checkpoint) {
+        requireTenantId(tenantId);
         validate(checkpoint);
+        if (!ExecutionCheckpointStore.LEGACY_TENANT_ID.equals(tenantId)
+                && !java.util.Objects.equals(tenantId, checkpoint.context().tenantId())) {
+            throw new SecurityException("Checkpoint context tenant does not match storage tenant scope");
+        }
         String json = codec.encode(checkpoint);
         try (Connection connection = dataSource.getConnection()) {
             boolean previousAutoCommit = beginOwnedTransaction(connection);
-            try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
-                lock.setString(1, checkpoint.executionId());
-                lock.execute();
-            }
-            try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
-                statement.setString(1, checkpoint.executionId());
-                statement.setString(2, checkpoint.checkpointId());
-                statement.setInt(3, checkpoint.schemaVersion());
-                statement.setTimestamp(4, Timestamp.from(Instant.parse(checkpoint.createdAt())));
-                statement.setString(5, json);
-                if (statement.executeUpdate() != 1 && !isIdenticalReplay(
-                        connection, checkpoint, json)) {
-                    throw new IllegalStateException("Conflicting execution checkpoint identity: "
-                            + checkpoint.executionId() + "/" + checkpoint.checkpointId());
+            try {
+                try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
+                    lock.setString(1, tenantLockKey(tenantId, checkpoint.executionId()));
+                    lock.execute();
+                }
+                try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
+                    statement.setString(1, tenantId);
+                    statement.setString(2, checkpoint.executionId());
+                    statement.setString(3, checkpoint.checkpointId());
+                    statement.setInt(4, checkpoint.schemaVersion());
+                    statement.setTimestamp(5, Timestamp.from(Instant.parse(checkpoint.createdAt())));
+                    statement.setString(6, json);
+                    if (statement.executeUpdate() != 1 && !isIdenticalReplay(
+                            connection, tenantId, checkpoint, json)) {
+                        throw new IllegalStateException("Conflicting execution checkpoint identity: "
+                                + tenantId + "/" + checkpoint.executionId() + "/" + checkpoint.checkpointId());
+                    }
                 }
                 connection.commit();
             } catch (RuntimeException | SQLException exception) {
@@ -131,25 +144,44 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
 
     @Override
     public Optional<ExecutionCheckpointValue> loadLatest(String executionId) {
+        return loadLatest(ExecutionCheckpointStore.LEGACY_TENANT_ID, executionId);
+    }
+
+    @Override
+    public Optional<ExecutionCheckpointValue> loadLatest(String tenantId, String executionId) {
+        requireTenantId(tenantId);
         requireExecutionId(executionId);
-        return queryOne(SELECT_LATEST, executionId);
+        return queryOne(SELECT_LATEST, tenantId, executionId);
     }
 
     @Override
     public Optional<ExecutionCheckpointValue> load(String executionId, String checkpointId) {
+        return load(ExecutionCheckpointStore.LEGACY_TENANT_ID, executionId, checkpointId);
+    }
+
+    @Override
+    public Optional<ExecutionCheckpointValue> load(String tenantId, String executionId, String checkpointId) {
+        requireTenantId(tenantId);
         requireExecutionId(executionId);
         if (checkpointId == null || checkpointId.isBlank()) {
             throw new IllegalArgumentException("checkpointId cannot be blank");
         }
-        return queryOne(SELECT_ONE, executionId, checkpointId);
+        return queryOne(SELECT_ONE, tenantId, executionId, checkpointId);
     }
 
     @Override
     public List<ExecutionCheckpointValue> history(String executionId) {
+        return history(ExecutionCheckpointStore.LEGACY_TENANT_ID, executionId);
+    }
+
+    @Override
+    public List<ExecutionCheckpointValue> history(String tenantId, String executionId) {
+        requireTenantId(tenantId);
         requireExecutionId(executionId);
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement(SELECT_HISTORY)) {
-            statement.setString(1, executionId);
+            statement.setString(1, tenantId);
+            statement.setString(2, executionId);
             try (ResultSet result = statement.executeQuery()) {
                 List<ExecutionCheckpointValue> history = new ArrayList<>();
                 while (result.next()) {
@@ -164,16 +196,23 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
 
     @Override
     public void delete(String executionId) {
+        delete(ExecutionCheckpointStore.LEGACY_TENANT_ID, executionId);
+    }
+
+    @Override
+    public void delete(String tenantId, String executionId) {
+        requireTenantId(tenantId);
         requireExecutionId(executionId);
         try (Connection connection = dataSource.getConnection()) {
             boolean previousAutoCommit = beginOwnedTransaction(connection);
             try {
                 try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
-                    lock.setString(1, executionId);
+                    lock.setString(1, tenantLockKey(tenantId, executionId));
                     lock.execute();
                 }
                 try (PreparedStatement statement = connection.prepareStatement(DELETE)) {
-                    statement.setString(1, executionId);
+                    statement.setString(1, tenantId);
+                    statement.setString(2, executionId);
                     statement.executeUpdate();
                 }
                 connection.commit();
@@ -211,12 +250,13 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
      * ordering and insignificant JSON whitespace.
      */
     private static boolean isIdenticalReplay(
-            Connection connection, ExecutionCheckpointValue checkpoint, String json) throws SQLException {
+            Connection connection, String tenantId, ExecutionCheckpointValue checkpoint, String json) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(SELECT_IDENTICAL)) {
             statement.setInt(1, checkpoint.schemaVersion());
             statement.setString(2, json);
-            statement.setString(3, checkpoint.executionId());
-            statement.setString(4, checkpoint.checkpointId());
+            statement.setString(3, tenantId);
+            statement.setString(4, checkpoint.executionId());
+            statement.setString(5, checkpoint.checkpointId());
             try (ResultSet result = statement.executeQuery()) {
                 return result.next() && result.getBoolean(1);
             }
@@ -253,6 +293,16 @@ public class PostgresExecutionCheckpointValueStore implements ExecutionCheckpoin
             Instant.parse(checkpoint.createdAt());
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException("Invalid checkpoint createdAt timestamp", exception);
+        }
+    }
+
+    private static String tenantLockKey(String tenantId, String executionId) {
+        return tenantId.length() + ":" + tenantId + executionId;
+    }
+
+    private static void requireTenantId(String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId cannot be blank");
         }
     }
 
