@@ -836,3 +836,10 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Keep secret values out of checkpoints, configuration digests, manifests, logs, and provider metadata. Rehydrate secrets only at execution time through a governed lease under fresh tenant/principal authorization; test expiry, close, cancellation, and failure cleanup.
 - Keep `ProviderModelReference` as the continuation coordinate unless source evidence proves it insufficient. Resolve the exact provider deployment revision and canonical non-secret digest; never fall back to latest/default/provider ID.
 - Do not enable continuation restoration until provider, agent, tool/skill, authorization, side-effect reconciliation, and cursor restoration are proven end-to-end.
+
+
+## Provider configuration secret hygiene
+
+- Never commit provider API keys, passwords, tokens, private keys, or other secret values in provider YAML/JSON/properties, plugin manifests, examples, tests, or documentation. Use governed secret references and resolve them only at execution time.
+- When a tracked provider configuration contains a credential-shaped value, do not repeat it in reports or logs. Treat it as exposed pending owner verification; rotate/revoke if active, replace the tracked value with a non-secret reference/example, and separately assess Git-history remediation.
+- Exclude secret values from provider deployment canonical digests, snapshots, model metadata, and audit output. Do not compute a recovery digest from an unreviewed configuration file.
