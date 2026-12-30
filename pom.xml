@@ -16,12 +16,12 @@
         <repository>
             <id>github</id>
             <name>GitHub Packages — Andalus (Release)</name>
-            <url>https://maven.pkg.github.com/bhangun/andalus</url>
+            <url>https://maven.pkg.github.com/andalus-ai/andalus</url>
         </repository>
         <snapshotRepository>
             <id>github</id>
             <name>GitHub Packages — Andalus (Snapshot)</name>
-            <url>https://maven.pkg.github.com/bhangun/andalus</url>
+            <url>https://maven.pkg.github.com/andalus-ai/andalus</url>
         </snapshotRepository>
     </distributionManagement>
 
