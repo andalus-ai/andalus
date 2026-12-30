@@ -100,27 +100,27 @@ public class AgentWorkflowFacade {
     }
 
     public Uni<RunResponse> start(WorkflowRunId runId, Map<String, Object> inputs) {
-        return workflowService.start(requireTenantScopedRunId(runId), inputs);
+        return workflowService.start(requireTenantId(), requireRunId(runId), inputs);
     }
 
     public Uni<RunStatus> status(WorkflowRunId runId) {
-        return workflowService.status(requireTenantScopedRunId(runId));
+        return workflowService.status(requireTenantId(), requireRunId(runId));
     }
 
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunHistory> history(WorkflowRunId runId) {
-        return workflowService.history(requireTenantScopedRunId(runId));
+        return workflowService.history(requireTenantId(), requireRunId(runId));
     }
 
     public Uni<RunResponse> suspend(WorkflowRunId runId, String reason) {
-        return workflowService.suspend(requireTenantScopedRunId(runId), reason);
+        return workflowService.suspend(requireTenantId(), requireRunId(runId), reason);
     }
 
     public Uni<RunResponse> resume(WorkflowRunId runId, Map<String, Object> resumeData) {
-        return workflowService.resume(requireTenantScopedRunId(runId), resumeData);
+        return workflowService.resume(requireTenantId(), requireRunId(runId), resumeData);
     }
 
     public Uni<RunResponse> cancel(WorkflowRunId runId, String reason) {
-        return workflowService.cancel(requireTenantScopedRunId(runId), reason);
+        return workflowService.cancel(requireTenantId(), requireRunId(runId), reason);
     }
 
     public Uni<RunResponse> signal(WorkflowRunId runId, String signalName, Map<String, Object> signalData) {
@@ -128,7 +128,8 @@ public class AgentWorkflowFacade {
             return Uni.createFrom().failure(new IllegalArgumentException("signalName must not be blank"));
         }
         return workflowService.signal(
-                requireTenantScopedRunId(runId),
+                requireTenantId(),
+                requireRunId(runId),
                 new Signal(signalName, signalData == null
                         ? Map.of()
                         : Collections.unmodifiableMap(new HashMap<>(signalData))));
@@ -210,17 +211,6 @@ public class AgentWorkflowFacade {
             throw new IllegalStateException("WorkflowTenantContext returned a blank tenant identifier");
         }
         return tenantId;
-    }
-
-    /**
-     * Requires an authenticated tenant before accepting run-ID operations.
-     *
-     * <p>The current WorkflowBackend lifecycle SPI does not carry tenantId;
-     * backend-level tenant binding remains an explicit follow-up requirement.</p>
-     */
-    private WorkflowRunId requireTenantScopedRunId(WorkflowRunId runId) {
-        requireTenantId();
-        return requireRunId(runId);
     }
 
     private static WorkflowRunId requireRunId(WorkflowRunId runId) {

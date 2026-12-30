@@ -43,6 +43,8 @@ This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GU
 - Andalus is a neutral agentic platform. Do not make Framework or the default Runtime distribution depend on a particular application/product, inference engine, workflow engine, database, broker, vector store, identity provider, or local developer tool.
 - AQLI, Gamelan, MCP, storage engines, provider implementations, and other infrastructure integrations remain optional adapters. Keep their types and dependency graphs out of generic contracts and the base SDK unless the contract is genuinely backend-neutral.
 - Keep agent-aware workflow policy, attribution, memory enrichment and tenant resolution in the Andalus-owned `AgentWorkflowFacade`, layered over `AgentWorkflowService`. `AgentGamelanService` is a compatibility bridge: retain its SDK-typed public methods, and do not add new backend-neutral behavior or SDK dependencies to the facade.
+- Every new run-ID lifecycle, status or history operation must carry the trusted tenant through `AgentWorkflowFacade` → `AgentWorkflowService` → `WorkflowBackend`. Tenant-bound SPI defaults must fail closed; never fall back to legacy run-ID-only methods. Adapters must verify tenant ownership against their authoritative storage/transport scope before accessing a run.
+- Do not add new application call sites for run-ID-only `AgentWorkflowService` methods; those compatibility overloads are deprecated and fail closed. Legacy Gamelan SDK-typed methods may remain for compatibility only when they verify `WorkflowTenantContext` against the configured client tenant before any SDK access.
 - Generic discovery must use registered runtime services and declared descriptors. Never scan a developer's workspace, assume a source checkout layout, invoke a provider-specific CLI, or fabricate a default provider/model in a generic API.
 - Treat no provider configured as a valid minimal deployment. Distinguish empty, unavailable, stale, and failed catalog states; do not hide backend failure behind a synthetic provider.
 - Keep product catalogs, product-shell navigation, vertical workflows, tenant business rules, and domain persistence in consuming applications or clearly optional integration modules unless multiple unrelated consumers prove the abstraction belongs in Andalus.
@@ -757,6 +759,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not adopt Maven 4 release candidates for production builds; require a separate compatibility review after a GA release.
 
 
+## Workflow backend tenant-isolation requirements
+
+- Keep the `WorkflowBackend` adapter inventory and transport-specific tenant evidence in `docs/framework/architecture/AGENT_WORKFLOW_BACKEND_BOUNDARY.md`; distinguish source inspection, unit tests and end-to-end integration proof.
+- A tenant ID in `GamelanClientConfig`, an HTTP `X-Tenant-ID` header, or gRPC `x-tenant-id` metadata is not by itself authenticated tenant identity. Verify the authenticated credential/identity bridge at the receiving service.
+- Gamelan LOCAL, REST and gRPC tenant behavior must be assessed independently. Do not infer remote tenant isolation from LOCAL behavior or from client-side configured-tenant equality checks.
+- Any new `WorkflowBackend` implementation must enforce tenant ownership at its authoritative storage/transport boundary for every tenant-bound lifecycle, status and history operation. If it cannot, preserve the fail-closed SPI defaults; never fall back to run-ID-only methods.
+- Add same-tenant, cross-tenant, missing-identity and no-unscoped-fallback tests for each adapter. Keep remote integration tests separate from adapter unit tests.
+- Do not describe multi-tenant remote workflow isolation as verified until the authenticated tenant is demonstrably bound end to end and cross-tenant access is denied by the receiving backend.
 - Portable host definition revisions live in `andalus-runtime-spi`; do not add Wayang persistence types or host-specific lookup logic to Runtime Core.
 - Pass a captured `AgentDefinitionRevision` explicitly with the resolved `AgentDefinition`. Never infer a published version, digest or mapper compatibility from `AgentDefinition` metadata.
 - Runtime validates the supplied revision's tenant against the trusted caller and its definition ID against `AgentDefinition.identity().id()`. Keep legacy creation overloads source-compatible.

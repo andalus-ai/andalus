@@ -102,6 +102,29 @@ class AgentWorkflowFacadeTest {
     }
 
     @Test
+    void forwardsTrustedTenantToBackendNeutralLifecycleAndHistoryOperations() {
+        AgentWorkflowService workflows = mock(AgentWorkflowService.class);
+        AgentMemoryService memory = mock(AgentMemoryService.class);
+        WorkflowTenantContext tenant = mock(WorkflowTenantContext.class);
+        when(tenant.requireTenantId()).thenReturn("tenant-a");
+
+        WorkflowRunId runId = new WorkflowRunId("run-tenant-bound");
+        RunStatus status = new RunStatus(runId, "RUNNING", 1, 2, 5, null, null);
+        tech.kayys.andalus.agent.spi.WorkflowTypes.RunHistory history =
+                new tech.kayys.andalus.agent.spi.WorkflowTypes.RunHistory(
+                        runId, "workflow-a", List.of(), Map.of(), Map.of(), status);
+        when(workflows.status("tenant-a", runId)).thenReturn(Uni.createFrom().item(status));
+        when(workflows.history("tenant-a", runId)).thenReturn(Uni.createFrom().item(history));
+
+        AgentWorkflowFacade facade = facade(workflows, memory, tenant);
+        assertThat(facade.status(runId).await().indefinitely()).isEqualTo(status);
+        assertThat(facade.history(runId).await().indefinitely()).isEqualTo(history);
+
+        verify(workflows).status("tenant-a", runId);
+        verify(workflows).history("tenant-a", runId);
+    }
+
+    @Test
     void requiresAuthenticatedTenantBeforeRunIdOperations() {
         AgentWorkflowService workflows = mock(AgentWorkflowService.class);
         AgentMemoryService memory = mock(AgentMemoryService.class);

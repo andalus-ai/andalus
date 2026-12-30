@@ -105,10 +105,56 @@ The existing metric calculation remains a bounded first-page sample of at most 1
 This extraction is additive at the public API boundary. Existing SDK method signatures and behavior are retained; backend-neutral behavior is moved behind the Andalus-owned facade to prevent the legacy Gamelan bridge from becoming the owner of new workflow features.
 
 
-### Tenant binding limitation for run-ID operations
+### Tenant-bound workflow backend operations
 
-The agent facade now requires an authenticated tenant context before dispatching run-ID lifecycle, status, and history operations. This is an authentication precondition, not proof that the selected run belongs to that tenant.
+The initial audit identified that run-ID lifecycle/status/history methods accepted only a `WorkflowRunId`, which did not bind access to the authenticated tenant. The SPI now has additive tenant-bound overloads for start, suspend, resume, cancel, signal, status and history. New application-facing operations in `AgentWorkflowFacade` resolve the trusted tenant and pass it through `AgentWorkflowService` to the backend.
 
-The current `WorkflowBackend` lifecycle methods accept a `WorkflowRunId` without a tenant parameter. The Gamelan adapter currently scopes these calls through its configured client/transport tenant, but the SPI does not prove that this configured tenant equals the authenticated `WorkflowTenantContext` tenant. Do not treat this as complete tenant isolation for multi-tenant deployments.
+The existing run-ID-only methods remain for compatibility. They are not the path for new tenant-scoped application operations and must not be used as an implicit fallback.
 
-Follow-up requirement: add tenant-bound lifecycle/status/history operations to the backend contract, require adapters to enforce the supplied tenant against their authoritative storage/transport scope, and make adapters fail closed when they cannot provide that guarantee. Preserve existing run-ID-only methods for compatibility; do not silently route tenant-bound operations through an unverified legacy method.
+The tenant-bound SPI defaults fail closed with `UnsupportedOperationException`; they never delegate to legacy unscoped methods. A backend must explicitly implement the tenant-bound operation and verify the tenant against its authoritative isolation boundary before reading or mutating a run.
+
+The Gamelan adapter validates that the supplied tenant matches its configured client tenant before each tenant-bound run operation. It also validates the tenant on run creation, so a request cannot create a run labeled for a tenant different from the SDK client's configured tenant. This client-side equality check is necessary, but it is not by itself proof that a remote server authorizes the same tenant. Transport behavior was checked against the Gamelan SDK and server code on the inspected `main` revision:
+
+- **LOCAL:** `LocalWorkflowRunClient` passes the configured `TenantId` into each `WorkflowRunManager` operation. This is the strongest directly verified path in the inspected source.
+- **REST:** `RestWorkflowRunClient` sends `X-Tenant-ID`, but the server's `TenantHeaderFilter` deliberately does not trust that header. `JwtTenantFilter` derives tenant context from the verified JWT `tenant_id` claim. A remote deployment therefore needs a credential whose authenticated tenant is the same as the Andalus tenant; the configured header alone does not establish that.
+- **gRPC:** `GrpcWorkflowRunClient` sends `x-tenant-id` metadata, but `GrpcTenantInterceptor` deliberately does not trust it. It only applies a default tenant when multi-tenancy is disabled. In multi-tenant mode, a verified authentication/gateway bridge must populate Gamelan's `RequestContext` before workflow operations proceed.
+
+Consequently, remote tenant isolation is **deployment-dependent and not proven by the Andalus adapter's config comparison alone**. The remote credential/authentication bridge must bind the authenticated Gamelan tenant to the same tenant resolved by Andalus `WorkflowTenantContext`. Do not treat caller-controlled tenant headers or gRPC metadata as authorization. Until this binding is integration-tested end to end, do not claim verified multi-tenant remote isolation.
+
+This is a safe single-configured-tenant adapter contract, not a claim that one Gamelan client instance can dynamically serve multiple authenticated tenants. A deployment serving multiple tenants must resolve a correctly tenant-bound backend/client per request or use an adapter with authoritative per-operation tenant scoping. Do not weaken the fail-closed defaults to make an unsupported adapter appear compatible.
+
+
+## Legacy run-ID API hardening
+
+The compatibility bridge retains its public Gamelan SDK-typed method signatures, including methods that accept only a run ID. Those methods now require a trusted `WorkflowTenantContext` and verify that its tenant matches the configured Gamelan client tenant before making any SDK call. They fail closed when the context is missing, blank, or mismatched. This preserves source compatibility while preventing the legacy bridge from bypassing the authenticated tenant boundary.
+
+The backend-neutral `AgentWorkflowService` likewise retains its older run-ID-only overloads for source compatibility, but marks them deprecated and returns a failed `Uni` without calling the backend. Application code must use the tenant-bearing overloads. The tenant-free methods on `WorkflowBackend` remain only as low-level compatibility hooks for existing adapters and must not be exposed by new application-facing services.
+
+The A2A workflow bridge is a separate callback-based integration and does not invoke the Gamelan SDK. Its lifecycle callbacks remain the responsibility of the application that supplies the workflow implementation; tenant authorization must be enforced by that supplied implementation.
+
+
+## Workflow backend adapter compliance audit
+
+Audit date: 2026-12-30
+Scope: source tree on `feat/workflow-tenant-bound-operations`; Gamelan SDK/server source on the inspected `main` revision.
+
+| Adapter / provider | SPI implemented | Tenant enforcement evidence | Assessment |
+|---|---|---|---|
+| `GamelanBackendAdapter` / `GamelanBackendProvider` | `WorkflowBackend` | Checks request tenant against `GamelanClientConfig.tenantId()`; transport-specific enforcement differs by LOCAL, REST and gRPC as described above | Partial: LOCAL scope is explicit; remote scope requires an authenticated identity bridge and end-to-end verification |
+| `AqliBackendAdapter` / `AqliBackendProvider` | `InferenceBackend` only | Provider returns no `WorkflowBackend` | Not a workflow adapter; no workflow tenant claim |
+| Other workflow backends | None found in the inspected Andalus Java source tree | No additional concrete `WorkflowBackend` implementation was identified | No additional adapter compliance claim |
+
+The audit is a source-tree inventory, not a guarantee about downstream or application-provided SPI implementations. New adapters must be reviewed independently.
+
+### Required adapter acceptance gates
+
+1. Every tenant-bound lifecycle, status and history method must enforce tenant ownership at the authoritative storage or transport boundary; matching a local configuration string alone is insufficient.
+2. An adapter that cannot enforce tenant scope must retain the SPI's fail-closed default and must not delegate to run-ID-only methods.
+3. Remote adapters must prove that the authenticated credential's tenant is bound to the Andalus `WorkflowTenantContext` tenant. Routing headers and metadata supplied by the caller are not authentication.
+4. Tests must cover same-tenant access, cross-tenant denial, missing authenticated tenant, and proof that rejected requests do not invoke unscoped backend methods.
+5. Keep LOCAL, REST and gRPC transport claims separate. A passing LOCAL test is not evidence that remote tenant isolation works.
+6. Re-run this inventory when adding an adapter or changing the Gamelan SDK/server tenant filters. Record the exact source revision and integration-test evidence.
+
+### Remaining release/security gap
+
+The Andalus Gamelan adapter currently verifies only that the requested tenant equals the configured SDK tenant. The inspected remote SDK transports send that tenant as a header/metadata value, while the inspected server interceptors intentionally refuse to trust those values. Production multi-tenant remote deployments therefore still need a verified authentication bridge and an end-to-end cross-tenant integration test. This is an explicit open gate, not a completed security guarantee.

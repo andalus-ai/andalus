@@ -10,6 +10,7 @@ import tech.kayys.gamelan.engine.run.RunResponse;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
 import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowFacade;
+import tech.kayys.andalus.agent.integration.workflow.WorkflowTenantContext;
 
 import java.time.Instant;
 import java.util.*;
@@ -43,6 +44,9 @@ public class AgentGamelanService {
 
     @Inject
     AgentWorkflowFacade agentWorkflowFacade;
+
+    @Inject
+    WorkflowTenantContext workflowTenantContext;
 
     /**
      * Creates and starts a workflow run through the backend-neutral Andalus facade.
@@ -110,6 +114,12 @@ public class AgentGamelanService {
             String agentId,
             String workflowId,
             Map<String, Object> inputs) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
 
         logger.infof("Agent %s creating workflow run for %s", agentId, workflowId);
 
@@ -163,6 +173,12 @@ public class AgentGamelanService {
             String agentId,
             String workflowId,
             Map<String, Object> inputs) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
 
         Map<String, Object> enrichedInputs = new HashMap<>(inputs != null ? inputs : Map.of());
         enrichedInputs.put("_agentId", agentId);
@@ -185,6 +201,12 @@ public class AgentGamelanService {
      * @return updated workflow run response
      */
     public Uni<RunResponse> startWorkflow(String runId) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Starting workflow run %s", runId);
 
         return gamelanClient.runs()
@@ -201,6 +223,12 @@ public class AgentGamelanService {
      * @return current run response with status, progress, etc.
      */
     public Uni<RunResponse> getWorkflowStatus(String runId) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         return gamelanClient.runs()
             .get(runId)
             .onFailure().invoke(failure ->
@@ -216,6 +244,12 @@ public class AgentGamelanService {
      * @return execution history containing all events in order
      */
     public Uni<ExecutionHistory> getWorkflowHistory(String runId) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Retrieving execution history for workflow run %s", runId);
 
         return gamelanClient.runs()
@@ -234,6 +268,12 @@ public class AgentGamelanService {
      * @return void completion uni
      */
     public Uni<Void> suspendWorkflow(String runId, String reason) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Suspending workflow run %s. Reason: %s", runId, reason);
 
         return gamelanClient.runs()
@@ -255,6 +295,12 @@ public class AgentGamelanService {
      * @return updated workflow run response
      */
     public Uni<RunResponse> resumeWorkflow(String runId, Map<String, Object> resumeData) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Resuming workflow run %s", runId);
 
         return gamelanClient.runs()
@@ -275,6 +321,12 @@ public class AgentGamelanService {
      * @return void completion uni
      */
     public Uni<Void> cancelWorkflow(String runId, String reason) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Cancelling workflow run %s. Reason: %s", runId, reason);
 
         return gamelanClient.runs()
@@ -298,6 +350,12 @@ public class AgentGamelanService {
             String runId,
             String signalName,
             Map<String, Object> signalData) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
 
         logger.infof("Sending signal '%s' to workflow run %s", signalName, runId);
 
@@ -364,6 +422,27 @@ public class AgentGamelanService {
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> signalWorkflowRun(
             String runId, String signalName, Map<String, Object> signalData) {
         return requireAgentWorkflowFacade().signal(workflowRunId(runId), signalName, signalData);
+    }
+
+    /**
+     * Guards legacy SDK-typed methods that cannot accept a tenant parameter.
+     * The SDK client is configured for one tenant; reject calls unless the
+     * authenticated tenant matches that immutable client scope.
+     */
+    private void requireLegacyTenantBinding() {
+        if (workflowTenantContext == null) {
+            throw new IllegalStateException("No WorkflowTenantContext is available for legacy Gamelan operations");
+        }
+        String authenticatedTenant = workflowTenantContext.requireTenantId();
+        if (authenticatedTenant == null || authenticatedTenant.isBlank()) {
+            throw new SecurityException("Legacy Gamelan operations require an authenticated tenant");
+        }
+        if (gamelanClient == null || gamelanClient.config() == null
+                || gamelanClient.config().tenantId() == null
+                || !authenticatedTenant.equals(gamelanClient.config().tenantId())) {
+            throw new SecurityException(
+                    "Authenticated tenant does not match the configured Gamelan client tenant");
+        }
     }
 
     private AgentWorkflowFacade requireAgentWorkflowFacade() {
