@@ -764,3 +764,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Both `runtime/andalus-memory-runtime` and `runtime/andalus-runtime-core` currently declare `andalus-embedding` directly in their POMs. Preserve both edges until complete main/test source scans and effective dependency evidence establish whether either is redundant; Memory's focused implementation using a separate local SPI is not sufficient proof of an unused dependency.
 - Before extraction, capture public/protected binary signatures and test CDI startup with no adapters, each adapter independently, and both together.
 - Keep migration additive; do not delete existing classes, modules, service registrations or public APIs without explicit approval and consumer-tested migration.
+
+
+## Embedding consumer source-scan guardrails
+
+- Run `python3 scripts/audit_embedding_consumers.py --output-dir governance-reports` when reviewing the Memory Runtime or Runtime Core `andalus-embedding` dependency.
+- Inspect every line-level match in the generated JSON/Markdown report; lexical matches may be comments or documentation and require semantic review.
+- Treat a zero-match report as incomplete evidence, never proof of no usage. Generated sources, reflection, CDI/Jandex discovery, transitive dependencies, and external consumers require separate checks.
+- Keep the scanner report-only. Do not turn source-match counts into an automatic dependency-removal or build-failure rule.
+- Preserve both direct dependencies until the scan, semantic review, effective Maven model and clean consumer builds jointly justify a change.
