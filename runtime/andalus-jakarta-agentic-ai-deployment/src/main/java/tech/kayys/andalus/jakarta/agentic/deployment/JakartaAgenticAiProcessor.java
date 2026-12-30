@@ -9,6 +9,8 @@ import org.jboss.jandex.DotName;
 import io.quarkus.deployment.annotations.BuildStep;
 import io.quarkus.deployment.builditem.IndexDependencyBuildItem;
 import io.quarkus.deployment.builditem.FeatureBuildItem;
+import io.quarkus.deployment.builditem.CombinedIndexBuildItem;
+import io.quarkus.deployment.annotations.BuildProducer;
 
 import tech.kayys.andalus.jakarta.agentic.context.WorkflowContext;
 
@@ -41,5 +43,22 @@ public class JakartaAgenticAiProcessor {
                         .configure(WorkflowScoped.class)
                         .normal()
                         .contextClass(WorkflowContext.class));
+    }
+
+    /**
+     * Discovers application agents and validates their annotated lifecycle
+     * structure before Quarkus creates the application.
+     */
+    @BuildStep
+    void discoverAndValidateAgents(
+            CombinedIndexBuildItem combinedIndex,
+            BuildProducer<AgentDefinitionBuildItem> discoveredAgents) {
+        for (AgentDefinitionValidator.AgentDescriptor agent :
+                AgentDefinitionValidator.discover(combinedIndex.getIndex())) {
+            discoveredAgents.produce(new AgentDefinitionBuildItem(
+                    agent.className(),
+                    agent.triggerMethodName(),
+                    agent.triggerEventTypeName()));
+        }
     }
 }
