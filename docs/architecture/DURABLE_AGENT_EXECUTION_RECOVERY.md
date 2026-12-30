@@ -1107,3 +1107,20 @@ Next, add a separately modeled terminal outcome to provider-call observations an
 The provider observation seam now records terminal lifecycle state in addition to child-call identity. BaseReActAgent retains the original Consumer observer and adds a separate optional lifecycle observer; Provider streaming signatures remain unchanged. A normal ProviderStreamHandle.completion() is the only source of COMPLETED. Synchronous dispatch failures and exceptional stream completion become FAILED; cancellation-token cancellation, provider cancellation and thread interruption become CANCELLED. The observer receives terminal timestamps and, for failures, only the exception class name. Observer failures are isolated from provider execution. Runtime stores one ordered record per provider-call UUID in schema version 2, including start/finish timestamps, outcome and safe failure type. No prompt, response, credential, provider object, exception message or stack trace is persisted.
 
 The pause checkpoint test asserts successful completion, finish timestamp and absence of sensitive payload fields. Dedicated failure/cancellation/interruption tests remain outstanding. Provider/model configuration revision and canonical digest remain unavailable from the authoritative configuration owner. No provider dependency pin is complete, no schema-3 continuation snapshot is assembled, and continuationRestorationAvailable remains false. Resume remains fail-closed.
+
+
+## M1.18 wire lifecycle outcomes through the active ReAct execution path (2026-12-30)
+
+A follow-up source trace found that the production `ReActAgent.executeLoop(...)` path invokes `Provider.streamChatCancellable(...)` directly; it does not call the protected convenience method on `BaseReActAgent`. The lifecycle observer introduced in M1.17 was therefore not reached by ordinary ReAct provider calls, despite the Runtime registration and metadata writer being present. The pause-checkpoint assertion alone was not sufficient evidence that every active execution path reported outcomes.
+
+The active ReAct path now emits lifecycle callbacks around its provider handle:
+
+- `STARTED` is emitted before provider dispatch, so synchronous dispatch exceptions are recorded as `FAILED`.
+- `COMPLETED` is emitted only after the completion stage returns normally and the execution has not requested cancellation.
+- Cooperative cancellation, provider cancellation and interruption are classified as `CANCELLED`.
+- I/O and runtime dispatch/stream failures are classified as `FAILED`; the persisted failure field remains the exception class name only.
+- The BaseReActAgent notification methods are protected final so concrete ReAct implementations share observer isolation and timestamp behavior.
+
+Focused tests cover normal completion, synchronous dispatch failure, exceptional stream completion, cooperative cancellation and interruption. The independent embedding source scanner also classifies references discovered in resource roots as resource/configuration evidence rather than Java textual references; its regression fixture asserts this distinction explicitly.
+
+The provider configuration revision/digest remains unavailable. The continuation restoration capability remains false and resume remains fail-closed.
