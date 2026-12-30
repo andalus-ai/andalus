@@ -3,7 +3,6 @@ package tech.kayys.andalus.jakarta.agentic.deployment;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -138,19 +137,9 @@ final class AgentDefinitionValidator {
             }
         }
 
-        return effective.values().stream()
-                .sorted(Comparator.comparingInt(method -> declarationDepth(method, hierarchy))
-                        .thenComparingInt(MethodInfo::position))
-                .toList();
-    }
-
-    private static int declarationDepth(MethodInfo method, List<ClassInfo> hierarchy) {
-        for (int i = 0; i < hierarchy.size(); i++) {
-            if (hierarchy.get(i).name().equals(method.declaringClass().name())) {
-                return i;
-            }
-        }
-        return Integer.MAX_VALUE;
+        // LinkedHashMap preserves the superclass-to-subclass traversal and
+        // each class's bytecode declaration order for the later lifecycle runner.
+        return List.copyOf(effective.values());
     }
 
     private static boolean isSyntheticOrBridge(MethodInfo method) {
