@@ -72,3 +72,12 @@ The previous four-argument `CreateRunRequest` constructor remains as a deprecate
 The Gamelan SDK represents run metadata as string-valued labels. The adapter maps string metadata values to labels, retains the reserved tenant label, and rejects null/non-string values or attempts to override `tenantId` rather than silently stringify or discard metadata. This is an explicit backend limitation; other workflow backends may support richer metadata values.
 
 The Gamelan adapter now sends only `inputs` to the SDK input payload and maps `metadata` separately to labels. This prevents workflow prompts, parameters, and other execution data from being implicitly exposed as run attribution metadata.
+
+
+## Backend-neutral agent workflow creation
+
+A new additive `AgentGamelanService.createAndStartWorkflow(agentId, workflowId, tenantId, inputs)` overload routes run creation and start through `AgentWorkflowService`. It returns Andalus `WorkflowTypes.RunResponse`, requires an explicit tenant, and is the preferred entry point for new integrations. The existing three-argument overload returning Gamelan `RunResponse` remains unchanged for source/binary compatibility.
+
+The new path preserves the existing agent enrichment contract: `_agentId`, `_initiatedAt`, and best-effort `_agentContext` are added to execution inputs; `agentId` and `initiatedAt` are sent as run metadata. Context retrieval failure does not block execution. Persisting the successful run to agent memory remains best-effort and does not turn a successful workflow into a failed call.
+
+This is an additive migration, not removal of the Gamelan compatibility bridge. Existing SDK-typed create/start/status/history/suspend/resume/cancel/signal methods remain available and the Gamelan SDK dependency is still required by those methods. The new overload demonstrates the preferred boundary for new application code without claiming full SDK isolation.
