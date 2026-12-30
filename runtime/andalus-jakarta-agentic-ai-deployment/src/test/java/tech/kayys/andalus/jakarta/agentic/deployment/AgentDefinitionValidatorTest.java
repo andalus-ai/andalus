@@ -1,0 +1,200 @@
+package tech.kayys.andalus.jakarta.agentic.deployment;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.util.List;
+
+import jakarta.ai.agent.Action;
+import jakarta.ai.agent.Agent;
+import jakarta.ai.agent.Decision;
+import jakarta.ai.agent.OnException;
+import jakarta.ai.agent.Outcome;
+import jakarta.ai.agent.Trigger;
+
+import org.jboss.jandex.Index;
+import org.junit.jupiter.api.Test;
+
+class AgentDefinitionValidatorTest {
+
+    @Test
+    void discoversAgentAndCapturesTriggerMetadata() throws IOException {
+        Index index = Index.of(ValidAgent.class);
+
+        List<AgentDefinitionValidator.AgentDescriptor> agents =
+                AgentDefinitionValidator.discover(index);
+
+        assertEquals(1, agents.size());
+        assertEquals(ValidAgent.class.getName(), agents.get(0).className());
+        assertEquals("onEvent", agents.get(0).triggerMethodName());
+        assertEquals(String.class.getName(), agents.get(0).triggerEventTypeName());
+    }
+
+    @Test
+    void rejectsAgentWithoutTrigger() throws IOException {
+        Index index = Index.of(MissingTriggerAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("expected exactly one effective @Trigger"));
+    }
+
+    @Test
+    void rejectsMultipleTriggers() throws IOException {
+        Index index = Index.of(MultipleTriggerAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("found 2"));
+    }
+
+    @Test
+    void rejectsMultiplePhaseAnnotationsOnOneMethod() throws IOException {
+        Index index = Index.of(MultiplePhaseAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("only one phase annotation"));
+    }
+
+    @Test
+    void rejectsNonVoidOutcomeAndExceptionHandler() throws IOException {
+        Index index = Index.of(InvalidTerminalMethodsAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("@Outcome methods must return void"));
+        assertTrue(failure.getMessage().contains("@OnException methods must return void"));
+    }
+
+    @Test
+    void inheritsAnnotatedMethodsWhenNotOverridden() throws IOException {
+        Index index = Index.of(InheritedTriggerBase.class, InheritedAgent.class);
+
+        List<AgentDefinitionValidator.AgentDescriptor> agents =
+                AgentDefinitionValidator.discover(index);
+
+        assertEquals(1, agents.size());
+        assertEquals("onInheritedEvent", agents.get(0).triggerMethodName());
+    }
+
+    @Test
+    void unannotatedOverrideSuppressesInheritedPhaseMethod() throws IOException {
+        Index index = Index.of(InheritedTriggerBase.class, OverrideWithoutAnnotationAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("expected exactly one effective @Trigger"));
+    }
+
+    @Test
+    void annotatedOverrideReplacesInheritedPhaseMethod() throws IOException {
+        Index index = Index.of(InheritedTriggerBase.class, OverrideWithAnnotationAgent.class);
+
+        List<AgentDefinitionValidator.AgentDescriptor> agents =
+                AgentDefinitionValidator.discover(index);
+
+        assertEquals(1, agents.size());
+        assertEquals("onInheritedEvent", agents.get(0).triggerMethodName());
+    }
+
+    @Agent
+    static class ValidAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @Decision
+        boolean shouldContinue() {
+            return true;
+        }
+
+        @Action
+        void perform() {
+        }
+
+        @Outcome
+        void finish() {
+        }
+    }
+
+    @Agent
+    static class MissingTriggerAgent {
+        @Action
+        void perform() {
+        }
+    }
+
+    @Agent
+    static class MultipleTriggerAgent {
+        @Trigger
+        void first(String event) {
+        }
+
+        @Trigger
+        void second(String event) {
+        }
+    }
+
+    @Agent
+    static class MultiplePhaseAgent {
+        @Trigger
+        @Action
+        void onEvent(String event) {
+        }
+    }
+
+    @Agent
+    static class InvalidTerminalMethodsAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @Outcome
+        String finish() {
+            return "done";
+        }
+
+        @OnException
+        String recover(RuntimeException failure) {
+            return "recovered";
+        }
+    }
+
+    static class InheritedTriggerBase {
+        @Trigger
+        public void onInheritedEvent(String event) {
+        }
+    }
+
+    @Agent
+    static class InheritedAgent extends InheritedTriggerBase {
+    }
+
+    @Agent
+    static class OverrideWithoutAnnotationAgent extends InheritedTriggerBase {
+        @Override
+        public void onInheritedEvent(String event) {
+        }
+    }
+
+    @Agent
+    static class OverrideWithAnnotationAgent extends InheritedTriggerBase {
+        @Override
+        @Trigger
+        public void onInheritedEvent(String event) {
+        }
+    }
+}
