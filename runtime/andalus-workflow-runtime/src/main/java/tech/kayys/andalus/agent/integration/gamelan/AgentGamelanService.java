@@ -432,7 +432,13 @@ public class AgentGamelanService {
      */
     public Uni<WorkflowMetrics> getMetrics(String agentId) {
         try {
-            return requireAgentWorkflowFacade().metrics(agentId);
+            return requireAgentWorkflowFacade().metrics(agentId)
+                    .map(metrics -> new WorkflowMetrics(
+                            metrics.totalRuns(),
+                            metrics.completedRuns(),
+                            metrics.failedRuns(),
+                            metrics.averageDurationMs(),
+                            metrics.successRate()));
         } catch (RuntimeException failure) {
             return Uni.createFrom().failure(failure);
         }
