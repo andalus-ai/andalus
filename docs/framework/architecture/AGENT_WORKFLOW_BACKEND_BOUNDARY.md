@@ -112,3 +112,14 @@ The agent facade now requires an authenticated tenant context before dispatching
 The current `WorkflowBackend` lifecycle methods accept a `WorkflowRunId` without a tenant parameter. The Gamelan adapter currently scopes these calls through its configured client/transport tenant, but the SPI does not prove that this configured tenant equals the authenticated `WorkflowTenantContext` tenant. Do not treat this as complete tenant isolation for multi-tenant deployments.
 
 Follow-up requirement: add tenant-bound lifecycle/status/history operations to the backend contract, require adapters to enforce the supplied tenant against their authoritative storage/transport scope, and make adapters fail closed when they cannot provide that guarantee. Preserve existing run-ID-only methods for compatibility; do not silently route tenant-bound operations through an unverified legacy method.
+
+
+## Tenant-bound workflow backend operations
+
+The backend SPI now has additive tenant-bound overloads for start, suspend, resume, cancel, signal, status and history. New application-facing operations in `AgentWorkflowFacade` resolve the trusted tenant and pass it through `AgentWorkflowService` to the backend. The existing run-ID-only methods remain for compatibility.
+
+The tenant-bound SPI defaults fail closed with `UnsupportedOperationException`; they never fall back to the legacy unscoped methods. A backend must explicitly implement the tenant-bound operation and verify the tenant against its authoritative isolation boundary before reading or mutating a run.
+
+The Gamelan adapter validates that the supplied tenant matches its configured client tenant before each tenant-bound run operation. It also validates the tenant on run creation, so a request cannot create a run labeled for a tenant different from the SDK transport's configured tenant. The SDK's transport then applies that configured tenant to the operation.
+
+This is a safe single-configured-tenant adapter contract, not a claim that one Gamelan client instance can dynamically serve multiple authenticated tenants. A deployment serving multiple tenants must resolve a correctly tenant-bound backend/client per request or use an adapter with authoritative per-operation tenant scoping. Do not weaken the fail-closed defaults to make an unsupported adapter appear compatible.
