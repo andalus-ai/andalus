@@ -805,3 +805,29 @@ Do not change Andalus dependency coordinates or versions based on this evidence.
 - Gamelan publish cannot be mistaken for test validation; required tests are green before release publication.
 - Andalus and Wayang resolve and build against the exact published artifact set from clean repositories.
 - No existing module, API, service registration, or dependency is removed as part of this verification-only phase.
+
+
+### FND-020 — Agent-initiated workflow creation now has a backend-neutral path
+
+**Status:** Implemented additively; compilation and CI validation pending  
+**Priority:** P1 — workflow backend boundary
+
+**Evidence (2026-12-30)**
+
+- `AgentWorkflowService` already provides the backend-neutral create-and-start operation and the Gamelan adapter already maps Andalus execution inputs and metadata separately.
+- The legacy `AgentGamelanService.createAndStartWorkflow(agentId, workflowId, inputs)` remains SDK-typed and performs agent context enrichment plus best-effort memory audit.
+- An additive overload now accepts an explicit tenant and returns Andalus `WorkflowTypes.RunResponse`. It delegates execution to `AgentWorkflowService`, preserves the existing agent input enrichment keys, maps agent attribution to run metadata, and keeps memory persistence best-effort.
+- The existing SDK-typed overload and other compatibility operations are retained. No modules, files, or existing public methods are removed.
+
+**Decision**
+
+Prefer the backend-neutral overload for new agent integrations. Keep the legacy Gamelan overload until repository-wide and external caller compatibility is understood. Do not remove the Gamelan SDK dependency yet: legacy status/history/lifecycle methods still use SDK response types, and the adapter remains a supported optional backend.
+
+**Remaining work**
+
+- [ ] Run the focused workflow-runtime unit tests and the relevant Maven reactor build on JDK 25 / Quarkus 4.x.
+- [ ] Verify the new path against both successful and failed memory-context retrieval, including best-effort audit behavior.
+- [ ] Inventory in-repository and externally documented callers of the SDK-typed overload before considering deprecation.
+- [ ] Continue migrating only complete operation groups whose backend-neutral contracts preserve existing semantics; retain compatibility overloads until callers migrate.
+
+**Validation note:** This change has not yet been compiled or tested in this session. A green CI result is required before treating the migration step as validated.
