@@ -291,7 +291,7 @@ class DurableAgentLifecycleTest {
     @Test
     void testDefaultAgentExecutionLifecycleControls() {
         String execId = "exec-agent-1";
-        AgentContext context = AgentContext.builder().build();
+        AgentContext context = AgentContext.builder().tenantId("tenant-1").build();
         ExecutionBudget budget = ExecutionBudget.fast();
         InMemoryCheckpointStore legacyCheckpointStore = new InMemoryCheckpointStore();
 
@@ -331,7 +331,7 @@ class DurableAgentLifecycleTest {
                 2,
                 context
         );
-        checkpointStore.save(pausedCp);
+        checkpointStore.save("tenant-1", pausedCp);
         legacyCheckpointStore.save(pausedId, context);
 
         DefaultAgentExecution pausedExecution = new DefaultAgentExecution(
@@ -360,16 +360,17 @@ class DurableAgentLifecycleTest {
         // Cancel transitions to CANCELLED and does NOT delete checkpoints
         pausedExecution.cancel();
         assertEquals(ExecutionStatus.CANCELLED, pausedExecution.status());
-        assertTrue(checkpointStore.load(pausedId).isPresent(), "Checkpoint must not be deleted on cancellation");
+        assertTrue(checkpointStore.load("tenant-1", pausedId).isPresent(),
+                "Checkpoint must not be deleted on cancellation");
         assertTrue(legacyCheckpointStore.load(pausedId).isPresent(), "Legacy checkpoint must not be deleted on cancellation");
     }
 
     @Test
     void resumedExecutionCannotReenterTheNormalExecuteEntryPoint() {
         String executionId = "exec-resume-is-not-continuation";
-        AgentContext context = AgentContext.builder().build();
+        AgentContext context = AgentContext.builder().tenantId("tenant-1").build();
         ExecutionCheckpointStore lifecycleStore = new InMemoryExecutionCheckpointStore();
-        lifecycleStore.save(ExecutionCheckpoint.of(
+        lifecycleStore.save("tenant-1", ExecutionCheckpoint.of(
                 executionId, ExecutionStatus.PAUSED, ExecutionPhase.TOOL, 1, 2, context));
 
         DefaultAgentExecution execution = new DefaultAgentExecution(
@@ -379,7 +380,7 @@ class DurableAgentLifecycleTest {
 
         assertThrows(UnsupportedOperationException.class, execution::resume);
         assertEquals(ExecutionStatus.PAUSED, execution.status());
-        assertEquals(ExecutionStatus.PAUSED, lifecycleStore.load(executionId).orElseThrow().status(),
+        assertEquals(ExecutionStatus.PAUSED, lifecycleStore.load("tenant-1", executionId).orElseThrow().status(),
                 "resume fails closed without transitioning status when continuation restoration is unavailable");
     }
 

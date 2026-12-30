@@ -4,24 +4,21 @@ import io.smallrye.mutiny.Uni;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowFacade;
+import tech.kayys.andalus.agent.integration.workflow.WorkflowTenantContext;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.*;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import org.mockito.ArgumentCaptor;
-import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
-import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowService;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.RunStatus;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId;
-
-import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class AgentGamelanServiceWorkflowFacadeTest {
 
@@ -34,7 +31,7 @@ class AgentGamelanServiceWorkflowFacadeTest {
         when(facade.create("agent-a", "workflow-a", Map.of("prompt", "hello")))
                 .thenReturn(Uni.createFrom().item(expected));
 
-        AgentGamelanService service = service(facade);
+        AgentGamelanService service = service(facade, tenantContext("tenant-a"));
         assertThat(service.createWorkflowRun("agent-a", "workflow-a", Map.of("prompt", "hello"))
                 .await().indefinitely()).isEqualTo(expected);
 
@@ -44,12 +41,11 @@ class AgentGamelanServiceWorkflowFacadeTest {
     @Test
     void delegatesLifecycleAndHistoryOperationsToAgentWorkflowFacade() {
         AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
-        AgentGamelanService service = service(facade);
+        AgentGamelanService service = service(facade, tenantContext("tenant-a"));
         WorkflowRunId runId = new WorkflowRunId("run-1");
         RunStatus status = new RunStatus(runId, "RUNNING", 1, 2, 25, Instant.EPOCH, null);
         RunResponse response = new RunResponse(runId, "workflow-a", status, Map.of(), null, 25, null);
-        RunHistory history = new RunHistory(runId, "workflow-a", java.util.List.of(),
-                Map.of(), Map.of(), status);
+        RunHistory history = new RunHistory(runId, "workflow-a", List.of(), Map.of(), Map.of(), status);
 
         when(facade.start(runId, Map.of())).thenReturn(Uni.createFrom().item(response));
         when(facade.status(runId)).thenReturn(Uni.createFrom().item(status));
@@ -78,13 +74,63 @@ class AgentGamelanServiceWorkflowFacadeTest {
     }
 
     @Test
-    void rejectsBlankRunIdentifiersBeforeDelegation() {
+    void backendNeutralOperationsRejectInvalidRunIdsBeforeFacadeAccess() {
         AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
         AgentGamelanService service = service(facade);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getWorkflowRunStatus(" "))
+        assertThatThrownBy(() -> service.getWorkflowRunStatus(" "))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("runId");
+        verifyNoInteractions(facade);
+    }
+
+    @Test
+    void explicitTenantCreationValidatesTrustedTenantAndDelegatesToFacade() {
+        AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
+        WorkflowTenantContext tenantContext = tenantContext("tenant-a");
+        WorkflowRunId runId = new WorkflowRunId("run-1");
+        RunResponse expected = new RunResponse(
+                runId,
+                "workflow-a",
+                new RunStatus(runId, "RUNNING", 0, 1, 0, null, null),
+                Map.of(),
+                null,
+                0,
+                null);
+        when(facade.createAndStart("agent-a", "workflow-a", Map.of("prompt", "hello")))
+                .thenReturn(Uni.createFrom().item(expected));
+
+        AgentGamelanService service = service(facade, tenantContext);
+
+        assertThat(service.createAndStartWorkflow(
+                "agent-a", "workflow-a", "tenant-a", Map.of("prompt", "hello"))
+                .await().indefinitely()).isSameAs(expected);
+        verify(facade).createAndStart("agent-a", "workflow-a", Map.of("prompt", "hello"));
+    }
+
+    @Test
+    void explicitTenantCreationRejectsMismatchBeforeFacadeAccess() {
+        AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
+        AgentGamelanService service = service(facade, tenantContext("tenant-a"));
+
+        assertThatThrownBy(() ->
+                service.createAndStartWorkflow("agent-a", "workflow-a", "tenant-b", Map.of())
+                        .await().indefinitely())
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("authenticated tenant");
+        verifyNoInteractions(facade);
+    }
+
+    @Test
+    void explicitTenantCreationRejectsMissingTrustedTenant() {
+        AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
+        WorkflowTenantContext tenantContext = tenantContext("");
+        AgentGamelanService service = service(facade, tenantContext);
+
+        assertThatThrownBy(() -> service.createAndStartWorkflow(
+                "agent-a", "workflow-a", "tenant-a", Map.of()).await().indefinitely())
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("authenticated tenant");
         verifyNoInteractions(facade);
     }
 
@@ -95,73 +141,16 @@ class AgentGamelanServiceWorkflowFacadeTest {
         return service;
     }
 
-    private static GamelanClient configuredClient() {
-        GamelanClient client = mock(GamelanClient.class);
-        when(client.config()).thenReturn(GamelanClientConfig.builder()
-                .endpoint("http://localhost:8080")
-                .tenantId("tenant-a")
-                .transport(TransportType.LOCAL)
-                .build());
-        return client;
-    @SuppressWarnings("unchecked")
-    void createsRunThroughBackendNeutralFacadeAndPreservesAgentEnrichment() {
-        AgentWorkflowService workflowService = mock(AgentWorkflowService.class);
-        AgentMemoryService memoryService = mock(AgentMemoryService.class);
-        RunResponse response = new RunResponse(
-                new WorkflowRunId("run-1"),
-                "workflow-a",
-                new RunStatus(new WorkflowRunId("run-1"), "RUNNING", 0, 2, 15, null, null),
-                Map.of(),
-                null,
-                15,
-                null);
-
-        when(memoryService.getContextPrompt("agent-a", 5))
-                .thenReturn(Uni.createFrom().item("remembered context"));
-        when(memoryService.storeInteraction(
-                eq("agent-a"), isNull(), isNull(),
-                eq("Workflow execution: workflow-a"), anyString()))
-                .thenReturn(Uni.createFrom().voidItem());
-        when(workflowService.createAndStart(
-                eq("workflow-a"), eq("tenant-a"), isNull(), anyMap(), anyMap()))
-                .thenReturn(Uni.createFrom().item(response));
-
-        AgentGamelanService service = new AgentGamelanService();
-        service.logger = mock(Logger.class);
-        service.workflowService = workflowService;
-        service.memoryService = memoryService;
-
-        RunResponse actual = service.createAndStartWorkflow(
-                "agent-a", "workflow-a", "tenant-a", Map.of("prompt", "hello"))
-                .await().indefinitely();
-
-        ArgumentCaptor<Map<String, Object>> inputs = ArgumentCaptor.forClass(Map.class);
-        ArgumentCaptor<Map<String, Object>> metadata = ArgumentCaptor.forClass(Map.class);
-        verify(workflowService).createAndStart(
-                eq("workflow-a"), eq("tenant-a"), isNull(), inputs.capture(), metadata.capture());
-
-        assertThat(actual).isSameAs(response);
-        assertThat(inputs.getValue())
-                .containsEntry("prompt", "hello")
-                .containsEntry("_agentId", "agent-a")
-                .containsEntry("_agentContext", "remembered context")
-                .containsKey("_initiatedAt");
-        assertThat(metadata.getValue())
-                .containsEntry("agentId", "agent-a")
-                .containsKey("initiatedAt");
-        verify(memoryService).storeInteraction(
-                eq("agent-a"), isNull(), isNull(),
-                eq("Workflow execution: workflow-a"), contains("run-1"));
+    private static AgentGamelanService service(
+            AgentWorkflowFacade facade, WorkflowTenantContext tenantContext) {
+        AgentGamelanService service = service(facade);
+        service.workflowTenantContext = tenantContext;
+        return service;
     }
 
-    @Test
-    void requiresExplicitTenantForBackendNeutralExecution() {
-        AgentGamelanService service = new AgentGamelanService();
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                service.createAndStartWorkflow("agent-a", "workflow-a", " ", Map.of())
-                        .await().indefinitely())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("tenantId");
+    private static WorkflowTenantContext tenantContext(String tenantId) {
+        WorkflowTenantContext context = mock(WorkflowTenantContext.class);
+        when(context.requireTenantId()).thenReturn(tenantId);
+        return context;
     }
 }
