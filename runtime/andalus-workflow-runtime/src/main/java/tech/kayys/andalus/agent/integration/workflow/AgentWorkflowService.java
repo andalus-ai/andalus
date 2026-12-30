@@ -56,7 +56,7 @@ public class AgentWorkflowService {
             Map<String, Object> metadata) {
         CreateRunRequest request = createRequest(workflowId, tenantId, correlationId, inputs, metadata);
         return workflowBackend.createRun(request)
-                .flatMap(run -> workflowBackend.startRun(run.runId(), Map.of()));
+                .flatMap(run -> workflowBackend.startRun(tenantId, run.runId(), Map.of()));
     }
 
     /** Creates a workflow run without starting it. */
@@ -84,6 +84,15 @@ public class AgentWorkflowService {
         return workflowBackend.startRun(requireRunId(runId), inputs == null ? Map.of() : inputs);
     }
 
+    /**
+     * Starts a previously created run with an explicit tenant ownership check.
+     * New tenant-scoped application code must use this overload.
+     */
+    public Uni<RunResponse> start(String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.startRun(tenantId, requireRunId(runId), inputs == null ? Map.of() : inputs);
+    }
+
     public Uni<RunResponse> suspend(WorkflowRunId runId) {
         return workflowBackend.suspendRun(requireRunId(runId));
     }
@@ -92,24 +101,55 @@ public class AgentWorkflowService {
         return workflowBackend.suspendRun(requireRunId(runId), reason);
     }
 
+    public Uni<RunResponse> suspend(String tenantId, WorkflowRunId runId, String reason) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.suspendRun(tenantId, requireRunId(runId), reason);
+    }
+
     public Uni<RunResponse> resume(WorkflowRunId runId, Map<String, Object> inputs) {
         return workflowBackend.resumeRun(requireRunId(runId), inputs == null ? Map.of() : inputs);
+    }
+
+    public Uni<RunResponse> resume(String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.resumeRun(tenantId, requireRunId(runId), inputs == null ? Map.of() : inputs);
     }
 
     public Uni<RunResponse> cancel(WorkflowRunId runId, String reason) {
         return workflowBackend.cancelRun(requireRunId(runId), reason);
     }
 
+    public Uni<RunResponse> cancel(String tenantId, WorkflowRunId runId, String reason) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.cancelRun(tenantId, requireRunId(runId), reason);
+    }
+
     public Uni<RunResponse> signal(WorkflowRunId runId, Signal signal) {
         return workflowBackend.signalRun(requireRunId(runId), Objects.requireNonNull(signal, "signal"));
+    }
+
+    public Uni<RunResponse> signal(String tenantId, WorkflowRunId runId, Signal signal) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.signalRun(
+                tenantId, requireRunId(runId), Objects.requireNonNull(signal, "signal"));
     }
 
     public Uni<RunStatus> status(WorkflowRunId runId) {
         return workflowBackend.getRunStatus(requireRunId(runId));
     }
 
+    public Uni<RunStatus> status(String tenantId, WorkflowRunId runId) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.getRunStatus(tenantId, requireRunId(runId));
+    }
+
     public Uni<RunHistory> history(WorkflowRunId runId) {
         return workflowBackend.getRunHistory(requireRunId(runId));
+    }
+
+    public Uni<RunHistory> history(String tenantId, WorkflowRunId runId) {
+        requireText(tenantId, "tenantId");
+        return workflowBackend.getRunHistory(tenantId, requireRunId(runId));
     }
 
     public Uni<List<WorkflowRun>> list(String tenantId, int page, int size) {
