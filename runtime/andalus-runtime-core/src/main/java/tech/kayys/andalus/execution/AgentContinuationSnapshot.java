@@ -125,9 +125,8 @@ public record AgentContinuationSnapshot(
         tools = tools == null ? List.of() : List.copyOf(tools);
         if (hostDefinitionRevision != null
                 && (!tenantId.equals(hostDefinitionRevision.tenantId())
-                || !(schemaVersion >= 3 ? logicalAgentId : agentId).equals(hostDefinitionRevision.definitionId())
-                || !agentDefinitionSha256.equals(hostDefinitionRevision.documentSha256()))) {
-            throw new IllegalArgumentException("Host definition revision does not match snapshot identity");
+                || !(schemaVersion >= 3 ? logicalAgentId : agentId).equals(hostDefinitionRevision.definitionId()))) {
+            throw new IllegalArgumentException("Host definition revision does not match snapshot tenant/agent identity");
         }
     }
 
@@ -164,6 +163,25 @@ public record AgentContinuationSnapshot(
             throw new IllegalArgumentException(
                     "Agent continuation cursor does not match lifecycle checkpoint cursor");
         }
+
+        Object rawHostRevision = checkpoint.metadata().get(HOST_DEFINITION_REVISION_METADATA_KEY);
+        if (hostDefinitionRevision == null) {
+            if (rawHostRevision != null) {
+                throw new IllegalArgumentException(
+                        "Lifecycle checkpoint contains an unbound host definition revision");
+            }
+        } else {
+            if (rawHostRevision == null) {
+                throw new IllegalArgumentException(
+                        "Lifecycle checkpoint is missing its host definition revision");
+            }
+            HostDefinitionRevision checkpointRevision =
+                    HostDefinitionRevision.fromMetadataValue(rawHostRevision);
+            if (!hostDefinitionRevision.equals(checkpointRevision)) {
+                throw new IllegalArgumentException(
+                        "Agent continuation host definition revision does not match lifecycle checkpoint");
+            }
+        }
     }
 
     private static void requireCheckpointIdentity(
@@ -194,14 +212,7 @@ public record AgentContinuationSnapshot(
         value.put("agentRevision", agentRevision);
         value.put("agentDefinitionSha256", agentDefinitionSha256);
         if (hostDefinitionRevision != null) {
-            value.put("hostDefinitionRevision", Map.of(
-                    "hostNamespace", hostDefinitionRevision.hostNamespace(),
-                    "tenantId", hostDefinitionRevision.tenantId(),
-                    "definitionKind", hostDefinitionRevision.definitionKind(),
-                    "definitionId", hostDefinitionRevision.definitionId(),
-                    "publishedVersion", hostDefinitionRevision.publishedVersion(),
-                    "documentSha256", hostDefinitionRevision.documentSha256(),
-                    "mapperCompatibilityVersion", hostDefinitionRevision.mapperCompatibilityVersion()));
+            value.put("hostDefinitionRevision", hostDefinitionRevision.toMetadataValue());
         }
         value.put("invocationId", invocationId);
         value.put("normalizedInvocation", normalizedInvocation);
@@ -472,6 +483,30 @@ public record AgentContinuationSnapshot(
             if (mapperCompatibilityVersion < 1) {
                 throw new IllegalArgumentException("mapperCompatibilityVersion must be >= 1");
             }
+        }
+
+        /** Host-owned canonical document digest; intentionally distinct from the mapped agent digest. */
+        public Map<String, Object> toMetadataValue() {
+            return Map.of(
+                    "hostNamespace", hostNamespace,
+                    "tenantId", tenantId,
+                    "definitionKind", definitionKind,
+                    "definitionId", definitionId,
+                    "publishedVersion", publishedVersion,
+                    "documentSha256", documentSha256,
+                    "mapperCompatibilityVersion", mapperCompatibilityVersion);
+        }
+
+        public static HostDefinitionRevision fromMetadataValue(Object rawValue) {
+            Map<?, ?> value = requireMap(rawValue, "host definition revision");
+            return new HostDefinitionRevision(
+                    string(value, "hostNamespace"),
+                    string(value, "tenantId"),
+                    string(value, "definitionKind"),
+                    string(value, "definitionId"),
+                    Math.toIntExact(number(value, "publishedVersion")),
+                    string(value, "documentSha256"),
+                    Math.toIntExact(number(value, "mapperCompatibilityVersion")));
         }
     }
 
