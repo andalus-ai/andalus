@@ -34,6 +34,10 @@ def capture(classes_dir: pathlib.Path, output_dir: pathlib.Path, javap: str = "j
         raise RuntimeError(f"javap executable not found: {javap}")
     if not classes_dir.is_dir():
         raise RuntimeError(f"compiled classes directory not found: {classes_dir}")
+    version_result = subprocess.run([executable, "-version"], text=True, capture_output=True, check=False)
+    if version_result.returncode != 0:
+        raise RuntimeError(f"javap version query failed: {version_result.stderr.strip()}")
+    javap_version = (version_result.stdout or version_result.stderr).strip()
     names = class_names(classes_dir)
     if not names:
         raise RuntimeError(f"no compiled class files found under {classes_dir}")
@@ -65,6 +69,7 @@ def capture(classes_dir: pathlib.Path, output_dir: pathlib.Path, javap: str = "j
         "classes_directory": str(classes_dir),
         "class_count": len(names),
         "javap_executable": executable,
+        "javap_version": javap_version,
         "javap_arguments": ["-protected", "-s"],
         "listing_file": listing_path.name,
         "listing_sha256": hashlib.sha256(listing.encode("utf-8")).hexdigest(),
