@@ -73,11 +73,12 @@ The Gamelan SDK represents run metadata as string-valued labels. The adapter map
 
 The Gamelan adapter now sends only `inputs` to the SDK input payload and maps `metadata` separately to labels. This prevents workflow prompts, parameters, and other execution data from being implicitly exposed as run attribution metadata.
 
+## Backend-neutral agent workflow operations
 
-## Backend-neutral agent workflow creation
+The legacy `AgentGamelanService` now exposes additive Andalus-contract methods for creating, starting, suspending, resuming, cancelling, signalling, inspecting status, and retrieving history for workflow runs. New integrations should use these methods (or depend directly on `AgentWorkflowService`) and consume `WorkflowTypes` values rather than Gamelan SDK response types.
 
-A new additive `AgentGamelanService.createAndStartWorkflow(agentId, workflowId, tenantId, inputs)` overload routes run creation and start through `AgentWorkflowService`. It returns Andalus `WorkflowTypes.RunResponse`, requires an explicit tenant, and is the preferred entry point for new integrations. The existing three-argument overload returning Gamelan `RunResponse` remains unchanged for source/binary compatibility.
+The original SDK-typed methods remain unchanged for source/binary compatibility. They still use the Gamelan SDK directly and are not wrappers around the new methods: converting backend-neutral values back into SDK response/history objects would require fabricating Gamelan-specific fields and could silently lose information.
 
-The new path preserves the existing agent enrichment contract: `_agentId`, `_initiatedAt`, and best-effort `_agentContext` are added to execution inputs; `agentId` and `initiatedAt` are sent as run metadata. Context retrieval failure does not block execution. Persisting the successful run to agent memory remains best-effort and does not turn a successful workflow into a failed call.
+The new create methods preserve the existing agent context enrichment contract. Execution context remains in workflow inputs; `agentId` and creation/initiated timestamps are separately persisted as run metadata. The create-and-start path retains best-effort memory-context enrichment and best-effort interaction recording. Tenant scope continues to come from the configured workflow client because the current integration has no independent tenant-context provider.
 
-This is an additive migration, not removal of the Gamelan compatibility bridge. Existing SDK-typed create/start/status/history/suspend/resume/cancel/signal methods remain available and the Gamelan SDK dependency is still required by those methods. The new overload demonstrates the preferred boundary for new application code without claiming full SDK isolation.
+This step makes the backend-neutral path usable for new callers; it does not remove the legacy bridge or Gamelan SDK dependency. A later dependency-isolation step still requires a repository-wide caller inventory and a migration/compatibility decision for existing SDK-typed APIs.
