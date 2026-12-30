@@ -9,7 +9,8 @@ import tech.kayys.gamelan.engine.execution.ExecutionHistory;
 import tech.kayys.gamelan.engine.run.RunResponse;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.andalus.agent.core.memory.AgentMemoryService;
-import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowService;
+import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowFacade;
+import tech.kayys.andalus.agent.integration.workflow.WorkflowTenantContext;
 
 import java.time.Instant;
 import java.util.*;
@@ -17,9 +18,8 @@ import java.util.*;
 /**
  * Legacy compatibility bridge connecting Gamelan workflow orchestration with Andalus agents.
  *
- * <p>New application code should use {@code AgentWorkflowService} and Andalus-owned
- * workflow contracts. This bridge retains SDK-typed methods and agent-memory
- * enrichment for existing integrations.</p>
+ * <p>New application code should use {@code AgentWorkflowFacade} and Andalus-owned
+ * workflow contracts. This bridge retains SDK-typed methods for existing integrations.</p>
  *
  * Enables agents to:
  * - Create and execute workflows as part of reasoning
@@ -43,7 +43,60 @@ public class AgentGamelanService {
     AgentMemoryService memoryService;
 
     @Inject
-    AgentWorkflowService workflowService;
+    AgentWorkflowFacade agentWorkflowFacade;
+
+    @Inject
+    WorkflowTenantContext workflowTenantContext;
+
+    /**
+     * Creates and starts a workflow run through the backend-neutral Andalus facade.
+     * This is the preferred entry point for new integrations; the legacy SDK-typed
+     * overload remains available for compatibility.
+     */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> createAndStartWorkflow(
+            String agentId, String workflowId, String tenantId, Map<String, Object> inputs) {
+        if (agentId == null || agentId.isBlank()) {
+            return Uni.createFrom().failure(new IllegalArgumentException("agentId must not be blank"));
+        }
+        if (workflowId == null || workflowId.isBlank()) {
+            return Uni.createFrom().failure(new IllegalArgumentException("workflowId must not be blank"));
+        }
+        if (tenantId == null || tenantId.isBlank()) {
+            return Uni.createFrom().failure(new IllegalArgumentException("tenantId must not be blank"));
+        }
+        if (workflowService == null) {
+            return Uni.createFrom().failure(new IllegalStateException(
+                    "No AgentWorkflowService is available for backend-neutral workflow execution"));
+        }
+
+        String initiatedAt = Instant.now().toString();
+        Map<String, Object> enrichedInputs = new HashMap<>(inputs != null ? inputs : Map.of());
+        enrichedInputs.put("_agentId", agentId);
+        enrichedInputs.put("_initiatedAt", initiatedAt);
+
+        Uni<String> contextPrompt = memoryService == null
+                ? Uni.createFrom().nullItem()
+                : memoryService.getContextPrompt(agentId, 5)
+                        .onFailure().recoverWithItem(failure -> {
+                            logger.warnf("Could not enrich workflow with agent memory for %s", agentId);
+                            return null;
+                        });
+
+        return contextPrompt
+                .map(context -> {
+                    if (context != null) {
+                        enrichedInputs.put("_agentContext", context);
+                    }
+                    return enrichedInputs;
+                })
+                .flatMap(finalInputs -> workflowService.createAndStart(
+                        workflowId, tenantId, null, finalInputs,
+                        Map.of("agentId", agentId, "initiatedAt", initiatedAt)))
+                .flatMap(response -> storeWorkflowInMemory(agentId, workflowId, response)
+                        .replaceWith(response))
+                .onFailure().invoke(failure -> logger.errorf(
+                        failure, "Failed to create workflow run for agent %s", agentId));
+    }
 
     /**
      * Creates and starts a workflow run with agent context.
@@ -61,6 +114,12 @@ public class AgentGamelanService {
             String agentId,
             String workflowId,
             Map<String, Object> inputs) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
 
         logger.infof("Agent %s creating workflow run for %s", agentId, workflowId);
 
@@ -114,6 +173,12 @@ public class AgentGamelanService {
             String agentId,
             String workflowId,
             Map<String, Object> inputs) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
 
         Map<String, Object> enrichedInputs = new HashMap<>(inputs != null ? inputs : Map.of());
         enrichedInputs.put("_agentId", agentId);
@@ -136,6 +201,12 @@ public class AgentGamelanService {
      * @return updated workflow run response
      */
     public Uni<RunResponse> startWorkflow(String runId) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Starting workflow run %s", runId);
 
         return gamelanClient.runs()
@@ -152,6 +223,12 @@ public class AgentGamelanService {
      * @return current run response with status, progress, etc.
      */
     public Uni<RunResponse> getWorkflowStatus(String runId) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         return gamelanClient.runs()
             .get(runId)
             .onFailure().invoke(failure ->
@@ -167,6 +244,12 @@ public class AgentGamelanService {
      * @return execution history containing all events in order
      */
     public Uni<ExecutionHistory> getWorkflowHistory(String runId) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Retrieving execution history for workflow run %s", runId);
 
         return gamelanClient.runs()
@@ -185,6 +268,12 @@ public class AgentGamelanService {
      * @return void completion uni
      */
     public Uni<Void> suspendWorkflow(String runId, String reason) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Suspending workflow run %s. Reason: %s", runId, reason);
 
         return gamelanClient.runs()
@@ -206,6 +295,12 @@ public class AgentGamelanService {
      * @return updated workflow run response
      */
     public Uni<RunResponse> resumeWorkflow(String runId, Map<String, Object> resumeData) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Resuming workflow run %s", runId);
 
         return gamelanClient.runs()
@@ -226,6 +321,12 @@ public class AgentGamelanService {
      * @return void completion uni
      */
     public Uni<Void> cancelWorkflow(String runId, String reason) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
         logger.infof("Cancelling workflow run %s. Reason: %s", runId, reason);
 
         return gamelanClient.runs()
@@ -249,6 +350,12 @@ public class AgentGamelanService {
             String runId,
             String signalName,
             Map<String, Object> signalData) {
+        try {
+            requireLegacyTenantBinding();
+        } catch (RuntimeException tenantFailure) {
+            return Uni.createFrom().failure(tenantFailure);
+        }
+
 
         logger.infof("Sending signal '%s' to workflow run %s", signalName, runId);
 
@@ -263,27 +370,106 @@ public class AgentGamelanService {
     }
 
     /**
+     * Creates and starts a workflow through the Andalus-owned workflow contract.
+     * New application code should prefer this API over the legacy SDK-typed method.
+     */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> createAndStartWorkflowRun(
+            String agentId, String workflowId, Map<String, Object> inputs) {
+        return requireAgentWorkflowFacade().createAndStart(agentId, workflowId, inputs);
+    }
+
+    /** Creates, but does not start, a backend-neutral workflow run. */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRun> createWorkflowRun(
+            String agentId, String workflowId, Map<String, Object> inputs) {
+        return requireAgentWorkflowFacade().create(agentId, workflowId, inputs);
+    }
+
+    /** Starts a previously created run using the backend-neutral workflow contract. */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> startWorkflowRun(
+            String runId, Map<String, Object> inputs) {
+        return requireAgentWorkflowFacade().start(workflowRunId(runId), inputs);
+    }
+
+    /** Retrieves backend-neutral run status. */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunStatus> getWorkflowRunStatus(String runId) {
+        return requireAgentWorkflowFacade().status(workflowRunId(runId));
+    }
+
+    /** Retrieves backend-neutral execution history. */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunHistory> getWorkflowRunHistory(String runId) {
+        return requireAgentWorkflowFacade().history(workflowRunId(runId));
+    }
+
+    /** Suspends a run through the backend-neutral workflow contract. */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> suspendWorkflowRun(
+            String runId, String reason) {
+        return requireAgentWorkflowFacade().suspend(workflowRunId(runId), reason);
+    }
+
+    /** Resumes a run through the backend-neutral workflow contract. */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> resumeWorkflowRun(
+            String runId, Map<String, Object> resumeData) {
+        return requireAgentWorkflowFacade().resume(workflowRunId(runId), resumeData);
+    }
+
+    /** Cancels a run through the backend-neutral workflow contract. */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> cancelWorkflowRun(
+            String runId, String reason) {
+        return requireAgentWorkflowFacade().cancel(workflowRunId(runId), reason);
+    }
+
+    /** Sends a signal through the backend-neutral workflow contract. */
+    public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> signalWorkflowRun(
+            String runId, String signalName, Map<String, Object> signalData) {
+        return requireAgentWorkflowFacade().signal(workflowRunId(runId), signalName, signalData);
+    }
+
+    /**
+     * Guards legacy SDK-typed methods that cannot accept a tenant parameter.
+     * The SDK client is configured for one tenant; reject calls unless the
+     * authenticated tenant matches that immutable client scope.
+     */
+    private void requireLegacyTenantBinding() {
+        if (workflowTenantContext == null) {
+            throw new IllegalStateException("No WorkflowTenantContext is available for legacy Gamelan operations");
+        }
+        String authenticatedTenant = workflowTenantContext.requireTenantId();
+        if (authenticatedTenant == null || authenticatedTenant.isBlank()) {
+            throw new SecurityException("Legacy Gamelan operations require an authenticated tenant");
+        }
+        if (gamelanClient == null || gamelanClient.config() == null
+                || gamelanClient.config().tenantId() == null
+                || !authenticatedTenant.equals(gamelanClient.config().tenantId())) {
+            throw new SecurityException(
+                    "Authenticated tenant does not match the configured Gamelan client tenant");
+        }
+    }
+
+    private AgentWorkflowFacade requireAgentWorkflowFacade() {
+        if (agentWorkflowFacade == null) {
+            throw new IllegalStateException("No AgentWorkflowFacade is available for agent workflow operations");
+        }
+        return agentWorkflowFacade;
+    }
+
+    private static tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId workflowRunId(String runId) {
+        if (runId == null || runId.isBlank()) {
+            throw new IllegalArgumentException("runId must not be blank");
+        }
+        return new tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId(runId);
+    }
+
+    /**
      * Retrieves the current count of active (running or suspended) workflows.
      *
      * @return count of active workflow runs
      */
     public Uni<Long> getActiveWorkflowCount() {
-        if (workflowService == null) {
-            return Uni.createFrom().failure(new IllegalStateException(
-                "No AgentWorkflowService is available for active workflow counting"));
+        try {
+            return requireAgentWorkflowFacade().countActive();
+        } catch (RuntimeException failure) {
+            return Uni.createFrom().failure(failure);
         }
-
-        var clientConfig = gamelanClient.config();
-        String tenantId = clientConfig == null ? null : clientConfig.tenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            return Uni.createFrom().failure(new IllegalStateException(
-                "The configured Gamelan client has no tenant scope for active workflow counting"));
-        }
-
-        return workflowService.countActive(tenantId)
-            .onFailure().invoke(failure ->
-                logger.errorf(failure, "Failed to get active workflow count for tenant %s", tenantId)
-            );
     }
 
     /**
@@ -310,6 +496,24 @@ public class AgentGamelanService {
             "Workflow execution: " + runResponse.getWorkflowId(),
             message
         ).onFailure().recoverWithItem((Void) null);
+    }
+
+    /** Best-effort memory audit for a backend-neutral workflow response. */
+    private Uni<Void> storeWorkflowInMemory(
+            String agentId,
+            String workflowId,
+            tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse runResponse) {
+        if (memoryService == null) {
+            return Uni.createFrom().voidItem();
+        }
+        String runId = runResponse.runId() == null ? "unknown" : runResponse.runId().id();
+        String status = runResponse.status() == null ? "unknown" : runResponse.status().state();
+        String message = String.format(
+                "Workflow '%s' executed by agent. RunId: %s. Status: %s. Duration: %dms",
+                workflowId, runId, status, runResponse.durationMs());
+        return memoryService.storeInteraction(
+                agentId, null, null, "Workflow execution: " + workflowId, message)
+                .onFailure().recoverWithItem((Void) null);
     }
 
     /**
@@ -373,57 +577,17 @@ public class AgentGamelanService {
      * @return workflow metrics (success rate, avg duration, etc.)
      */
     public Uni<WorkflowMetrics> getMetrics(String agentId) {
-        if (agentId == null || agentId.isBlank()) {
-            return Uni.createFrom().failure(
-                new IllegalArgumentException("agentId must not be blank"));
+        try {
+            return requireAgentWorkflowFacade().metrics(agentId)
+                    .map(metrics -> new WorkflowMetrics(
+                            metrics.totalRuns(),
+                            metrics.completedRuns(),
+                            metrics.failedRuns(),
+                            metrics.averageDurationMs(),
+                            metrics.successRate()));
+        } catch (RuntimeException failure) {
+            return Uni.createFrom().failure(failure);
         }
-        if (workflowService == null) {
-            return Uni.createFrom().failure(new IllegalStateException(
-                "No AgentWorkflowService is available for workflow metrics"));
-        }
-
-        logger.infof("Getting workflow metrics for agent %s", agentId);
-
-        // Preserve the legacy metric window: first page, at most 100 tenant-scoped runs.
-        // Attribution comes from persisted backend labels mapped into WorkflowRun.metadata.
-        var clientConfig = gamelanClient.config();
-        String tenantId = clientConfig == null ? null : clientConfig.tenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            return Uni.createFrom().failure(new IllegalStateException(
-                "The configured Gamelan client has no tenant scope for workflow metrics"));
-        }
-
-        return workflowService.list(tenantId, 0, 100)
-            .map(runs -> runs.stream()
-                .filter(run -> agentId.equals(agentMarker(run)))
-                .toList())
-            .map(runs -> {
-                WorkflowMetrics metrics = new WorkflowMetrics();
-                metrics.setTotalRuns(runs.size());
-                metrics.setCompletedRuns((int) runs.stream()
-                    .filter(run -> run.status() != null
-                        && "COMPLETED".equalsIgnoreCase(run.status().state()))
-                    .count());
-                metrics.setFailedRuns((int) runs.stream()
-                    .filter(run -> run.status() != null
-                        && "FAILED".equalsIgnoreCase(run.status().state()))
-                    .count());
-                metrics.setAverageDurationMs(runs.stream()
-                    .mapToLong(run -> run.status() == null ? 0 : run.status().durationMs())
-                    .average()
-                    .orElse(0.0));
-                metrics.setSuccessRate(metrics.getTotalRuns() > 0
-                    ? (double) metrics.getCompletedRuns() / metrics.getTotalRuns()
-                    : 0.0);
-                return metrics;
-            })
-            .onFailure().invoke(failure ->
-                logger.errorf(failure, "Could not calculate metrics for agent %s", agentId));
-    }
-
-    private String agentMarker(tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRun run) {
-        Object value = run.metadata() == null ? null : run.metadata().get("agentId");
-        return value instanceof String agentMarker ? agentMarker : null;
     }
 
     private String agentMarker(RunResponse run) {
