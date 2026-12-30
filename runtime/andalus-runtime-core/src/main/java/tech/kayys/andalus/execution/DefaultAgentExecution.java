@@ -59,6 +59,8 @@ public class DefaultAgentExecution implements AgentExecution {
 
     private final String id;
     private final AgentDefinition agent;
+    /** Immutable host-owned definition coordinate captured at execution creation; null for non-hosted agents. */
+    private final AgentDefinitionRevision hostDefinitionRevision;
     private final AgentContext agentContext;
     private final ExecutionBudget budget;
     private final CheckpointStore checkpointStore;
@@ -161,7 +163,29 @@ public class DefaultAgentExecution implements AgentExecution {
         String tenantId,
         String userId,
         EventLedger eventLedger
-    ) {
+    ) { {
+        this(id, agent, agentContext, budget, checkpointStore, executionCheckpointStore,
+                toolExecutor, providers, modelRouter, contextPlanner, memoryManager,
+                executionCache, tenantId, userId, eventLedger, toolExecutionContext, orchestrationMetrics, null);
+    }
+
+    public DefaultAgentExecution(
+        String id,
+        AgentDefinition agent,
+        AgentContext agentContext,
+        ExecutionBudget budget,
+        CheckpointStore checkpointStore,
+        ExecutionCheckpointStore executionCheckpointStore,
+        AgentToolExecutor toolExecutor,
+        List<Provider> providers,
+        tech.kayys.andalus.provider.ModelRouter modelRouter,
+        RuntimeContextPlanner contextPlanner,
+        tech.kayys.andalus.memory.manager.MemoryManager memoryManager,
+        ExecutionCache executionCache,
+        String tenantId,
+        String userId,
+        EventLedger eventLedger
+    ) { {
         this(id, agent, agentContext, budget, checkpointStore, executionCheckpointStore,
              toolExecutor, providers, modelRouter, contextPlanner, memoryManager,
              executionCache, tenantId, userId, eventLedger,
@@ -231,6 +255,7 @@ public class DefaultAgentExecution implements AgentExecution {
         this.tenantId       = tenantId;
         this.userId         = userId;
         this.toolExecutionContext = java.util.Objects.requireNonNull(toolExecutionContext, "toolExecutionContext");
+        this.hostDefinitionRevision = hostDefinitionRevision;
         // Phase 5: Event Ledger
         this.eventLedger    = eventLedger;   // null means events are not persisted
         this.orchestrationMetrics = orchestrationMetrics;
@@ -677,9 +702,17 @@ public class DefaultAgentExecution implements AgentExecution {
         putIfPresent(metadata, "userId", toolExecutionContext.userId());
         putIfPresent(metadata, "agentId", toolExecutionContext.agentId());
         putAgentIdentityMetadata(metadata);
+        putHostDefinitionRevisionMetadata(metadata);
         putIfPresent(metadata, "principalType", toolExecutionContext.principalType().name());
         putIfPresent(metadata, "principalId", toolExecutionContext.principalId());
         stateStore.checkpoint(executionId, snapshot, metadata);
+    }
+
+    private void putHostDefinitionRevisionMetadata(java.util.Map<String, Object> metadata) {
+        if (hostDefinitionRevision != null) {
+            metadata.put(AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY,
+                    hostDefinitionRevision.toMetadataValue());
+        }
     }
 
     private void putAgentIdentityMetadata(java.util.Map<String, Object> metadata) {
@@ -844,6 +877,7 @@ public class DefaultAgentExecution implements AgentExecution {
                             null);
             metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
                     reactCursor.toMetadataValue());
+            putHostDefinitionRevisionMetadata(metadata);
 
             ExecutionCheckpoint pausedCheckpoint = new ExecutionCheckpoint(
                     ExecutionCheckpointId.create(), id, ExecutionStatus.PAUSED,
