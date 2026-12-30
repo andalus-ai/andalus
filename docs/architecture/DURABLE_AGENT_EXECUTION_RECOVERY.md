@@ -973,3 +973,17 @@ This is a handoff and checkpoint-evidence slice, not complete end-to-end integra
 - No exact-revision re-resolution, current authorization/revocation decision, provider/model/tool/skill pinning, fencing or side-effect reconciliation is implemented here.
 
 **M1.11 status:** portable revision contract, explicit creation overload, identity/tenant validation and pause-checkpoint persistence are implemented. Wayang can convert its captured coordinate without leaking Wayang types into Runtime. Neither REST nor the generic workflow invoker is yet wired end to end. Resume remains fail-closed.
+
+
+## M1.12 REST revision-aware resolution handoff (2026-12-30)
+
+The REST-to-Runtime path now has an optional, source-compatible revision-aware resolver capability:
+
+- The existing `AgentDefinitionResolver` remains a functional interface with its original `Optional<AgentDefinition>` contract. Existing lambdas and implementations continue to use the legacy path.
+- Hosts that capture an immutable revision during the same tenant-authorized resolution may implement `RevisionAwareAgentDefinitionResolver`. Its result contains the mapped `AgentDefinition` and the portable `AgentDefinitionRevision`.
+- `RuntimeAgentClient` uses the revision-aware result when the configured resolver implements that capability and passes the exact captured coordinate to the additive five-argument `AgentExecutionService.create(..., caller, revision)` overload.
+- Legacy resolvers continue through the existing four-argument creation overload. REST still checks that the requested logical agent ID exactly matches `AgentDefinition.identity().id()`; missing/unauthorized definitions remain indistinguishable as not-found.
+
+This contract does not make a resolver revision-aware automatically. A host integration must implement the capability and capture the revision in the same authorized lookup; resolving a definition first and reading a mutable latest revision later is not equivalent. Wayang's generic workflow invoker remains a separate, outstanding integration path. Snapshot assembly, exact-revision resume resolution and all other recovery prerequisites remain outstanding. Resume remains fail-closed.
+
+**M1.12 status:** the REST transport can now carry a host-owned immutable revision without changing the legacy resolver API. A focused unit test verifies exact object propagation into Runtime creation. This does not claim that Wayang's REST resolver is already registered or that end-to-end recovery is enabled.
