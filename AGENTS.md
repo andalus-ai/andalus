@@ -754,3 +754,13 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Apply Quarkus security patch releases promptly; verify the focused extension build and full reactor before claiming the upgrade is complete.
 - Keep Maven Compiler, Jandex, Enforcer and test-runner plugin versions centrally managed where practical. Avoid relying on Maven's legacy super-POM plugin defaults.
 - Do not adopt Maven 4 release candidates for production builds; require a separate compatibility review after a GA release.
+
+## Embedding compatibility surface guardrails
+
+- The current artifact coordinate is `tech.kayys.andalus:andalus-embedding`; do not use the former README wording `andalus-embedding-core` as an artifact coordinate.
+- Preserve the public `tech.kayys.andalus.embedding` API used by Knowledge and RAG. Knowledge consumes `EmbeddingProvider` directly, not only `EmbeddingService`.
+- Keep AQLI provider and Gamelan executor references out of neutral core. CDI `Instance<T>` does not erase compile-time dependency or class-linkage requirements.
+- Preserve and test both service contracts: Andalus `NodeProvider` and Gamelan `NodeExecutor`. Never leave a descriptor pointing to a class whose optional dependency is absent.
+- Treat Memory's embedding dependency as unresolved pending complete source/test and effective-POM evidence. Recheck Runtime Core's current POM; do not repeat stale dependency claims.
+- Before extraction, capture public/protected binary signatures and test CDI startup with no adapters, each adapter independently, and both together.
+- Keep migration additive; do not delete existing classes, modules, service registrations or public APIs without explicit approval and consumer-tested migration.
