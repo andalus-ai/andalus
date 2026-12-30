@@ -761,6 +761,6 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Preserve the public `tech.kayys.andalus.embedding` API used by Knowledge and RAG. Knowledge consumes `EmbeddingProvider` directly, not only `EmbeddingService`.
 - Keep AQLI provider and Gamelan executor references out of neutral core. CDI `Instance<T>` does not erase compile-time dependency or class-linkage requirements.
 - Preserve and test both service contracts: Andalus `NodeProvider` and Gamelan `NodeExecutor`. Never leave a descriptor pointing to a class whose optional dependency is absent.
-- Treat Memory's embedding dependency as unresolved pending complete source/test and effective-POM evidence. Recheck Runtime Core's current POM; do not repeat stale dependency claims.
+- Both `runtime/andalus-memory-runtime` and `runtime/andalus-runtime-core` currently declare `andalus-embedding` directly in their POMs. Preserve both edges until complete main/test source scans and effective dependency evidence establish whether either is redundant; Memory's focused implementation using a separate local SPI is not sufficient proof of an unused dependency.
 - Before extraction, capture public/protected binary signatures and test CDI startup with no adapters, each adapter independently, and both together.
 - Keep migration additive; do not delete existing classes, modules, service registrations or public APIs without explicit approval and consumer-tested migration.
