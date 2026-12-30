@@ -34,14 +34,21 @@ class Reference:
     text: str
 
 
-def classify_line(line: str, suffix: str) -> str:
+def classify_line(line: str, suffix: str, area: str) -> str:
     stripped = line.strip()
-    if suffix == ".xml" and ARTIFACT_PATTERN.search(line):
+    if area == "pom" and suffix == ".xml" and ARTIFACT_PATTERN.search(line):
         return "maven-artifact-coordinate"
+    if area in {"resources", "test-resources"}:
+        return "resource-or-configuration-reference"
     if stripped.startswith("import ") and "tech.kayys.andalus.embedding" in line:
         return "java-import"
     if "tech.kayys.andalus.embedding" in line:
         return "fully-qualified-or-textual-reference"
+    if area in {"main", "test"} and suffix == ".java":
+        if stripped.startswith("import ") and "tech.kayys.andalus.embedding" in line:
+            return "java-import"
+        if "tech.kayys.andalus.embedding" in line:
+            return "fully-qualified-or-textual-reference"
     return "resource-or-configuration-reference"
 
 
@@ -76,7 +83,7 @@ def scan_module(root: pathlib.Path, module: str) -> tuple[list[Reference], dict[
                 if package_match:
                     references.append(Reference(
                         module, path.relative_to(root).as_posix(), area, number,
-                        classify_line(line, path.suffix), line.strip()[:500],
+                        classify_line(line, path.suffix, area), line.strip()[:500],
                     ))
 
     pom = module_path / "pom.xml"

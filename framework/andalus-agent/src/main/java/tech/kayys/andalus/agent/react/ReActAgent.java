@@ -119,16 +119,21 @@ public class ReActAgent extends BaseReActAgent {
         Map<String, ContentPart> assistantToolUsesById = new ConcurrentHashMap<>();
         Map<String, ContentPart.ToolResult> toolResultsById = new ConcurrentHashMap<>();
 
+        tech.kayys.andalus.provider.ProviderInvocationContext invocation =
+                new tech.kayys.andalus.provider.ProviderInvocationContext(
+                        provider.id(),
+                        java.util.Optional.ofNullable(modelId).filter(value -> !value.isBlank()),
+                        java.util.Optional.empty(),
+                        java.util.Optional.ofNullable(executionId).filter(value -> !value.isBlank()),
+                        java.util.UUID.randomUUID().toString(),
+                        java.time.Instant.now());
+        if (providerInvocationObserver != null) {
+            providerInvocationObserver.accept(invocation);
+        }
+        notifyInvocationStarted(invocation);
+        ProviderStreamHandle stream = null;
         try {
-            tech.kayys.andalus.provider.ProviderInvocationContext invocation =
-                    new tech.kayys.andalus.provider.ProviderInvocationContext(
-                            provider.id(),
-                            java.util.Optional.ofNullable(modelId).filter(value -> !value.isBlank()),
-                            java.util.Optional.empty(),
-                            java.util.Optional.ofNullable(executionId).filter(value -> !value.isBlank()),
-                            java.util.UUID.randomUUID().toString(),
-                            java.time.Instant.now());
-            ProviderStreamHandle stream = provider.streamChatCancellable(
+            stream = provider.streamChatCancellable(
                     invocation, history, effectiveSystemPrompt, toolSpecs, 0.7, 4096, event -> {
                 if (stopIfCancelled(listener)) {
                     return;
@@ -163,10 +168,17 @@ public class ReActAgent extends BaseReActAgent {
             while (true) {
                 if (stopIfCancelled(listener)) {
                     stream.cancel();
+                    notifyInvocationCancelled(invocation);
                     return;
                 }
                 try {
                     stream.completion().toCompletableFuture().get(50, TimeUnit.MILLISECONDS);
+                    if (stopIfCancelled(listener)) {
+                        stream.cancel();
+                        notifyInvocationCancelled(invocation);
+                        return;
+                    }
+                    notifyInvocationCompleted(invocation);
                     break;
                 } catch (TimeoutException waiting) {
                     // Re-check the execution-scoped cancellation signal.
@@ -176,11 +188,16 @@ public class ReActAgent extends BaseReActAgent {
                     stream.cancel();
                     throw interrupted;
                 } catch (CancellationException cancelled) {
+                    notifyInvocationCancelled(invocation);
                     stopIfCancelled(listener);
                     return;
                 } catch (ExecutionException failed) {
                     Throwable cause = failed.getCause();
-                    if (cause instanceof CancellationException && stopIfCancelled(listener)) {
+                    if (cause instanceof CancellationException) {
+                        notifyInvocationCancelled(invocation);
+                        if (!stopIfCancelled(listener)) {
+                            listener.onError("Provider stream cancelled.");
+                        }
                         return;
                     }
                     if (cause instanceof IOException io) {
@@ -256,11 +273,20 @@ public class ReActAgent extends BaseReActAgent {
             }
         } catch (IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
+                notifyInvocationCancelled(invocation);
                 Thread.currentThread().interrupt();
+            } else {
+                notifyInvocationFailed(invocation, e);
             }
             if (!stopIfCancelled(listener)) {
                 listener.onError("Model communication error: " + e.getMessage());
             }
+        } catch (CancellationException cancelled) {
+            notifyInvocationCancelled(invocation);
+            stopIfCancelled(listener);
+        } catch (RuntimeException | Error failed) {
+            notifyInvocationFailed(invocation, failed);
+            throw failed;
         }
     }
 

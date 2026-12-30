@@ -307,16 +307,16 @@ public abstract class BaseReActAgent implements Agent {
         this.providerInvocationLifecycleObserver = observer;
     }
 
-    private void notifyInvocationStarted(ProviderInvocationContext invocation) {
+    protected final void notifyInvocationStarted(ProviderInvocationContext invocation) {
         notifyLifecycleObserver(o -> o.onStarted(invocation));
     }
-    private void notifyInvocationCompleted(ProviderInvocationContext invocation) {
+    protected final void notifyInvocationCompleted(ProviderInvocationContext invocation) {
         notifyLifecycleObserver(o -> o.onCompleted(invocation, Instant.now()));
     }
-    private void notifyInvocationFailed(ProviderInvocationContext invocation, Throwable failure) {
+    protected final void notifyInvocationFailed(ProviderInvocationContext invocation, Throwable failure) {
         notifyLifecycleObserver(o -> o.onFailed(invocation, Instant.now(), failure.getClass().getName()));
     }
-    private void notifyInvocationCancelled(ProviderInvocationContext invocation) {
+    protected final void notifyInvocationCancelled(ProviderInvocationContext invocation) {
         notifyLifecycleObserver(o -> o.onCancelled(invocation, Instant.now()));
     }
     private void notifyLifecycleObserver(Consumer<ProviderInvocationLifecycleObserver> notification) {

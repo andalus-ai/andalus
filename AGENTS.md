@@ -11,7 +11,7 @@ This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GU
 ## Maven publication ownership
 
 - `andalus-ai/andalus` is the canonical source, Maven reactor, and publisher for Framework and Runtime artifacts. Do not publish new artifacts from the archived `andalus-ai/andalus-framework` repository.
-- Keep release and snapshot distribution endpoints aligned with the active root publisher (`https://maven.pkg.github.com/andalus-ai/andalus`) and Maven server id `github`.
+- Keep release and snapshot distribution endpoints aligned with the values actually declared by the root POM and the root publisher workflow; the current endpoint is `https://maven.pkg.github.com/bhangun/andalus`, with Maven server id `github`. `andalus-ai/andalus` is the canonical source repository, but its owner is not currently the Maven package owner. Do not migrate the endpoint without package inventory, consumer validation and an explicit compatibility plan.
 - Before changing artifact coordinates, package endpoints, or release workflows, inspect internal and external consumers and document a compatibility/migration plan. Never delete legacy package versions as a cleanup shortcut.
 - Run `python3 scripts/verify-canonical-publication.py` after changes to the root POM or Maven publish workflow.
 
@@ -818,3 +818,10 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Lifecycle observer failures must not replace provider execution outcomes.
 - Persist one ordered record per provider-call UUID with allow-listed identity, timestamps, terminal outcome and exception class name only. Never persist exception messages or stack traces.
 - Provider/model routing IDs are not immutable configuration revisions. Keep continuation restoration disabled until the authoritative provider configuration owner supplies exact revision/digest evidence and recovery tests prove resolution.
+
+
+## Provider lifecycle coverage and scanner evidence
+
+- Ensure every concrete agent provider-dispatch path emits the shared lifecycle callbacks; do not assume a BaseReActAgent convenience method is used by the active execution loop.
+- Add focused tests for normal completion, synchronous dispatch failure, exceptional completion, cooperative cancellation and interruption. Assert exactly one terminal outcome per provider-call UUID.
+- Classify embedding references according to their source area: Java imports/textual references belong to Java roots; service descriptors and resource files belong to resource/configuration evidence. Keep lexical scanner limitations explicit.
