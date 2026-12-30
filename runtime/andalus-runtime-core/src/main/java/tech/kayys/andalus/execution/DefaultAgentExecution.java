@@ -59,6 +59,8 @@ public class DefaultAgentExecution implements AgentExecution {
 
     private final String id;
     private final AgentDefinition agent;
+    /** Immutable host-owned definition coordinate captured at execution creation; null for non-hosted agents. */
+    private final AgentDefinitionRevision hostDefinitionRevision;
     private final AgentContext agentContext;
     private final ExecutionBudget budget;
     private final CheckpointStore checkpointStore;
@@ -118,8 +120,8 @@ public class DefaultAgentExecution implements AgentExecution {
         String userId
     ) {
         this(id, agent, agentContext, budget, checkpointStore, null, toolExecutor,
-             providers, modelRouter, contextPlanner, memoryManager,
-             executionCache, tenantId, userId, null);
+                providers, modelRouter, contextPlanner, memoryManager,
+                executionCache, tenantId, userId, null);
     }
 
     /** Full constructor including Event Ledger. */
@@ -140,8 +142,8 @@ public class DefaultAgentExecution implements AgentExecution {
         EventLedger eventLedger
     ) {
         this(id, agent, agentContext, budget, checkpointStore, null, toolExecutor,
-             providers, modelRouter, contextPlanner, memoryManager,
-             executionCache, tenantId, userId, eventLedger);
+                providers, modelRouter, contextPlanner, memoryManager,
+                executionCache, tenantId, userId, eventLedger);
     }
 
     /** Full constructor including ExecutionCheckpointStore and Event Ledger. */
@@ -163,9 +165,9 @@ public class DefaultAgentExecution implements AgentExecution {
         EventLedger eventLedger
     ) {
         this(id, agent, agentContext, budget, checkpointStore, executionCheckpointStore,
-             toolExecutor, providers, modelRouter, contextPlanner, memoryManager,
-             executionCache, tenantId, userId, eventLedger,
-             defaultToolExecutionContext(id, agent, tenantId, userId, budget));
+                toolExecutor, providers, modelRouter, contextPlanner, memoryManager,
+                executionCache, tenantId, userId, eventLedger,
+                defaultToolExecutionContext(id, agent, tenantId, userId, budget));
     }
 
     /** Full constructor with immutable tool execution identity and budget. */
@@ -189,7 +191,7 @@ public class DefaultAgentExecution implements AgentExecution {
     ) {
         this(id, agent, agentContext, budget, checkpointStore, executionCheckpointStore,
                 toolExecutor, providers, modelRouter, contextPlanner, memoryManager,
-                executionCache, tenantId, userId, eventLedger, toolExecutionContext, null);
+                executionCache, tenantId, userId, eventLedger, toolExecutionContext, null, null);
     }
 
     /** Full constructor with optional model-orchestration instrumentation. */
@@ -212,6 +214,33 @@ public class DefaultAgentExecution implements AgentExecution {
         AgentToolExecutionContext toolExecutionContext,
         ModelOrchestrationMetrics orchestrationMetrics
     ) {
+        this(id, agent, agentContext, budget, checkpointStore, executionCheckpointStore,
+                toolExecutor, providers, modelRouter, contextPlanner, memoryManager,
+                executionCache, tenantId, userId, eventLedger, toolExecutionContext,
+                orchestrationMetrics, null);
+    }
+
+    /** Full constructor with optional model instrumentation and host-owned definition revision. */
+    public DefaultAgentExecution(
+        String id,
+        AgentDefinition agent,
+        AgentContext agentContext,
+        ExecutionBudget budget,
+        CheckpointStore checkpointStore,
+        ExecutionCheckpointStore executionCheckpointStore,
+        AgentToolExecutor toolExecutor,
+        List<Provider> providers,
+        tech.kayys.andalus.provider.ModelRouter modelRouter,
+        RuntimeContextPlanner contextPlanner,
+        tech.kayys.andalus.memory.manager.MemoryManager memoryManager,
+        ExecutionCache executionCache,
+        String tenantId,
+        String userId,
+        EventLedger eventLedger,
+        AgentToolExecutionContext toolExecutionContext,
+        ModelOrchestrationMetrics orchestrationMetrics,
+        AgentDefinitionRevision hostDefinitionRevision
+    ) {
         this.id = id;
         this.agent = agent;
         this.agentContext = agentContext;
@@ -222,17 +251,24 @@ public class DefaultAgentExecution implements AgentExecution {
                 : new InMemoryExecutionCheckpointStore();
         this.toolExecutor = toolExecutor;
         this.providers = providers != null ? new ArrayList<>(providers) : new ArrayList<>();
-        
-        // Phase 4: All components are now CDI-injected; fall back to defaults only here
-        this.modelRouter    = modelRouter    != null ? modelRouter    : new tech.kayys.andalus.provider.DefaultModelRouter();
+
+        // Phase 4: All components are now CDI-injected; fall back to defaults only here.
+        this.modelRouter = modelRouter != null ? modelRouter : new tech.kayys.andalus.provider.DefaultModelRouter();
         this.contextPlanner = contextPlanner != null ? contextPlanner : new DefaultRuntimeContextPlanner();
-        this.memoryManager  = memoryManager; // null if memory is not configured
-        this.executionCache = executionCache; // null if caching is not configured
-        this.tenantId       = tenantId;
-        this.userId         = userId;
+        this.memoryManager = memoryManager;
+        this.executionCache = executionCache;
+        this.tenantId = tenantId;
+        this.userId = userId;
         this.toolExecutionContext = java.util.Objects.requireNonNull(toolExecutionContext, "toolExecutionContext");
-        // Phase 5: Event Ledger
-        this.eventLedger    = eventLedger;   // null means events are not persisted
+        if (hostDefinitionRevision != null
+                && (agent == null || agent.identity() == null
+                || !hostDefinitionRevision.definitionId().equals(agent.identity().id())
+                || tenantId == null || !tenantId.equals(hostDefinitionRevision.tenantId()))) {
+            throw new IllegalArgumentException(
+                    "Host definition revision must match the execution tenant and logical agent identity");
+        }
+        this.hostDefinitionRevision = hostDefinitionRevision;
+        this.eventLedger = eventLedger;
         this.orchestrationMetrics = orchestrationMetrics;
         DefaultExecutionStateStore lifecycleStateStore =
                 new DefaultExecutionStateStore(checkpointStore, eventLedger, this.executionCheckpointStore);
@@ -677,9 +713,17 @@ public class DefaultAgentExecution implements AgentExecution {
         putIfPresent(metadata, "userId", toolExecutionContext.userId());
         putIfPresent(metadata, "agentId", toolExecutionContext.agentId());
         putAgentIdentityMetadata(metadata);
+        putHostDefinitionRevisionMetadata(metadata);
         putIfPresent(metadata, "principalType", toolExecutionContext.principalType().name());
         putIfPresent(metadata, "principalId", toolExecutionContext.principalId());
         stateStore.checkpoint(executionId, snapshot, metadata);
+    }
+
+    private void putHostDefinitionRevisionMetadata(java.util.Map<String, Object> metadata) {
+        if (hostDefinitionRevision != null) {
+            metadata.put(AgentContinuationSnapshot.HOST_DEFINITION_REVISION_METADATA_KEY,
+                    hostDefinitionRevision.toMetadataValue());
+        }
     }
 
     private void putAgentIdentityMetadata(java.util.Map<String, Object> metadata) {
@@ -844,6 +888,7 @@ public class DefaultAgentExecution implements AgentExecution {
                             null);
             metadata.put(AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
                     reactCursor.toMetadataValue());
+            putHostDefinitionRevisionMetadata(metadata);
 
             ExecutionCheckpoint pausedCheckpoint = new ExecutionCheckpoint(
                     ExecutionCheckpointId.create(), id, ExecutionStatus.PAUSED,

@@ -756,6 +756,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not adopt Maven 4 release candidates for production builds; require a separate compatibility review after a GA release.
 
 
+- Portable host definition revisions live in `andalus-runtime-spi`; do not add Wayang persistence types or host-specific lookup logic to Runtime Core.
+- Pass a captured `AgentDefinitionRevision` explicitly with the resolved `AgentDefinition`. Never infer a published version, digest or mapper compatibility from `AgentDefinition` metadata.
+- Runtime validates the supplied revision's tenant against the trusted caller and its definition ID against `AgentDefinition.identity().id()`. Keep legacy creation overloads source-compatible.
+- Persist only the allow-listed revision coordinate in lifecycle metadata. Do not treat that metadata alone as a complete continuation snapshot or authorization grant.
+- Wayang's `RevisionReference` conversion belongs in `wayang-adapter-andalus`; its `DefinitionStore`, canonicalization and historical lookup must remain host-owned.
+- REST `RuntimeAgentClient` and the generic Wayang workflow invoker are separate integration paths. Do not claim either is wired until each explicitly propagates the revision to its execution owner.
 ## Optional Jakarta Agentic AI Quarkus extension
 
 - Keep Jakarta Agentic AI support isolated in `runtime/andalus-jakarta-agentic-ai` and its deployment module. Do not add the Jakarta API to Framework or the default Runtime distribution.

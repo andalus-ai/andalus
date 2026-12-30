@@ -85,6 +85,9 @@ public record AgentContinuationSnapshot(
     /** Generated AgentDefinition resource instance ID; diagnostic/reference only. */
     public static final String DEFINITION_RESOURCE_ID_METADATA_KEY =
             "andalus.runtime.agent-definition-resource-id";
+    /** Exact immutable revision coordinate supplied by the owning host adapter. */
+    public static final String HOST_DEFINITION_REVISION_METADATA_KEY =
+            "andalus.runtime.host-definition-revision";
     private static final Pattern SHA_256 = Pattern.compile("[a-f0-9]{64}");
     private static final Pattern SECRET_KEY =
             Pattern.compile("(?i).*(password|passwd|secret|credential|api[-_]?key|access[-_]?token|refresh[-_]?token|private[-_]?key).*");
