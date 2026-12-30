@@ -1,7 +1,7 @@
 # Embedding Compatibility Surface Inventory
 
 **Inspection date:** 2026-12-30  
-**Evidence level:** Current source-tree, POM, service descriptor and focused consumer inspection only. No clean Maven build, bytecode scan, effective-POM capture or runtime CDI deployment was executed.
+**Evidence level:** Current source-tree, POM, service descriptor and focused consumer inspection; a reproducible lexical consumer scanner and CI report step have been added. The scanner has not yet run in a verified CI execution. No clean Maven build, bytecode scan, effective-POM capture or runtime CDI deployment was executed.
 
 ## Artifact identity
 
@@ -73,6 +73,14 @@ The direct dependency is verified from the complete POM, but whether it is requi
 
 This corrects the earlier stale inventory note that said the POM excerpt did not show the dependency. Keep the dependency in place pending source/call-site and resolved-model evidence.
 
+## Reproducible consumer source scan
+
+- `scripts/audit_embedding_consumers.py` scans every `.java` file under the configured modules' `src/main/java` and `src/test/java`, plus text files under main/test resources, and records line-level occurrences of `tech.kayys.andalus.embedding`.
+- It also records direct `andalus-embedding` declarations in each module POM and reports per-module source/resource file counts.
+- The default scope is `runtime/andalus-memory-runtime` and `runtime/andalus-runtime-core`; additional module paths can be supplied with repeated `--module` arguments.
+- CI runs the scanner in report-only mode and writes JSON/Markdown to `governance-reports/`, which is included in the existing governance artifact upload.
+- The scanner is lexical evidence, not Java symbol resolution. It cannot prove a dependency is unused: generated sources, reflection, CDI/Jandex behavior, transitive Maven edges and downstream consumers still require separate evidence. A report must be inspected before changing either dependency.
+
 ## CDI, Jandex and service-loader risks
 
 - Jandex indexing and CDI discovery are part of the compatibility surface.
@@ -91,7 +99,8 @@ This corrects the earlier stale inventory note that said the POM excerpt did not
 
 ## Required evidence before extraction
 
-- [ ] Complete main/test import scan for all `tech.kayys.andalus.embedding` symbols.
+- [x] Add a reproducible CI lexical scan for all main/test Java sources and resource references in Memory Runtime and Runtime Core; inspect the generated report before drawing usage conclusions.
+- [ ] Complete semantic source/call-site review, including generated sources, reflection and CDI/Jandex discovery, using the scanner output as an index.
 - [ ] Resolve Memory's dependency edge and recheck Runtime Core's complete POM/effective model.
 - [ ] Generate public/protected binary API signature report.
 - [ ] Add ServiceLoader tests for both Andalus NodeProvider and Gamelan NodeExecutor.
