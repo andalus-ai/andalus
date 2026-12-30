@@ -1,6 +1,7 @@
 package tech.kayys.andalus.jakarta.agentic.deployment;
 
 import jakarta.ai.agent.WorkflowScoped;
+import io.quarkus.arc.Unremovable;
 
 import java.util.UUID;
 
@@ -9,6 +10,7 @@ import java.util.UUID;
  * Agentic AI normal scope with Quarkus ArC.
  */
 @WorkflowScoped
+@Unremovable
 public class WorkflowScopedTestBean {
 
     private final UUID instanceId = UUID.randomUUID();
