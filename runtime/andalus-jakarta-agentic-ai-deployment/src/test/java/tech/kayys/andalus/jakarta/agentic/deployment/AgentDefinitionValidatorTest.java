@@ -73,6 +73,18 @@ class AgentDefinitionValidatorTest {
     }
 
     @Test
+    void enforcesOrderingConsistencyAcrossInheritedAndDeclaredMethods() throws IOException {
+        Index index = Index.of(OrderedActionBase.class, InheritedMixedOrderingAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("every @Decision/@Action method"));
+        assertTrue(failure.getMessage().contains("inheritedDecision"));
+    }
+
+    @Test
     void rejectsPriorityMixedWithUnorderedAction() throws IOException {
         Index index = Index.of(PriorityMixedOrderingAgent.class);
 
@@ -227,6 +239,24 @@ class AgentDefinitionValidatorTest {
         @Decision
         @Priority(20)
         boolean thirdDecision() {
+            return true;
+        }
+    }
+
+    static class OrderedActionBase {
+        @Action(order = 15)
+        public void inheritedAction() {
+        }
+    }
+
+    @Agent
+    static class InheritedMixedOrderingAgent extends OrderedActionBase {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @Decision
+        public boolean inheritedDecision() {
             return true;
         }
     }
