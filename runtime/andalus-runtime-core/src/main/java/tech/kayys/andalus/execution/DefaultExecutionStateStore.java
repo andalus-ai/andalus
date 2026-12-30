@@ -31,22 +31,28 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     private final Map<String, ExecutionAttemptId> attemptIds = new ConcurrentHashMap<>();
 
     public DefaultExecutionStateStore(CheckpointStore checkpointStore, EventLedger eventLedger) {
-        this(checkpointStore, eventLedger, new InMemoryExecutionCheckpointStore(), ExecutionCheckpointStore.LEGACY_TENANT_ID);
+        this(checkpointStore, eventLedger, new InMemoryExecutionCheckpointStore(),
+                ExecutionCheckpointStore.LEGACY_TENANT_ID);
     }
 
     public DefaultExecutionStateStore(
             CheckpointStore checkpointStore,
             EventLedger eventLedger,
             ExecutionCheckpointStore executionCheckpointStore) {
-        this(checkpointStore, eventLedger, executionCheckpointStore, ExecutionCheckpointStore.LEGACY_TENANT_ID);
+        this(checkpointStore, eventLedger, executionCheckpointStore,
+                ExecutionCheckpointStore.LEGACY_TENANT_ID);
     }
 
-    public DefaultExecutionStateStore(CheckpointStore checkpointStore, EventLedger eventLedger,
+    public DefaultExecutionStateStore(
+            CheckpointStore checkpointStore, EventLedger eventLedger,
             ExecutionCheckpointStore executionCheckpointStore, String tenantId) {
-        if (tenantId == null || tenantId.isBlank()) throw new IllegalArgumentException("tenantId cannot be blank");
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId cannot be blank");
+        }
         this.checkpointStore = checkpointStore;
         this.eventLedger = eventLedger;
-        this.executionCheckpointStore = executionCheckpointStore != null ? executionCheckpointStore : new InMemoryExecutionCheckpointStore();
+        this.executionCheckpointStore = executionCheckpointStore != null
+                ? executionCheckpointStore : new InMemoryExecutionCheckpointStore();
         this.tenantId = tenantId;
     }
 
