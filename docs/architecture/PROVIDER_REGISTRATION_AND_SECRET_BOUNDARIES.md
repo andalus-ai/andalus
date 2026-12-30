@@ -159,3 +159,28 @@ Use an existing durable storage abstraction if one is already authoritative. Do 
 | Exact provider deployment resolver | Not established | Required |
 | Recovery from exact provider revision | Not implemented | Required before resume |
 | Automatic continuation resume | Fail-closed | Must remain disabled |
+
+## 7. Persistence substrate: present dependencies, unproven ownership
+
+The current root reactor is a single Maven build with Framework and Runtime modules. runtime/andalus-runtime-core/pom.xml declares quarkus-hibernate-orm-panache and test-scoped H2 and PostgreSQL/Testcontainers dependencies. This proves that ORM and relational test infrastructure are available to Runtime Core; it does not prove that provider deployments or execution checkpoints are persisted through one authoritative tenant-aware repository.
+
+The current ExecutionCheckpointStore contract exposes save(checkpoint), load(executionId), load(executionId, checkpointId), history(executionId) and delete(executionId). Tenant identity is not an explicit lookup parameter in this API. Checkpoint metadata carries ownership information and AgentExecutionService.resume verifies caller ownership after loading, but inspection of this contract alone cannot establish that every backing implementation enforces tenant isolation at the storage boundary.
+
+**Decision:** do not select Panache, a new entity model, or a new table for provider deployments based only on dependency presence. First identify every ExecutionCheckpointStore implementation and its transaction/tenant filtering behavior, then inspect the actual persistence owner(s) already used by runtime services. The provider deployment repository should reuse a proven authoritative persistence boundary only if it supports tenant-scoped immutable records, atomic insertion/activation, exact revision lookup and durable retention. If no such boundary exists, define the gap explicitly before choosing an implementation.
+
+### Required persistence inventory before implementation
+
+- Enumerate all ExecutionCheckpointStore and legacy CheckpointStore implementations, CDI producers, service registrations and test doubles.
+- Trace the concrete transaction boundary and database schema/migrations for each durable implementation.
+- Verify tenant filtering occurs inside repository queries/constraints, not only in AgentExecutionService after loading.
+- Identify whether PostgreSQL is an actual supported production persistence profile or only test infrastructure; do not infer production support from test dependencies.
+- Verify atomicity for immutable revision creation and active-deployment pointer changes, including concurrent updates and uniqueness constraints.
+- Keep secrets external: persistence stores secret references/coordinates only, never resolved values.
+
+| Evidence | What it establishes | What it does not establish |
+|---|---|---|
+| Hibernate ORM Panache dependency in Runtime Core | ORM implementation is available to this module | That provider deployments or checkpoints use Panache |
+| H2 and PostgreSQL/Testcontainers test dependencies | Relational test infrastructure is declared | That PostgreSQL is a supported production profile |
+| ExecutionCheckpointStore interface | Runtime lifecycle checkpoint operations and identity-keyed API | Tenant-isolated backing queries, transactionality or durability |
+| Ownership metadata validation in resume | Caller/checkpoint ownership is checked before continuation | Storage-boundary tenant isolation or executable recovery |
+
