@@ -3,11 +3,7 @@ package tech.kayys.andalus.agent.integration.gamelan;
 import io.smallrye.mutiny.Uni;
 import org.jboss.logging.Logger;
 import org.junit.jupiter.api.Test;
-import tech.kayys.gamelan.sdk.client.GamelanClient;
-import tech.kayys.gamelan.sdk.client.GamelanClientConfig;
-import tech.kayys.gamelan.sdk.client.TransportType;
-import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowService;
-import tech.kayys.andalus.agent.integration.workflow.WorkflowTenantContext;
+import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowFacade;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.*;
 
 import java.time.Instant;
@@ -30,54 +26,38 @@ import static org.mockito.Mockito.*;
 class AgentGamelanServiceWorkflowFacadeTest {
 
     @Test
-    void createsRunsWithSeparateExecutionInputsAndAgentMetadata() {
-        GamelanClient client = configuredClient();
-        AgentWorkflowService workflowService = mock(AgentWorkflowService.class);
+    void delegatesBackendNeutralCreationToAgentWorkflowFacade() {
+        AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
         WorkflowRunId runId = new WorkflowRunId("run-1");
-        WorkflowRun expected = new WorkflowRun(
-                runId, "workflow-a", "tenant-a", Instant.EPOCH,
-                new RunStatus(runId, "CREATED", 0, 1, 0, null, null),
-                Map.of("agentId", "agent-a"));
+        WorkflowRun expected = new WorkflowRun(runId, "workflow-a", "tenant-a", Instant.EPOCH,
+                new RunStatus(runId, "CREATED", 0, 1, 0, null, null), Map.of("agentId", "agent-a"));
+        when(facade.create("agent-a", "workflow-a", Map.of("prompt", "hello")))
+                .thenReturn(Uni.createFrom().item(expected));
 
-        when(workflowService.create(eq("workflow-a"), eq("tenant-a"), isNull(),
-                anyMap(), anyMap())).thenReturn(Uni.createFrom().item(expected));
+        AgentGamelanService service = service(facade);
+        assertThat(service.createWorkflowRun("agent-a", "workflow-a", Map.of("prompt", "hello"))
+                .await().indefinitely()).isEqualTo(expected);
 
-        AgentGamelanService service = service(client, workflowService);
-
-        WorkflowRun actual = service.createWorkflowRun(
-                "agent-a", "workflow-a", Map.of("prompt", "hello"))
-                .await().indefinitely();
-
-        assertThat(actual).isEqualTo(expected);
-        verify(workflowService).create(
-                eq("workflow-a"),
-                eq("tenant-a"),
-                isNull(),
-                argThat(inputs -> "hello".equals(inputs.get("prompt"))
-                        && "agent-a".equals(inputs.get("_agentId"))
-                        && inputs.containsKey("_createdAt")),
-                argThat(metadata -> "agent-a".equals(metadata.get("agentId"))
-                        && metadata.containsKey("createdAt")));
+        verify(facade).create("agent-a", "workflow-a", Map.of("prompt", "hello"));
     }
 
     @Test
-    void delegatesLifecycleAndHistoryOperationsToBackendNeutralFacade() {
-        GamelanClient client = configuredClient();
-        AgentWorkflowService workflowService = mock(AgentWorkflowService.class);
-        AgentGamelanService service = service(client, workflowService);
+    void delegatesLifecycleAndHistoryOperationsToAgentWorkflowFacade() {
+        AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
+        AgentGamelanService service = service(facade);
         WorkflowRunId runId = new WorkflowRunId("run-1");
         RunStatus status = new RunStatus(runId, "RUNNING", 1, 2, 25, Instant.EPOCH, null);
         RunResponse response = new RunResponse(runId, "workflow-a", status, Map.of(), null, 25, null);
         RunHistory history = new RunHistory(runId, "workflow-a", java.util.List.of(),
                 Map.of(), Map.of(), status);
 
-        when(workflowService.start(runId, Map.of())).thenReturn(Uni.createFrom().item(response));
-        when(workflowService.status(runId)).thenReturn(Uni.createFrom().item(status));
-        when(workflowService.history(runId)).thenReturn(Uni.createFrom().item(history));
-        when(workflowService.suspend(runId, "maintenance")).thenReturn(Uni.createFrom().item(response));
-        when(workflowService.resume(runId, Map.of("checkpoint", "x"))).thenReturn(Uni.createFrom().item(response));
-        when(workflowService.cancel(runId, "requested")).thenReturn(Uni.createFrom().item(response));
-        when(workflowService.signal(eq(runId), any(Signal.class))).thenReturn(Uni.createFrom().item(response));
+        when(facade.start(runId, Map.of())).thenReturn(Uni.createFrom().item(response));
+        when(facade.status(runId)).thenReturn(Uni.createFrom().item(status));
+        when(facade.history(runId)).thenReturn(Uni.createFrom().item(history));
+        when(facade.suspend(runId, "maintenance")).thenReturn(Uni.createFrom().item(response));
+        when(facade.resume(runId, Map.of("checkpoint", "x"))).thenReturn(Uni.createFrom().item(response));
+        when(facade.cancel(runId, "requested")).thenReturn(Uni.createFrom().item(response));
+        when(facade.signal(eq(runId), eq("continue"), anyMap())).thenReturn(Uni.createFrom().item(response));
 
         assertThat(service.startWorkflowRun("run-1", Map.of()).await().indefinitely()).isEqualTo(response);
         assertThat(service.getWorkflowRunStatus("run-1").await().indefinitely()).isEqualTo(status);
@@ -88,42 +68,30 @@ class AgentGamelanServiceWorkflowFacadeTest {
         assertThat(service.signalWorkflowRun("run-1", "continue", Map.of("approved", true))
                 .await().indefinitely()).isEqualTo(response);
 
-        verify(workflowService).start(runId, Map.of());
-        verify(workflowService).status(runId);
-        verify(workflowService).history(runId);
-        verify(workflowService).suspend(runId, "maintenance");
-        verify(workflowService).resume(runId, Map.of("checkpoint", "x"));
-        verify(workflowService).cancel(runId, "requested");
-        verify(workflowService).signal(eq(runId), argThat(signal ->
-                "continue".equals(signal.name())
-                        && Boolean.TRUE.equals(signal.payload().get("approved"))));
+        verify(facade).start(runId, Map.of());
+        verify(facade).status(runId);
+        verify(facade).history(runId);
+        verify(facade).suspend(runId, "maintenance");
+        verify(facade).resume(runId, Map.of("checkpoint", "x"));
+        verify(facade).cancel(runId, "requested");
+        verify(facade).signal(runId, "continue", Map.of("approved", true));
     }
 
     @Test
-    void rejectsInvalidAgentAndRunIdentifiers() {
-        AgentGamelanService service = service(configuredClient(), mock(AgentWorkflowService.class));
+    void rejectsBlankRunIdentifiersBeforeDelegation() {
+        AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
+        AgentGamelanService service = service(facade);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(
-                () -> service.createWorkflowRun(" ", "workflow-a", Map.of()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("agentId");
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(
-                () -> service.getWorkflowRunStatus(" "))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getWorkflowRunStatus(" "))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("runId");
+        verifyNoInteractions(facade);
     }
 
-    private static AgentGamelanService service(
-            GamelanClient client,
-            AgentWorkflowService workflowService) {
+    private static AgentGamelanService service(AgentWorkflowFacade facade) {
         AgentGamelanService service = new AgentGamelanService();
         service.logger = mock(Logger.class);
-        service.gamelanClient = client;
-        service.workflowService = workflowService;
-        WorkflowTenantContext tenantContext = mock(WorkflowTenantContext.class);
-        when(tenantContext.requireTenantId()).thenReturn("tenant-a");
-        service.tenantContext = tenantContext;
+        service.agentWorkflowFacade = facade;
         return service;
     }
 

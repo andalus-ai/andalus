@@ -90,3 +90,25 @@ Backend-neutral agent workflow operations no longer read tenant scope from `Game
 Applications using a different authentication or tenancy mechanism can provide their own CDI `WorkflowTenantContext` bean; the default implementation is a Quarkus `@DefaultBean`. Authentication integrations must populate the `tenantId` identity attribute from a verified credential/claim. The workflow API must not accept tenant IDs from untrusted workflow inputs or request payload fields.
 
 This migration applies to the backend-neutral create/create-and-start operations, active-run count, and bounded agent metrics. Legacy Gamelan SDK-typed methods remain untouched and may continue to rely on Gamelan client configuration as part of their compatibility contract. This step therefore removes the Gamelan tenant-config dependency from the new application-facing workflow path, but does not yet remove the SDK dependency from the compatibility bridge.
+
+
+## Agent workflow facade ownership
+
+Agent-specific operations now live in `AgentWorkflowFacade`, which composes the backend-neutral `AgentWorkflowService` with `AgentMemoryService` and `WorkflowTenantContext`. It owns agent attribution metadata, input enrichment, best-effort memory context/interaction recording, tenant resolution, and the bounded metrics projection. It has no Gamelan SDK dependency.
+
+`AgentGamelanService` remains as the compatibility boundary for existing integrations. Its additive Andalus-contract methods delegate to `AgentWorkflowFacade`; its original Gamelan SDK-typed methods remain intact because their response and history types are not interchangeable with `WorkflowTypes` without lossy or fabricated conversions. In particular, the SDK's `ExecutionHistory` contract remains available through the legacy method, while new integrations use the backend-neutral `RunHistory` contract.
+
+The metrics projection is represented by `AgentWorkflowMetrics` in the workflow integration package. The legacy bridge adapts this value to its existing public `WorkflowMetrics` return type, preserving compatibility while keeping the agent facade independent of the Gamelan package.
+
+The existing metric calculation remains a bounded first-page sample of at most 100 tenant-scoped runs. It is not a complete lifetime aggregate: the current workflow list contract does not guarantee a total count or complete pagination. Do not present this value as an authoritative all-time metric.
+
+This extraction is additive at the public API boundary. Existing SDK method signatures and behavior are retained; backend-neutral behavior is moved behind the Andalus-owned facade to prevent the legacy Gamelan bridge from becoming the owner of new workflow features.
+
+
+### Tenant binding limitation for run-ID operations
+
+The agent facade now requires an authenticated tenant context before dispatching run-ID lifecycle, status, and history operations. This is an authentication precondition, not proof that the selected run belongs to that tenant.
+
+The current `WorkflowBackend` lifecycle methods accept a `WorkflowRunId` without a tenant parameter. The Gamelan adapter currently scopes these calls through its configured client/transport tenant, but the SPI does not prove that this configured tenant equals the authenticated `WorkflowTenantContext` tenant. Do not treat this as complete tenant isolation for multi-tenant deployments.
+
+Follow-up requirement: add tenant-bound lifecycle/status/history operations to the backend contract, require adapters to enforce the supplied tenant against their authoritative storage/transport scope, and make adapters fail closed when they cannot provide that guarantee. Preserve existing run-ID-only methods for compatibility; do not silently route tenant-bound operations through an unverified legacy method.
