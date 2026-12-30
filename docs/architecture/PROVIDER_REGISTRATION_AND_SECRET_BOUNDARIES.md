@@ -231,3 +231,44 @@ Do not make the existing tenantless methods silently resolve a tenant from untru
 | Transaction ownership | Store owns JDBC transaction and rejects non-auto-commit connections | Explicit; not part of an enclosing host transaction |
 | Provider deployment revision store | No implementation found in this trace | Not implemented |
 | Safe automatic resume | Exact dependency restoration remains incomplete | Fail-closed |
+
+
+## 9. Checkpoint tenant propagation: caller inventory and concrete integration gap
+
+The Runtime call-path trace confirms that tenant scope is available at the execution-service boundary but is dropped before checkpoint persistence:
+
+- `AgentExecutionService.create(..., AgentCallerContext caller)` receives the caller snapshot and passes `trustedCaller.tenantId()` into `DefaultAgentExecution`.
+- The same factory builds `AgentContext` without setting `tenantId`.
+- `DefaultAgentExecution` constructs `DefaultExecutionStateStore(checkpointStore, eventLedger, executionCheckpointStore)` without a tenant coordinate.
+- The constructor immediately calls `executionCheckpointStore.load(id)` to restore prior lifecycle state. That is a tenantless storage read.
+- `DefaultExecutionStateStore.checkpoint(...)` and `pauseAndCheckpoint(...)` call `executionCheckpointStore.load(id)` to recover attempt identity and call `save(checkpoint)`; neither operation supplies tenant scope.
+- `AgentExecutionService.resume(executionId, AgentCallerContext caller)` currently calls `lifecycleStore.load(executionId)` before `verifyResumeIdentity(..., trustedCaller)`. Therefore ownership validation occurs after the tenantless repository read.
+- `ExecutionCheckpointStore`, `ExecutionCheckpointValueStore`, `EncodedExecutionCheckpointStore`, and `PostgresExecutionCheckpointValueStore` all expose tenantless read/history/delete methods.
+
+This is an end-to-end propagation defect, not merely a missing SQL column. Adding a tenant column without threading trusted tenant identity through these call paths would either make existing writes ambiguous or encourage deriving authority from the untrusted stored JSON payload.
+
+### Implementation contract for the next code tranche
+
+The minimum coherent change must update the entire path together:
+
+1. Preserve the trusted `AgentCallerContext.tenantId()` as a first-class immutable execution scope. Do not infer it from request parameters once the transport boundary has established the trusted caller.
+2. Add tenant-scoped methods to both lifecycle and value-store contracts, including save, latest load, exact load, history and delete. A tenantless API must not remain an unrestricted fallback in multi-tenant mode.
+3. Pass the scope through `DefaultAgentExecution` into `DefaultExecutionStateStore`; use it for constructor restoration and all checkpoint/attempt-identity reads and writes.
+4. Make `AgentExecutionService.resume` query by the trusted caller tenant before decoding/returning the checkpoint, then cross-check stored ownership metadata.
+5. Add `tenant_id` to the PostgreSQL table and all uniqueness/index/query/lock keys. Keep tenant and execution identity in the relational key; payload tenant metadata is only a consistency check.
+6. Update the in-memory store to use the same composite scope so tests do not mask production isolation gaps.
+7. Keep any legacy tenantless API behind an explicit single-tenant compatibility mode; do not silently map it to a wildcard tenant.
+8. Add migration handling for existing rows. Because old rows do not have a trusted relational tenant value, migration must not guess from JSON and expose them to tenant queries. Quarantine/backfill through an operator-controlled, audited process or keep them inaccessible until ownership is established.
+
+### Tests required for this integration
+
+- Tenant A cannot load latest, exact checkpoint, history, or delete Tenant B's rows, even when both use the same execution ID.
+- A missing tenant is rejected in multi-tenant mode before any SQL is executed.
+- Checkpoint payload tenant mismatch is rejected after tenant-scoped row selection.
+- The state-store constructor restores only the current tenant's execution.
+- Resume performs tenant-scoped lookup before ownership verification.
+- In-memory and PostgreSQL implementations have equivalent scope semantics.
+- Existing tenantless rows are not assigned based on JSON payload during automatic migration.
+- Same-tenant append ordering, duplicate replay, concurrency and restart persistence remain intact.
+
+**No runtime code was changed in this documentation tranche.** The API and caller path must be migrated as one additive, compile-verified change; changing only the PostgreSQL SQL would leave writes, in-memory tests and resume behavior inconsistent.
