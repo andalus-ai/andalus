@@ -45,7 +45,7 @@ def capture(classes_dir: pathlib.Path, output_dir: pathlib.Path, javap: str = "j
     outputs: list[str] = []
     failures: list[dict[str, object]] = []
     for name in names:
-        command = [executable, "-classpath", str(classes_dir), "-protected", "-s", name]
+        command = [executable, "-classpath", str(classes_dir), "-protected", "-s", "-constants", name]
         result = subprocess.run(command, text=True, capture_output=True, check=False)
         if result.returncode != 0:
             failures.append({
@@ -70,7 +70,7 @@ def capture(classes_dir: pathlib.Path, output_dir: pathlib.Path, javap: str = "j
         "class_count": len(names),
         "javap_executable": executable,
         "javap_version": javap_version,
-        "javap_arguments": ["-protected", "-s"],
+        "javap_arguments": ["-protected", "-s", "-constants"],
         "listing_file": listing_path.name,
         "listing_sha256": hashlib.sha256(listing.encode("utf-8")).hexdigest(),
         "historical_comparison": False,
