@@ -773,3 +773,7 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 
 - Keep the three identity scopes distinct: execution ID, inbound request ID, and per-provider-stream invocation ID. `BaseReActAgent` currently creates a fresh provider-call UUID per stream and supplies no model revision; do not use that UUID as the enclosing continuation invocation ID or treat provider/model routing IDs as immutable configuration pins.
 - Any provider invocation observer must be additive and preserve the existing Provider streaming API. Persist provider-call records as child operations; do not retain only the last ReAct round or persist live provider instances/credentials.
+
+
+- Provider-call observation is diagnostic child-operation evidence only. Preserve all calls in order at the pause safe point; do not use a provider-call UUID as the continuation-level invocation ID, infer a model revision, or treat the observed provider/model routing IDs as configuration pins.
+- The optional `BaseReActAgent` provider invocation observer must remain additive and must not receive prompts, message payloads, response content, provider instances or credentials. Keep continuation restoration unavailable until immutable provider/model dependencies and per-call outcome semantics are available.
