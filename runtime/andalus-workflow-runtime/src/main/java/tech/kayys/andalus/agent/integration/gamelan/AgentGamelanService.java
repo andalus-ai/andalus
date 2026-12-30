@@ -17,9 +17,8 @@ import java.util.*;
 /**
  * Legacy compatibility bridge connecting Gamelan workflow orchestration with Andalus agents.
  *
- * <p>New application code should use {@code AgentWorkflowService} and Andalus-owned
- * workflow contracts. This bridge retains SDK-typed methods and agent-memory
- * enrichment for existing integrations.</p>
+ * <p>New application code should use {@code AgentWorkflowFacade} and Andalus-owned
+ * workflow contracts. This bridge retains SDK-typed methods for existing integrations.</p>
  *
  * Enables agents to:
  * - Create and execute workflows as part of reasoning
