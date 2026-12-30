@@ -299,7 +299,7 @@ The optional extension now contains the following implementation increments:
 | Agent metadata handoff | Implemented in an open PR | Internal `AgentDefinitionBuildItem` exposes agent class, trigger method, and event type to later deployment steps. |
 | Synthetic CDI trigger observers | Not implemented | Requires a separate Quarkus bytecode-generation / observer-registration increment. |
 | Lifecycle phase runner | Not implemented | No trigger-to-outcome invocation or parameter resolution is active. |
-| Full method contract validation | Not implemented | Exception type compatibility, all parameter resolution rules, return-type rules, ordering consistency, and Jakarta Validation integration remain open. |
+| Full method contract validation | Not implemented | Exception type compatibility, all parameter resolution rules, return-type rules, sorted execution-plan generation, and Jakarta Validation integration remain open. Decision/Action ordering consistency is now validated at augmentation. |
 | Jakarta LLM facade | Not implemented | Must use explicit Andalus inference planning, JSON-B conversion, and workflow-isolated conversation state. |
 | Jakarta Agentic AI TCK | Not run | No conformance claim is made. |
 
