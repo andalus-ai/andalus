@@ -75,12 +75,12 @@ public class GamelanBackendAdapter implements WorkflowBackend {
     }
 
     @Override
-    @Override
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> startRun(
             String tenantId, WorkflowRunId runId, Map<String, Object> inputs) {
         return tenantBound(tenantId, () -> startRun(runId, inputs));
     }
 
+    @Override
     public Uni<tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse> startRun(
             WorkflowRunId runId,
             Map<String, Object> inputs) {
