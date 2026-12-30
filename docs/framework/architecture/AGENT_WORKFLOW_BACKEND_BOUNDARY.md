@@ -116,3 +116,12 @@ The tenant-bound SPI defaults fail closed with `UnsupportedOperationException`; 
 The Gamelan adapter validates that the supplied tenant matches its configured client tenant before each tenant-bound run operation. It also validates the tenant on run creation, so a request cannot create a run labeled for a tenant different from the SDK transport's configured tenant. The SDK's transport then applies that configured tenant to the operation.
 
 This is a safe single-configured-tenant adapter contract, not a claim that one Gamelan client instance can dynamically serve multiple authenticated tenants. A deployment serving multiple tenants must resolve a correctly tenant-bound backend/client per request or use an adapter with authoritative per-operation tenant scoping. Do not weaken the fail-closed defaults to make an unsupported adapter appear compatible.
+
+
+## Legacy run-ID API hardening
+
+The compatibility bridge retains its public Gamelan SDK-typed method signatures, including methods that accept only a run ID. Those methods now require a trusted `WorkflowTenantContext` and verify that its tenant matches the configured Gamelan client tenant before making any SDK call. They fail closed when the context is missing, blank, or mismatched. This preserves source compatibility while preventing the legacy bridge from bypassing the authenticated tenant boundary.
+
+The backend-neutral `AgentWorkflowService` likewise retains its older run-ID-only overloads for source compatibility, but marks them deprecated and returns a failed `Uni` without calling the backend. Application code must use the tenant-bearing overloads. The tenant-free methods on `WorkflowBackend` remain only as low-level compatibility hooks for existing adapters and must not be exposed by new application-facing services.
+
+The A2A workflow bridge is a separate callback-based integration and does not invoke the Gamelan SDK. Its lifecycle callbacks remain the responsibility of the application that supplies the workflow implementation; tenant authorization must be enforced by that supplied implementation.
