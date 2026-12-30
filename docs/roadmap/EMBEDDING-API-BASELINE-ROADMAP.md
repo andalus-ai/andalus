@@ -10,13 +10,14 @@
 - Add a report-only scanner for public/protected declarations in `framework/andalus-embedding/src/main/java`.
 - Emit JSON and Markdown reports for review.
 - Add fixture tests for public types, methods, protected members and private-member exclusion.
+- Add a `javap -protected -s` capture after the full Maven reactor build, with a SHA-256 manifest and failure-transparent output.
 - Document the distinction between source declarations and compiled JVM ABI.
 - Keep all production classes, service descriptors, dependencies, coordinates and versions unchanged.
 
 ### Remaining gates
 
 - [ ] Obtain a successful CI execution and inspect the generated report, including implicit interface members that require manual review.
-- [ ] Build the embedding module from a clean root reactor with Java 25.
+- [ ] Inspect the CI-captured bytecode report from a successful clean root reactor build with Java 25.
 - [ ] Preserve and inspect the resulting JAR with `javap -public -s` or an equivalent bytecode tool.
 - [ ] Verify whether a prior released JAR exists; use it as a compatibility baseline only after its origin and version are confirmed.
 - [ ] Record constructors, methods, fields, nested types, generic signatures, annotations and service descriptors.
