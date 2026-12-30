@@ -81,7 +81,7 @@ final class AgentDefinitionValidator {
                 descriptors.add(new AgentDescriptor(
                         agentClass.name().toString(),
                         trigger.name(),
-                        trigger.parameterType(0).name().toString()));
+                        trigger.parameterType(0)));
             }
         }
 
@@ -116,16 +116,10 @@ final class AgentDefinitionValidator {
                 String signature = signature(method);
                 MethodInfo inherited = effective.get(signature);
                 if (inherited != null && overrides(method, inherited)) {
-                    // Per the specification, an unannotated override suppresses
-                    // the inherited phase annotation. A compiler bridge method
-                    // is retained for this override check because generic
-                    // overrides use the erased superclass signature.
                     effective.remove(signature);
                 }
 
                 if (isBridge(method)) {
-                    // Bridge methods only carry erased override information.
-                    // The corresponding source method is visited separately.
                     continue;
                 }
 
@@ -145,20 +139,15 @@ final class AgentDefinitionValidator {
             }
         }
 
-        // LinkedHashMap preserves the superclass-to-subclass traversal and
-        // each class's bytecode declaration order for the later lifecycle runner.
         return List.copyOf(effective.values());
     }
 
     private static boolean isBridge(MethodInfo method) {
-        // JVMS ACC_BRIDGE.
-        return (method.flags() & 0x0040) != 0;
+        return (method.flags() & 0x0040) != 0; // JVMS ACC_BRIDGE
     }
 
     private static boolean isSyntheticNonBridge(MethodInfo method) {
-        // JVMS ACC_SYNTHETIC. Bridge methods are handled separately because
-        // they preserve erased override signatures for generic methods.
-        return (method.flags() & 0x1000) != 0 && !isBridge(method);
+        return (method.flags() & 0x1000) != 0 && !isBridge(method); // JVMS ACC_SYNTHETIC
     }
 
     private static boolean overrides(MethodInfo candidate, MethodInfo inherited) {
@@ -181,8 +170,6 @@ final class AgentDefinitionValidator {
     }
 
     private static String signature(MethodInfo method) {
-        // Use erased parameter names: Java overriding is based on the erased
-        // signature, not the source-level generic type spelling.
         return method.name() + method.parameterTypes().stream()
                 .map(type -> type.name().toString())
                 .toList();
@@ -227,6 +214,9 @@ final class AgentDefinitionValidator {
         }
     }
 
-    record AgentDescriptor(String className, String triggerMethodName, String triggerEventTypeName) {
+    record AgentDescriptor(String className, String triggerMethodName, Type triggerEventType) {
+        String triggerEventTypeName() {
+            return triggerEventType.name().toString();
+        }
     }
 }

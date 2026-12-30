@@ -58,7 +58,7 @@ public class JakartaAgenticAiProcessor {
             discoveredAgents.produce(new AgentDefinitionBuildItem(
                     agent.className(),
                     agent.triggerMethodName(),
-                    agent.triggerEventTypeName()));
+                    agent.triggerEventType()));
         }
     }
 }

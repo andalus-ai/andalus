@@ -15,6 +15,7 @@ import jakarta.ai.agent.Outcome;
 import jakarta.ai.agent.Trigger;
 
 import org.jboss.jandex.Index;
+import org.jboss.jandex.Type;
 import org.junit.jupiter.api.Test;
 
 class AgentDefinitionValidatorTest {
@@ -30,6 +31,22 @@ class AgentDefinitionValidatorTest {
         assertEquals(ValidAgent.class.getName(), agents.get(0).className());
         assertEquals("onEvent", agents.get(0).triggerMethodName());
         assertEquals(String.class.getName(), agents.get(0).triggerEventTypeName());
+        assertEquals(Type.Kind.CLASS, agents.get(0).triggerEventType().kind());
+    }
+
+    @Test
+    void preservesParameterizedTriggerEventType() throws IOException {
+        Index index = Index.of(ParameterizedEventAgent.class);
+
+        List<AgentDefinitionValidator.AgentDescriptor> agents =
+                AgentDefinitionValidator.discover(index);
+
+        assertEquals(1, agents.size());
+        Type eventType = agents.get(0).triggerEventType();
+        assertEquals(Type.Kind.PARAMETERIZED_TYPE, eventType.kind());
+        assertEquals("java.util.List", eventType.name().toString());
+        assertEquals(String.class.getName(),
+                eventType.asParameterizedType().arguments().get(0).name().toString());
     }
 
     @Test
@@ -138,6 +155,13 @@ class AgentDefinitionValidatorTest {
 
         @Outcome
         void finish() {
+        }
+    }
+
+    @Agent
+    static class ParameterizedEventAgent {
+        @Trigger
+        void onEvent(List<String> event) {
         }
     }
 
