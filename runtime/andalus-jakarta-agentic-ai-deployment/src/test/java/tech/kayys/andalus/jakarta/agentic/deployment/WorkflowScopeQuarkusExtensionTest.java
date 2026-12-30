@@ -20,7 +20,7 @@ class WorkflowScopeQuarkusExtensionTest {
 
     @RegisterExtension
     static final QuarkusExtensionTest quarkus = new QuarkusExtensionTest()
-            .withApplicationRoot(jar -> jar.addClasses(WorkflowScopedTestBean.class));
+            .withApplicationRoot(jar -> jar.addClasses(WorkflowScopedTestBean.class, DiscoveredAgentTestBean.class));
 
     @Test
     void registersNormalScopeAndIsolatesEachWorkflowActivation() {
