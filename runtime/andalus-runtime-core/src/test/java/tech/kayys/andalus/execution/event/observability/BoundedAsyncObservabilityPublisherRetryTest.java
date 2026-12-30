@@ -28,10 +28,15 @@ class BoundedAsyncObservabilityPublisherRetryTest {
         try {
             publisher.publish(event());
             assertTrue(delivered.await(1, TimeUnit.SECONDS));
+            // The latch fires inside delegate.publish(), immediately before the worker
+            // increments deliveredCount. Wait for the worker's accounting transition.
+            awaitDeliveredCount(publisher, 1, Duration.ofSeconds(1));
             assertEquals(3, publisher.deliveryAttemptCount());
             assertEquals(1, publisher.deliveredCount());
             assertEquals(0, publisher.failureCount());
-        } finally { publisher.close(); }
+        } finally {
+            publisher.close();
+        }
     }
 
     @Test
@@ -64,6 +69,17 @@ class BoundedAsyncObservabilityPublisherRetryTest {
         assertTrue(elapsedMs < 500, "close should interrupt retry wait");
         assertFalse(publisher.isWorkerAlive());
         assertEquals(1, publisher.droppedCount());
+    }
+
+    private static void awaitDeliveredCount(
+            BoundedAsyncObservabilityPublisher publisher, long expected, Duration timeout)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (publisher.deliveredCount() < expected && System.nanoTime() < deadline) {
+            Thread.sleep(1);
+        }
+        assertEquals(expected, publisher.deliveredCount(),
+                "worker should finish accounting successful delivery");
     }
 
     private static ObservationEvent event() {

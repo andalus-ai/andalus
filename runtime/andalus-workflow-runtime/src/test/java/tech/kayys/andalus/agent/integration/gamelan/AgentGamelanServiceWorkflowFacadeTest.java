@@ -8,18 +8,6 @@ import tech.kayys.andalus.agent.integration.workflow.WorkflowTenantContext;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.*;
 
 import java.time.Instant;
-import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.RunHistory;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.RunResponse;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.RunStatus;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRun;
-import tech.kayys.andalus.agent.spi.WorkflowTypes.WorkflowRunId;
-
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -86,11 +74,11 @@ class AgentGamelanServiceWorkflowFacadeTest {
     }
 
     @Test
-    void delegatesAgentAwareStartOnlyWhenExplicitTenantMatchesTrustedTenant() {
+    void backendNeutralOperationsRejectInvalidRunIdsBeforeFacadeAccess() {
         AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
         AgentGamelanService service = service(facade);
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getWorkflowRunStatus(" "))
+        assertThatThrownBy(() -> service.getWorkflowRunStatus(" "))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("runId");
         verifyNoInteractions(facade);
@@ -99,12 +87,12 @@ class AgentGamelanServiceWorkflowFacadeTest {
     @Test
     void explicitTenantCreationValidatesTrustedTenantAndDelegatesToFacade() {
         AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
-        WorkflowTenantContext tenantContext = mock(WorkflowTenantContext.class);
-        when(tenantContext.requireTenantId()).thenReturn("tenant-a");
+        WorkflowTenantContext tenantContext = tenantContext("tenant-a");
+        WorkflowRunId runId = new WorkflowRunId("run-1");
         RunResponse expected = new RunResponse(
-                new WorkflowRunId("run-1"),
+                runId,
                 "workflow-a",
-                new RunStatus(new WorkflowRunId("run-1"), "RUNNING", 0, 1, 0, null, null),
+                new RunStatus(runId, "RUNNING", 0, 1, 0, null, null),
                 Map.of(),
                 null,
                 0,
@@ -112,8 +100,7 @@ class AgentGamelanServiceWorkflowFacadeTest {
         when(facade.createAndStart("agent-a", "workflow-a", Map.of("prompt", "hello")))
                 .thenReturn(Uni.createFrom().item(expected));
 
-        AgentGamelanService service = service(facade);
-        service.workflowTenantContext = tenantContext;
+        AgentGamelanService service = service(facade, tenantContext);
 
         assertThat(service.createAndStartWorkflow(
                 "agent-a", "workflow-a", "tenant-a", Map.of("prompt", "hello"))
@@ -124,12 +111,9 @@ class AgentGamelanServiceWorkflowFacadeTest {
     @Test
     void explicitTenantCreationRejectsMismatchBeforeFacadeAccess() {
         AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
-        WorkflowTenantContext tenantContext = mock(WorkflowTenantContext.class);
-        when(tenantContext.requireTenantId()).thenReturn("tenant-a");
-        AgentGamelanService service = service(facade);
-        service.workflowTenantContext = tenantContext;
+        AgentGamelanService service = service(facade, tenantContext("tenant-a"));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+        assertThatThrownBy(() ->
                 service.createAndStartWorkflow("agent-a", "workflow-a", "tenant-b", Map.of())
                         .await().indefinitely())
                 .isInstanceOf(SecurityException.class)
@@ -138,14 +122,15 @@ class AgentGamelanServiceWorkflowFacadeTest {
     }
 
     @Test
-    void explicitTenantCreationRequiresTenantId() {
+    void explicitTenantCreationRejectsMissingTrustedTenant() {
         AgentWorkflowFacade facade = mock(AgentWorkflowFacade.class);
-        AgentGamelanService service = service(facade);
+        WorkflowTenantContext tenantContext = tenantContext("");
+        AgentGamelanService service = service(facade, tenantContext);
 
-        assertThatThrownBy(() -> service(facade, tenantContext("tenant-a"))
-                .getWorkflowRunStatus(" ").await().indefinitely())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("tenantId");
+        assertThatThrownBy(() -> service.createAndStartWorkflow(
+                "agent-a", "workflow-a", "tenant-a", Map.of()).await().indefinitely())
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("authenticated tenant");
         verifyNoInteractions(facade);
     }
 
@@ -154,5 +139,18 @@ class AgentGamelanServiceWorkflowFacadeTest {
         service.logger = mock(Logger.class);
         service.agentWorkflowFacade = facade;
         return service;
+    }
+
+    private static AgentGamelanService service(
+            AgentWorkflowFacade facade, WorkflowTenantContext tenantContext) {
+        AgentGamelanService service = service(facade);
+        service.workflowTenantContext = tenantContext;
+        return service;
+    }
+
+    private static WorkflowTenantContext tenantContext(String tenantId) {
+        WorkflowTenantContext context = mock(WorkflowTenantContext.class);
+        when(context.requireTenantId()).thenReturn(tenantId);
+        return context;
     }
 }
