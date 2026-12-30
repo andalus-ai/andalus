@@ -18,6 +18,7 @@ class EmbeddingConsumerScanTest(unittest.TestCase):
             (module / "src/main/java/example").mkdir(parents=True)
             (module / "src/test/java/example").mkdir(parents=True)
             (module / "src/main/resources/META-INF/services").mkdir(parents=True)
+            (module / "src/test/resources").mkdir(parents=True)
             (module / "pom.xml").write_text(
                 "<project><dependencies><dependency><artifactId>andalus-embedding</artifactId>"
                 "</dependency></dependencies></project>", encoding="utf-8"
@@ -31,6 +32,9 @@ class EmbeddingConsumerScanTest(unittest.TestCase):
             )
             (module / "src/main/resources/META-INF/services/example.Service").write_text(
                 "tech.kayys.andalus.embedding.node.EmbeddingNodeProvider\n", encoding="utf-8"
+            )
+            (module / "src/test/resources/application.properties").write_text(
+                "andalus.embedding.provider=tech.kayys.andalus.embedding.TestProvider\n", encoding="utf-8"
             )
 
             report = scan(root, ("runtime/example-runtime",))
