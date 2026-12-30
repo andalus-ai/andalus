@@ -21,14 +21,14 @@ Package-private implementation details such as `EmbeddingVectorCache` should not
 
 ## Binary baseline gate
 
-The CI workflow now captures `javap -protected -s` output from the compiled `framework/andalus-embedding/target/classes` after the full Maven reactor verification. The capture records the `javap` version, writes a SHA-256 manifest and fails rather than emitting a partial listing if `javap` cannot inspect any class. The output is uploaded with the existing governance artifact.
+The CI workflow now captures `javap -protected -s -constants` output from the compiled `framework/andalus-embedding/target/classes` after the full Maven reactor verification. The capture records the `javap` version, writes a SHA-256 manifest and fails rather than emitting a partial listing if `javap` cannot inspect any class. The output is uploaded with the existing governance artifact.
 
 This provides a reproducible current-build bytecode inventory, not a historical compatibility comparison.
 
 Before moving any type or changing module packaging:
 
 1. Build `andalus-embedding` from a clean root reactor using the repository's Java 25 / Quarkus 4 toolchain.
-2. Preserve the exact resulting JAR and inspect it with `javap -protected -s` (or use japicmp/Revapi against a verified prior release).
+2. Preserve the exact resulting JAR and inspect it with `javap -protected -s -constants` (or use japicmp/Revapi against a verified prior release).
 3. Establish whether a previously released JAR exists and can be retrieved from the canonical package endpoint; do not assume that a source tree or a mutable SNAPSHOT is a released baseline.
 4. Record constructors, public/protected methods, fields, nested types, generic signatures, annotations and service descriptors.
 5. Compare the compiled output after each additive adapter extraction and test both source and binary consumers.
