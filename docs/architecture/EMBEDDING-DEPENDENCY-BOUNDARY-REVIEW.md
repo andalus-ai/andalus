@@ -100,7 +100,7 @@ Do not move classes or change POM dependencies in this review. The module has pu
 
 ### Additional boundary evidence
 
-- `framework/andalus-embedding` contains two distinct Java service registrations: the Andalus `NodeProvider` and Gamelan `NodeExecutor`. The Gamelan registration is a runtime discovery contract and must be preserved or deliberately migrated with an equivalent registration test.
+- `framework/andalus-embedding` contains distinct Java service registrations: the Andalus `NodeProvider`, the legacy Gamelan `NodeExecutor` descriptor, and the current Gamelan SDK `WorkflowExecutor` contract. Keep both Gamelan descriptors and test discovery through the current SDK interface.
 - `AqliEmbeddingProvider` is the only inspected source class that imports AQLI embedding SDK/SPI types.
 - `EmbeddingNodeExecutor` is the inspected Gamelan-specific class currently packaged in the generic embedding artifact. Its service registration means extraction must test actual discovery, not only compilation.
 - `runtime/andalus-backend-gamelan` is already a separate Gamelan adapter module. It is not evidence that the embedding executor is already separated; the embedding module still declares its own Gamelan compile dependencies.
