@@ -3,6 +3,7 @@ package tech.kayys.andalus.agent.integration.gamelan;
 import org.junit.jupiter.api.Test;
 import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.gamelan.sdk.client.GamelanClientConfig;
+import tech.kayys.gamelan.sdk.client.TransportType;
 import tech.kayys.andalus.agent.integration.workflow.WorkflowTenantContext;
 
 import static org.mockito.Mockito.*;
@@ -27,11 +28,14 @@ class AgentGamelanServiceBindingTest {
     void legacyRunIdOperationsRejectTenantMismatchBeforeSdkAccess() {
         AgentGamelanService guarded = new AgentGamelanService();
         GamelanClient client = mock(GamelanClient.class);
-        GamelanClientConfig config = mock(GamelanClientConfig.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
         WorkflowTenantContext tenantContext = mock(WorkflowTenantContext.class);
         when(tenantContext.requireTenantId()).thenReturn("tenant-b");
         when(client.config()).thenReturn(config);
-        when(config.tenantId()).thenReturn("tenant-a");
         guarded.gamelanClient = client;
         guarded.workflowTenantContext = tenantContext;
 
