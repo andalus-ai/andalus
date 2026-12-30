@@ -341,3 +341,18 @@ The build-time validator now enforces the RC1 Decision/Action ordering consisten
 Focused tests cover mixed ordered/unordered methods, inherited-versus-declared ordering consistency, explicit zero, and Priority mixed with an implicit method. This is a consistency validation increment only; it does not yet produce a sorted execution plan or claim source-order portability.
 
 Normative reference: Jakarta Agentic AI 1.0.0-RC1, sections 3.7 and 3.7.1. The specification remains a draft.
+
+
+## 12. JAI-2 exception-handler parameter validation
+
+The build-time validator now checks the first parameter of each `@OnException` method against the Throwable hierarchy without loading application classes:
+
+- It follows indexed application superclass metadata, allowing application-defined exception classes to be checked through their indexed ancestry.
+- It recognizes a deliberately small set of common JDK exception hierarchy edges when `java.base` classes are not present in the combined index.
+- It rejects types that are provably not `Throwable` (including primitive and known non-throwable indexed types), and accepts types whose indexed/known ancestry reaches `java.lang.Throwable`.
+- If an ancestor is absent and is not in the known JDK hierarchy table, assignability is unresolved. The validator does not guess based on a class-name suffix or package name and does not reject that declaration solely because the hierarchy is unavailable.
+
+This is an incremental safety check, not yet complete assignability proof for every possible JDK or third-party exception type. The focused tests cover a common JDK runtime exception, an indexed application-defined exception, and a definitely non-Throwable parameter. Complete resolution of external dependency hierarchies remains open until the build-time index contract is verified across the supported Quarkus application/dependency indexing modes.
+
+The focused Maven verification gate remains mandatory before merge:
+`./mvnw -B -ntp -Pci -pl runtime/andalus-jakarta-agentic-ai-deployment -am verify`.
