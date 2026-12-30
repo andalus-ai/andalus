@@ -45,6 +45,26 @@ class AgentWorkflowServiceTest {
     }
 
     @Test
+    void unscopedApplicationOperationsFailClosedWithoutCallingBackend() {
+        RecordingBackend backend = new RecordingBackend();
+        AgentWorkflowService service = new AgentWorkflowService(backend);
+        WorkflowRunId runId = new WorkflowRunId("run-unscoped");
+
+        assertThatThrownBy(() -> service.start(runId, Map.of()).await().indefinitely())
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("tenantId");
+        assertThatThrownBy(() -> service.status(runId).await().indefinitely())
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("tenantId");
+        assertThatThrownBy(() -> service.history(runId).await().indefinitely())
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("tenantId");
+
+        assertThat(backend.startedRunId).isNull();
+        assertThat(backend.operationTenantId).isNull();
+    }
+
+    @Test
     void keepsExecutionInputsSeparateFromRunMetadata() {
         RecordingBackend backend = new RecordingBackend();
         AgentWorkflowService service = new AgentWorkflowService(backend);
