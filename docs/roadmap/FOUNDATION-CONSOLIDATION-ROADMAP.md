@@ -851,3 +851,40 @@ Do not change Andalus dependency coordinates or versions based on this evidence.
 - No dependency, class, module, service descriptor, API, artifact coordinate or version was changed.
 
 **Next:** Obtain a successful CI run and inspect its JSON/Markdown artifacts. Then perform semantic call-site/CDI review and public/protected binary API inventory before considering any dependency or packaging change.
+
+
+---
+
+## 3. Production and enterprise readiness audit (2026-12-30)
+
+**Audit report:** [Production & Enterprise Readiness Audit](PRODUCTION-ENTERPRISE-READINESS-AUDIT-2026-12-30.md)  
+**Audited main baseline:** `c21c03195e6c8e600a4b985b0d439ac8d3e0eace`
+
+**Decision: NO-GO for production release and NO-GO for enterprise-ready claims.**
+
+This is based on live repository and CI evidence, not the architecture roadmap alone. The audit was remote/source/CI based; it did not execute a local clean Maven build, runtime deployment, load test or penetration test.
+
+### Verified P0 findings
+
+- **AND-REL-001 — CI governance test failure:** Main Build & Test run `52754997762` fails in `test_scans_main_test_resources_and_direct_pom_edge`. Resource/configuration references are classified as Java textual references because the scanner checks the package text before resource context. The failure blocks later CI steps.
+- **AND-REL-002 — Jakarta extension parent mismatch:** Both Jakarta Agentic AI extension POMs declare `andalus-parent:0.0.1`, while the root POM is `0.1.2-SNAPSHOT`. Their focused CI verification fails with a non-resolvable parent POM.
+- **AND-REL-003 — Publication ownership mismatch:** Root `AGENTS.md` documents `maven.pkg.github.com/andalus-ai/andalus`, while root `pom.xml` currently declares `maven.pkg.github.com/bhangun/andalus`. Confirm actual package ownership and consumers before changing either endpoint.
+- **AND-REL-004 — Full supported reactor unproven:** The current required CI paths fail before the full `clean verify -Pci` reactor build; no green full-reactor evidence is available in this snapshot.
+- **AND-REL-007 — Tenant isolation and durable recovery not certified:** Source changes exist, including tenant-scoped checkpoint work, but hostile cross-tenant, process-restart, side-effect replay and concurrent recovery evidence is still required.
+
+### Additional P1 findings
+
+- No GitHub Releases were present at audit time; root project version remains `0.1.2-SNAPSHOT`.
+- The repository's dependency-graph report records 129 Maven modules and 302 internal dependency declarations. This is not itself a defect, but makes module ownership, dependency direction, API compatibility and build-cost governance essential.
+- The supported release matrix must explicitly cover modules excluded from the default root reactor, including the agent runner and CLI modules.
+
+### Required next sequence
+
+1. Restore the governance test suite.
+2. Align stale Jakarta extension parent declarations and inventory all POM parent versions.
+3. Reconcile canonical Maven publication ownership and downstream consumers.
+4. Prove the complete supported reactor from a clean checkout and clean local repository.
+5. Certify tenant isolation, durable pause/resume, crash recovery, cancellation, concurrency and side-effect idempotency.
+6. Establish reproducible release artifacts, compatibility/upgrade checks, SBOM/provenance and operational runbooks.
+
+Do not mark a finding complete because code was changed or a PR merged. Update readiness only when the corresponding CI, integration, security or deployment evidence passes.
