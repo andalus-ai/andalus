@@ -3,6 +3,7 @@ package tech.kayys.andalus.jakarta.agentic.context;
 import jakarta.enterprise.context.ContextNotActiveException;
 import jakarta.enterprise.context.spi.Contextual;
 import jakarta.enterprise.context.spi.CreationalContext;
+import io.quarkus.arc.InjectableContext;
 
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +19,19 @@ class WorkflowContextTest {
     void contextIsInactiveOutsideWorkflow() {
         assertFalse(context.isActive());
         assertThrows(ContextNotActiveException.class, () -> context.get(contextual(new AtomicInteger())));
+    }
+
+    @Test
+    void exposesInvalidatableArcContextStateOnlyWhileWorkflowIsActive() {
+        assertThrows(ContextNotActiveException.class, context::getState);
+
+        InjectableContext.ContextState state;
+        try (WorkflowScopeController.Scope ignored = WorkflowScopeController.activate()) {
+            state = context.getState();
+            assertTrue(state.isValid());
+        }
+
+        assertFalse(state.isValid());
     }
 
     @Test
