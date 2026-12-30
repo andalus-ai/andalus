@@ -55,22 +55,36 @@ final class WorkflowScopeState {
         }
         destroyed = true;
 
-        RuntimeException failure = null;
+        RuntimeException runtimeFailure = null;
+        Error fatalFailure = null;
         for (int i = creationOrder.size() - 1; i >= 0; i--) {
             try {
                 creationOrder.get(i).destroy();
             } catch (RuntimeException exception) {
-                if (failure == null) {
-                    failure = new IllegalStateException("One or more workflow-scoped beans failed to destroy");
+                if (runtimeFailure == null) {
+                    runtimeFailure = new IllegalStateException(
+                            "One or more workflow-scoped beans failed to destroy");
                 }
-                failure.addSuppressed(exception);
+                runtimeFailure.addSuppressed(exception);
+            } catch (Error error) {
+                if (fatalFailure == null) {
+                    fatalFailure = error;
+                } else {
+                    fatalFailure.addSuppressed(error);
+                }
             }
         }
         instances.clear();
         creationOrder.clear();
 
-        if (failure != null) {
-            throw failure;
+        if (fatalFailure != null) {
+            if (runtimeFailure != null) {
+                fatalFailure.addSuppressed(runtimeFailure);
+            }
+            throw fatalFailure;
+        }
+        if (runtimeFailure != null) {
+            throw runtimeFailure;
         }
     }
 
