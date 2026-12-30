@@ -139,3 +139,47 @@ Secrets must be rehydrated from the current secret manager under current authori
 | Restart-safe provider restoration | Not implemented |
 | Automatic continuation resume | Disabled / fail-closed |
 
+
+## M1.19 authoritative provider configuration ownership audit (2026-12-30)
+
+A source-level audit traced the existing CDI composition, plugin ownership/lifecycle, inference dispatch registry, model metadata sources, general configuration registry, and secret-access contracts. The inspected implementation does not establish an authoritative tenant-scoped provider deployment revision store.
+
+### Existing owners and what they actually own
+
+| Existing component | Verified responsibility | Why it is not the recovery authority |
+|---|---|---|
+| `AndalusInferenceRuntimeProducer` | Application-scoped CDI composition of `InferenceProvider` adapters; derives one logical provider ID from advertised model metadata and excludes provider instances owned by registered plugins. | Builds a process-local runtime from live CDI instances. It does not bind a provider to a tenant deployment, immutable configuration revision, or canonical digest. |
+| `DefaultInferenceRuntime` | Registers adapters in a concurrent map keyed by logical `providerId`; resolves the adapter for a planned request and applies provider health policy. | The key is a routing identity, not a deployment identity. Registration has no tenant, revision history, durable lookup, or exact historical resolution. |
+| `PluginInferenceProviderResolver` and `RuntimePluginManager` | Resolve provider extensions explicitly declared by a plugin and manage plugin installation/activation/uninstallation and classloader-backed handles. | `OwnedProvider` contains live provider/adapter instances. Plugin ID/version and classloader lifecycle identify plugin package provenance, not a tenant's provider configuration revision. |
+| `Manifest` / plugin configuration | Declares plugin package metadata and plugin-level configuration. | Plugin version identifies package version; the configuration map has no demonstrated tenant-scoped immutable revision, canonical digest, or secret-resolution contract. Plugin context is application/plugin scoped, not tenant execution state. |
+| `ModelDescriptorSource` / Runtime `ModelCatalogManager` | Publishes complete immutable model metadata batches and atomic catalog snapshots with source provenance and last-known-good behavior. | Model metadata discovery is deliberately separate from invocability. A model descriptor revision, source ID, catalog generation, or provenance value is not provider deployment configuration identity. |
+| `ModelDeploymentRegistry` / `DefaultModelDeploymentRegistry` | Keeps current-process model deployments, live provider instances, runtime configuration maps, endpoint/status and registration time. | The default implementation is in-memory and mutable; it has no immutable revision history, durable tenant lookup, digest verification, or restart-safe reconstruction. |
+| `ConfigurationRegistry` | Loads and merges file/environment configuration and keeps configuration resources in process memory. | The inspected tenant helper copies base values; the source explicitly leaves tenant override loading as future work. It uses the shared `Version.VERSION_1_0_0` value and provides no immutable history, transactional persistence, canonical digest, or provider deployment resolution. |
+| Secret access contracts | The execution API exposes `resolveSecret(SecretId, SandboxContext)`; Harness exposes expiring `SecretLease` acquisition using `SecretRef` and `SecretAccessRequest`. | The inspected Harness request carries execution ID and purpose, but does not itself establish tenant/principal authorization claims. The two contracts have different semantics and must not be merged or treated as proof of provider deployment ownership. |
+
+### Verified composition and identity boundaries
+
+- The CDI producer is an application-scoped composition root. It discovers provider implementations and uses advertised model metadata to determine the logical provider ID; it does not create a durable deployment record.
+- Plugin-owned providers are excluded from global CDI composition by exact instance identity. The plugin resolver separately maps declared plugin extensions to provider adapters. This is a lifecycle ownership boundary, not a configuration revision boundary.
+- `DefaultInferenceRuntime` indexes adapters by logical provider ID. Its exact-instance unregister overload protects lifecycle replacement, but does not add tenant/deployment scoping.
+- `AndalusInferenceProviderAdapter` forwards plan model ID and logical provider ID to the underlying provider. The bridge does not receive or validate a deployment revision/digest.
+- `ModelCatalogManager` owns immutable model metadata snapshots, not provider deployment state. Its source contract explicitly separates discovery from whether a provider/model is invocable.
+- The Harness secret lease is a better lifecycle primitive than returning a raw secret string, but the current request contract needs an authorization-context review before it can safely support provider rehydration. Secret values must never enter revision digests or checkpoints.
+
+### Decision
+
+No inspected existing component can currently serve as the authoritative provider deployment revision owner. Do not adapt the in-memory model deployment registry, global CDI producer, plugin manifest version, model catalog generation, or generic ConfigurationRegistry into that role.
+
+The intended ownership remains Runtime (or a host-owned deployment control plane with an explicit Runtime adapter): tenant-scoped immutable deployment records, revision retention, canonical non-secret configuration digests, secret-reference coordinates, exact historical resolution, and current authorization checks. Framework provider interfaces remain portable invocation contracts.
+
+Before introducing a Runtime repository or resolver, complete the remaining implementation inventory: identify all provider configuration producers and persistence implementations across deployment profiles; locate concrete implementations and consumers of both secret-provider contracts; verify transaction and retention semantics; and establish how tenant/principal authorization reaches secret leases. If those sources still provide no durable immutable revision, the Runtime must own the new persistence boundary rather than pretending an existing in-memory registry is authoritative.
+
+### Recovery gate
+
+- Provider implementation ID and model ID remain selectors only.
+- Plugin package version, model metadata revision, model catalog generation, deployment registration timestamp, and generic configuration resource version are not substitutes for provider configuration revision.
+- A provider configuration digest must be calculated from a deterministic, explicitly allow-listed, credential-free representation. Secret values are excluded; secret reference/version coordinates may be included only when their semantics and authorization are defined.
+- Exact revision resolution must verify tenant/security domain, provider implementation, deployment ID, model, revision, digest, adapter compatibility, and fresh authorization before constructing a live provider binding.
+- No fallback to latest, default provider, or a matching provider ID is permitted.
+- Automatic continuation resume remains disabled / fail-closed.
+
