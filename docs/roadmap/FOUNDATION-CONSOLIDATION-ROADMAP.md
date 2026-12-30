@@ -819,8 +819,9 @@ Do not change Andalus dependency coordinates or versions based on this evidence.
 - `AqliEmbeddingProvider` imports AQLI types directly; CDI `Instance<AqliSdk>` does not remove compile-time linkage.
 - `EmbeddingNodeExecutor` imports Gamelan task/result/error and executor SDK types; its service descriptor shares the artifact with the Andalus NodeProvider descriptor.
 - Knowledge's `VectorKnowledgeSource` consumes `EmbeddingProvider` directly. RAG's `EmbeddingServiceRagEmbedder` consumes service/request/response and has behavior tests.
-- Memory runtime declares the artifact but focused implementation files use a distinct memory-local SPI. Its dependency remains unresolved pending complete import/effective-POM evidence.
-- The earlier claim that runtime-core directly declares embedding was not confirmed in the current POM excerpt; recheck complete POM/effective model rather than repeating the stale claim.
+- Both `runtime/andalus-memory-runtime/pom.xml` and `runtime/andalus-runtime-core/pom.xml` directly declare `tech.kayys.andalus:andalus-embedding:${project.version}`; this is now verified from their complete current POMs.
+- Focused Memory implementation files use a distinct memory-local SPI, so the reason for its direct artifact edge remains unresolved until a complete main/test source scan and effective dependency model are available.
+- Runtime Core's direct POM edge is confirmed, but its exact source/call-site requirement has not yet been mapped. Do not describe this dependency as absent or stale.
 - Jandex/CDI/service-loader behavior is part of compatibility. Existing tests do not yet prove core-only startup or all adapter combinations.
 
 **Decision:** No extraction or dependency removal in this phase. Target neutral core + optional AQLI adapter + optional Gamelan executor adapter, preserving the existing artifact coordinate, public packages and legacy service behavior through a tested compatibility path.
