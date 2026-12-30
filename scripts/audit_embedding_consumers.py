@@ -38,6 +38,12 @@ def classify_line(line: str, suffix: str, area: str) -> str:
     stripped = line.strip()
     if area == "pom" and suffix == ".xml" and ARTIFACT_PATTERN.search(line):
         return "maven-artifact-coordinate"
+    if area in {"resources", "test-resources"}:
+        return "resource-or-configuration-reference"
+    if stripped.startswith("import ") and "tech.kayys.andalus.embedding" in line:
+        return "java-import"
+    if "tech.kayys.andalus.embedding" in line:
+        return "fully-qualified-or-textual-reference"
     if area in {"main", "test"} and suffix == ".java":
         if stripped.startswith("import ") and "tech.kayys.andalus.embedding" in line:
             return "java-import"

@@ -46,7 +46,10 @@ class EmbeddingConsumerScanTest(unittest.TestCase):
             self.assertIn("fully-qualified-or-textual-reference", kinds)
             self.assertIn("resource-or-configuration-reference", kinds)
             self.assertIn("maven-artifact-coordinate", kinds)
-            self.assertEqual(report["reference_count"], 5)
+            resource_references = [item for item in report["references"] if item["area"] == "resources"]
+            self.assertEqual(len(resource_references), 1)
+            self.assertEqual(resource_references[0]["kind"], "resource-or-configuration-reference")
+            self.assertEqual(report["reference_count"], 4)
 
     def test_markdown_includes_scope_and_limitations(self) -> None:
         report = {
