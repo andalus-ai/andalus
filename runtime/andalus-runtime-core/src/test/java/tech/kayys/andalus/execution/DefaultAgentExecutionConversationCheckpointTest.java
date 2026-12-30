@@ -160,5 +160,11 @@ class DefaultAgentExecutionConversationCheckpointTest {
         assertEquals("", providerInvocation.get("modelRevision"),
                 "unknown model revision must remain explicit rather than inferred");
         assertTrue(providerInvocation.get("startedAt") instanceof String);
+        assertEquals("COMPLETED", providerInvocation.get("outcome"));
+        assertTrue(providerInvocation.get("finishedAt") instanceof String);
+        assertEquals("", providerInvocation.get("failureType"));
+        assertFalse(providerInvocation.containsKey("prompt"));
+        assertFalse(providerInvocation.containsKey("credentials"));
+        assertFalse(providerInvocation.containsKey("provider"));
     }
 }
