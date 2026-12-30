@@ -42,6 +42,9 @@ This file applies to the entire Andalus monorepo. Read `framework/DEVELOPMENT_GU
 
 - Andalus is a neutral agentic platform. Do not make Framework or the default Runtime distribution depend on a particular application/product, inference engine, workflow engine, database, broker, vector store, identity provider, or local developer tool.
 - AQLI, Gamelan, MCP, storage engines, provider implementations, and other infrastructure integrations remain optional adapters. Keep their types and dependency graphs out of generic contracts and the base SDK unless the contract is genuinely backend-neutral.
+- Keep agent-aware workflow policy, attribution, memory enrichment and tenant resolution in the Andalus-owned `AgentWorkflowFacade`, layered over `AgentWorkflowService`. `AgentGamelanService` is a compatibility bridge: retain its SDK-typed public methods, and do not add new backend-neutral behavior or SDK dependencies to the facade.
+- Every new run-ID lifecycle, status or history operation must carry the trusted tenant through `AgentWorkflowFacade` → `AgentWorkflowService` → `WorkflowBackend`. Tenant-bound SPI defaults must fail closed; never fall back to legacy run-ID-only methods. Adapters must verify tenant ownership against their authoritative storage/transport scope before accessing a run.
+- Do not add new application call sites for run-ID-only `AgentWorkflowService` methods; those compatibility overloads are deprecated and fail closed. Legacy Gamelan SDK-typed methods may remain for compatibility only when they verify `WorkflowTenantContext` against the configured client tenant before any SDK access.
 - Generic discovery must use registered runtime services and declared descriptors. Never scan a developer's workspace, assume a source checkout layout, invoke a provider-specific CLI, or fabricate a default provider/model in a generic API.
 - Treat no provider configured as a valid minimal deployment. Distinguish empty, unavailable, stale, and failed catalog states; do not hide backend failure behind a synthetic provider.
 - Keep product catalogs, product-shell navigation, vertical workflows, tenant business rules, and domain persistence in consuming applications or clearly optional integration modules unless multiple unrelated consumers prove the abstraction belongs in Andalus.
@@ -754,6 +757,49 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Apply Quarkus security patch releases promptly; verify the focused extension build and full reactor before claiming the upgrade is complete.
 - Keep Maven Compiler, Jandex, Enforcer and test-runner plugin versions centrally managed where practical. Avoid relying on Maven's legacy super-POM plugin defaults.
 - Do not adopt Maven 4 release candidates for production builds; require a separate compatibility review after a GA release.
+
+
+## Workflow backend tenant-isolation requirements
+
+- Keep the `WorkflowBackend` adapter inventory and transport-specific tenant evidence in `docs/framework/architecture/AGENT_WORKFLOW_BACKEND_BOUNDARY.md`; distinguish source inspection, unit tests and end-to-end integration proof.
+- A tenant ID in `GamelanClientConfig`, an HTTP `X-Tenant-ID` header, or gRPC `x-tenant-id` metadata is not by itself authenticated tenant identity. Verify the authenticated credential/identity bridge at the receiving service.
+- Gamelan LOCAL, REST and gRPC tenant behavior must be assessed independently. Do not infer remote tenant isolation from LOCAL behavior or from client-side configured-tenant equality checks.
+- Any new `WorkflowBackend` implementation must enforce tenant ownership at its authoritative storage/transport boundary for every tenant-bound lifecycle, status and history operation. If it cannot, preserve the fail-closed SPI defaults; never fall back to run-ID-only methods.
+- Add same-tenant, cross-tenant, missing-identity and no-unscoped-fallback tests for each adapter. Keep remote integration tests separate from adapter unit tests.
+- Do not describe multi-tenant remote workflow isolation as verified until the authenticated tenant is demonstrably bound end to end and cross-tenant access is denied by the receiving backend.
+- Portable host definition revisions live in `andalus-runtime-spi`; do not add Wayang persistence types or host-specific lookup logic to Runtime Core.
+- Pass a captured `AgentDefinitionRevision` explicitly with the resolved `AgentDefinition`. Never infer a published version, digest or mapper compatibility from `AgentDefinition` metadata.
+- Runtime validates the supplied revision's tenant against the trusted caller and its definition ID against `AgentDefinition.identity().id()`. Keep legacy creation overloads source-compatible.
+- Persist only the allow-listed revision coordinate in lifecycle metadata. Do not treat that metadata alone as a complete continuation snapshot or authorization grant.
+- Wayang's `RevisionReference` conversion belongs in `wayang-adapter-andalus`; its `DefinitionStore`, canonicalization and historical lookup must remain host-owned.
+- REST `RuntimeAgentClient` and the generic Wayang workflow invoker are separate integration paths. Do not claim either is wired until each explicitly propagates the revision to its execution owner.
+## Optional Jakarta Agentic AI Quarkus extension
+
+- Keep Jakarta Agentic AI support isolated in `runtime/andalus-jakarta-agentic-ai` and its deployment module. Do not add the Jakarta API to Framework or the default Runtime distribution.
+- Use Quarkus build-time extension APIs and the combined Jandex index for discovery. Do not use CDI Portable Extensions or reflective classpath scanning.
+- Fail Quarkus augmentation with class-and-method-specific diagnostics for invalid annotated agent declarations; do not defer structural errors until the first event.
+- Preserve Jakarta's inherited phase-method and override semantics when building effective agent metadata.
+- Every discovery/validation change must include Jandex-focused unit tests and a Quarkus `QuarkusExtensionTest` that proves the deployment build step runs against an application archive.
+- Treat the pinned Jakarta Agentic AI 1.0.0-RC1 API and specification as draft inputs. Do not claim final-specification or TCK compatibility without running the corresponding TCK.
+- Keep trigger observer generation, phase invocation, LLM adaptation, and workflow context lifecycle as separate implementation increments. Do not introduce a second general-purpose workflow engine.
+## Embedding compatibility surface guardrails
+
+- The current artifact coordinate is `tech.kayys.andalus:andalus-embedding`; do not use the former README wording `andalus-embedding-core` as an artifact coordinate.
+- Preserve the public `tech.kayys.andalus.embedding` API used by Knowledge and RAG. Knowledge consumes `EmbeddingProvider` directly, not only `EmbeddingService`.
+- Keep AQLI provider and Gamelan executor references out of neutral core. CDI `Instance<T>` does not erase compile-time dependency or class-linkage requirements.
+- Preserve and test both service contracts: Andalus `NodeProvider` and Gamelan `NodeExecutor`. Never leave a descriptor pointing to a class whose optional dependency is absent.
+- Both `runtime/andalus-memory-runtime` and `runtime/andalus-runtime-core` currently declare `andalus-embedding` directly in their POMs. Preserve both edges until complete main/test source scans and effective dependency evidence establish whether either is redundant; Memory's focused implementation using a separate local SPI is not sufficient proof of an unused dependency.
+- Before extraction, capture public/protected binary signatures and test CDI startup with no adapters, each adapter independently, and both together.
+- Keep migration additive; do not delete existing classes, modules, service registrations or public APIs without explicit approval and consumer-tested migration.
+
+
+## Embedding consumer source-scan guardrails
+
+- Run `python3 scripts/audit_embedding_consumers.py --output-dir governance-reports` when reviewing the Memory Runtime or Runtime Core `andalus-embedding` dependency.
+- Inspect every line-level match in the generated JSON/Markdown report; lexical matches may be comments or documentation and require semantic review.
+- Treat a zero-match report as incomplete evidence, never proof of no usage. Generated sources, reflection, CDI/Jandex discovery, transitive dependencies, and external consumers require separate checks.
+- Keep the scanner report-only. Do not turn source-match counts into an automatic dependency-removal or build-failure rule.
+- Preserve both direct dependencies until the scan, semantic review, effective Maven model and clean consumer builds jointly justify a change.
 
 
 ## Tenant-scoped execution checkpoint storage
