@@ -72,7 +72,7 @@ public class AgentGamelanService {
         enrichedInputs.put("_initiatedAt", initiatedAt);
 
         Uni<String> contextPrompt = memoryService == null
-                ? Uni.createFrom().item((String) null)
+                ? Uni.createFrom().nullItem()
                 : memoryService.getContextPrompt(agentId, 5)
                         .onFailure().recoverWithItem(failure -> {
                             logger.warnf("Could not enrich workflow with agent memory for %s", agentId);
