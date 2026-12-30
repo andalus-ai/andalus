@@ -170,6 +170,9 @@ jobs:
       - name: Build and Test (Framework + Runtime reactor)
         run: ./mvnw clean verify -DskipTests=false -Pci -q
 
+      - name: Capture compiled embedding bytecode API (report-only)
+        run: python3 scripts/capture_embedding_bytecode_api.py --output-dir governance-reports
+
       - name: Capture first-party dependency graph (report-only)
         if: always()
         continue-on-error: true
