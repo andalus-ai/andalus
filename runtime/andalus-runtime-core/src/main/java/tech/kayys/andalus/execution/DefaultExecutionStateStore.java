@@ -24,24 +24,30 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     private final CheckpointStore checkpointStore;
     private final EventLedger eventLedger;
     private final ExecutionCheckpointStore executionCheckpointStore;
+    private final String tenantId;
     private final Map<String, AgentExecutionState> states = new ConcurrentHashMap<>();
     private final AtomicLong eventSeq = new AtomicLong();
     /** Stable attempt identity shared by checkpoints in the current attempt. */
     private final Map<String, ExecutionAttemptId> attemptIds = new ConcurrentHashMap<>();
 
     public DefaultExecutionStateStore(CheckpointStore checkpointStore, EventLedger eventLedger) {
-        this(checkpointStore, eventLedger, new InMemoryExecutionCheckpointStore());
+        this(checkpointStore, eventLedger, new InMemoryExecutionCheckpointStore(), ExecutionCheckpointStore.LEGACY_TENANT_ID);
     }
 
     public DefaultExecutionStateStore(
             CheckpointStore checkpointStore,
             EventLedger eventLedger,
             ExecutionCheckpointStore executionCheckpointStore) {
+        this(checkpointStore, eventLedger, executionCheckpointStore, ExecutionCheckpointStore.LEGACY_TENANT_ID);
+    }
+
+    public DefaultExecutionStateStore(CheckpointStore checkpointStore, EventLedger eventLedger,
+            ExecutionCheckpointStore executionCheckpointStore, String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) throw new IllegalArgumentException("tenantId cannot be blank");
         this.checkpointStore = checkpointStore;
         this.eventLedger = eventLedger;
-        this.executionCheckpointStore = executionCheckpointStore != null
-                ? executionCheckpointStore
-                : new InMemoryExecutionCheckpointStore();
+        this.executionCheckpointStore = executionCheckpointStore != null ? executionCheckpointStore : new InMemoryExecutionCheckpointStore();
+        this.tenantId = tenantId;
     }
 
     @Override
@@ -233,7 +239,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             }
             // Restore the attempt identity after process/service reconstruction
             // when the latest persisted checkpoint belongs to this same attempt.
-            return executionCheckpointStore.load(id)
+            return executionCheckpointStore.load(tenantId, id)
                     .filter(previous -> previous.attempt() == state.attempt())
                     .map(ExecutionCheckpoint::attemptId)
                     .orElseGet(ExecutionAttemptId::create);
@@ -260,7 +266,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         );
 
         if (executionCheckpointStore != null) {
-            executionCheckpointStore.save(checkpoint);
+            executionCheckpointStore.save(tenantId, checkpoint);
         }
 
         states.compute(executionId, (id, current) -> {
@@ -335,7 +341,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                 if (existing != null) {
                     return existing;
                 }
-                return executionCheckpointStore.load(id)
+                return executionCheckpointStore.load(tenantId, id)
                         .filter(previous -> previous.attempt() == paused.attempt())
                         .map(ExecutionCheckpoint::attemptId)
                         .orElseGet(ExecutionAttemptId::create);
@@ -362,7 +368,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
 
             // The authoritative store commit happens before PAUSED is visible
             // through this instance's in-memory state projection.
-            executionCheckpointStore.save(checkpoint);
+            executionCheckpointStore.save(tenantId, checkpoint);
             committed[0] = checkpoint;
             previousStatus[0] = actual.status();
 
@@ -529,7 +535,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
      * documented defaults; they are not inferred from unrelated metadata.
      */
     private AgentExecutionState newInitialState(String executionId) {
-        return executionCheckpointStore.load(executionId)
+        return executionCheckpointStore.load(tenantId, executionId)
                 .map(checkpoint -> {
                     Instant restoredAt = checkpoint.createdAt();
                     attemptIds.putIfAbsent(executionId, checkpoint.attemptId());
