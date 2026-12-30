@@ -79,6 +79,14 @@ The legacy `AgentGamelanService` now exposes additive Andalus-contract methods f
 
 The original SDK-typed methods remain unchanged for source/binary compatibility. They still use the Gamelan SDK directly and are not wrappers around the new methods: converting backend-neutral values back into SDK response/history objects would require fabricating Gamelan-specific fields and could silently lose information.
 
-The new create methods preserve the existing agent context enrichment contract. Execution context remains in workflow inputs; `agentId` and creation/initiated timestamps are separately persisted as run metadata. The create-and-start path retains best-effort memory-context enrichment and best-effort interaction recording. Tenant scope continues to come from the configured workflow client because the current integration has no independent tenant-context provider.
+The new create methods preserve the existing agent context enrichment contract. Execution context remains in workflow inputs; `agentId` and creation/initiated timestamps are separately persisted as run metadata. The create-and-start path retains best-effort memory-context enrichment and best-effort interaction recording. At this stage, tenant scope is supplied by the then-current configured workflow client; the follow-up tenant-context change replaces this for new application-facing operations.
 
 This step makes the backend-neutral path usable for new callers; it does not remove the legacy bridge or Gamelan SDK dependency. A later dependency-isolation step still requires a repository-wide caller inventory and a migration/compatibility decision for existing SDK-typed APIs.
+
+## Tenant context ownership
+
+Backend-neutral agent workflow operations no longer read tenant scope from `GamelanClient.config()`. They resolve it through the Andalus-owned `WorkflowTenantContext` contract. The default Quarkus implementation reads the trusted `tenantId` attribute from the authenticated `SecurityIdentity` and fails closed for anonymous identities, missing identity context, or absent/blank tenant attributes.
+
+Applications using a different authentication or tenancy mechanism can provide their own CDI `WorkflowTenantContext` bean; the default implementation is a Quarkus `@DefaultBean`. Authentication integrations must populate the `tenantId` identity attribute from a verified credential/claim. The workflow API must not accept tenant IDs from untrusted workflow inputs or request payload fields.
+
+This migration applies to the backend-neutral create/create-and-start operations, active-run count, and bounded agent metrics. Legacy Gamelan SDK-typed methods remain untouched and may continue to rely on Gamelan client configuration as part of their compatibility contract. This step therefore removes the Gamelan tenant-config dependency from the new application-facing workflow path, but does not yet remove the SDK dependency from the compatibility bridge.

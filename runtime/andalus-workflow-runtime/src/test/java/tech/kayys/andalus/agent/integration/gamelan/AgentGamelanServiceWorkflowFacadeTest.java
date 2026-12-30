@@ -7,6 +7,7 @@ import tech.kayys.gamelan.sdk.client.GamelanClient;
 import tech.kayys.gamelan.sdk.client.GamelanClientConfig;
 import tech.kayys.gamelan.sdk.client.TransportType;
 import tech.kayys.andalus.agent.integration.workflow.AgentWorkflowService;
+import tech.kayys.andalus.agent.integration.workflow.WorkflowTenantContext;
 import tech.kayys.andalus.agent.spi.WorkflowTypes.*;
 
 import java.time.Instant;
@@ -120,6 +121,9 @@ class AgentGamelanServiceWorkflowFacadeTest {
         service.logger = mock(Logger.class);
         service.gamelanClient = client;
         service.workflowService = workflowService;
+        WorkflowTenantContext tenantContext = mock(WorkflowTenantContext.class);
+        when(tenantContext.requireTenantId()).thenReturn("tenant-a");
+        service.tenantContext = tenantContext;
         return service;
     }
 
