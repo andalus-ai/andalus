@@ -108,6 +108,60 @@ class GamelanBackendAdapterTest {
     }
 
     @Test
+    void rejectsRunCreationWhenAuthenticatedTenantDoesNotMatchConfiguredClient() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        when(client.config()).thenReturn(config);
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        assertThatThrownBy(() -> adapter.createRun(
+                new tech.kayys.andalus.agent.spi.WorkflowTypes.CreateRunRequest(
+                        "workflow.create", "tenant-b", null, Map.of(), Map.of()))
+                .await().indefinitely())
+                .isInstanceOf(SecurityException.class)
+                .hasMessageContaining("does not match");
+        org.mockito.Mockito.verify(client, org.mockito.Mockito.never()).runs();
+        adapter.shutdown();
+    }
+
+    @Test
+    void rejectsEveryTenantBoundRunOperationWhenClientTenantDiffers() {
+        GamelanClient client = mock(GamelanClient.class);
+        GamelanClientConfig config = GamelanClientConfig.builder()
+                .endpoint("http://localhost:8080")
+                .tenantId("tenant-a")
+                .transport(TransportType.LOCAL)
+                .build();
+        when(client.config()).thenReturn(config);
+
+        GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
+        WorkflowRunId runId = new WorkflowRunId("run-tenant-bound");
+        var signal = new tech.kayys.andalus.agent.spi.WorkflowTypes.Signal("approve", Map.of());
+
+        assertThatThrownBy(() -> adapter.startRun("tenant-b", runId, Map.of()).await().indefinitely())
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> adapter.suspendRun("tenant-b", runId, "maintenance").await().indefinitely())
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> adapter.resumeRun("tenant-b", runId, Map.of()).await().indefinitely())
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> adapter.cancelRun("tenant-b", runId, "requested").await().indefinitely())
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> adapter.signalRun("tenant-b", runId, signal).await().indefinitely())
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> adapter.getRunStatus("tenant-b", runId).await().indefinitely())
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> adapter.getRunHistory("tenant-b", runId).await().indefinitely())
+                .isInstanceOf(SecurityException.class);
+
+        org.mockito.Mockito.verify(client, org.mockito.Mockito.never()).runs();
+        adapter.shutdown();
+    }
+
+    @Test
     void healthReportsAdapterLifecycleReadinessWithoutClaimingRemoteReachability() {
         GamelanClient client = mock(GamelanClient.class);
         GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
@@ -153,7 +207,7 @@ class GamelanBackendAdapterTest {
 
         GamelanBackendAdapter adapter = new GamelanBackendAdapter(client);
 
-        var result = adapter.startRun(new WorkflowRunId("run-1"), Map.of()).await().indefinitely();
+        var result = adapter.startRun("tenant-a", new WorkflowRunId("run-1"), Map.of()).await().indefinitely();
 
         assertThat(result.runId()).isEqualTo(new WorkflowRunId("run-1"));
         assertThat(result.workflowId()).isEqualTo("workflow.alpha");
