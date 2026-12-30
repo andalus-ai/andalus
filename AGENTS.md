@@ -754,3 +754,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Apply Quarkus security patch releases promptly; verify the focused extension build and full reactor before claiming the upgrade is complete.
 - Keep Maven Compiler, Jandex, Enforcer and test-runner plugin versions centrally managed where practical. Avoid relying on Maven's legacy super-POM plugin defaults.
 - Do not adopt Maven 4 release candidates for production builds; require a separate compatibility review after a GA release.
+
+
+## Optional Jakarta Agentic AI Quarkus extension
+
+- Keep Jakarta Agentic AI support isolated in `runtime/andalus-jakarta-agentic-ai` and its deployment module. Do not add the Jakarta API to Framework or the default Runtime distribution.
+- Use Quarkus build-time extension APIs and the combined Jandex index for discovery. Do not use CDI Portable Extensions or reflective classpath scanning.
+- Fail Quarkus augmentation with class-and-method-specific diagnostics for invalid annotated agent declarations; do not defer structural errors until the first event.
+- Preserve Jakarta's inherited phase-method and override semantics when building effective agent metadata.
+- Every discovery/validation change must include Jandex-focused unit tests and a Quarkus `QuarkusExtensionTest` that proves the deployment build step runs against an application archive.
+- Treat the pinned Jakarta Agentic AI 1.0.0-RC1 API and specification as draft inputs. Do not claim final-specification or TCK compatibility without running the corresponding TCK.
+- Keep trigger observer generation, phase invocation, LLM adaptation, and workflow context lifecycle as separate implementation increments. Do not introduce a second general-purpose workflow engine.
