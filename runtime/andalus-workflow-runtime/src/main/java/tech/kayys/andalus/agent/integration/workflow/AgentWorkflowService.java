@@ -44,7 +44,17 @@ public class AgentWorkflowService {
             String tenantId,
             String correlationId,
             Map<String, Object> inputs) {
-        CreateRunRequest request = createRequest(workflowId, tenantId, correlationId, inputs);
+        return createAndStart(workflowId, tenantId, correlationId, inputs, Map.of());
+    }
+
+    /** Creates and starts a run with distinct execution inputs and run metadata. */
+    public Uni<RunResponse> createAndStart(
+            String workflowId,
+            String tenantId,
+            String correlationId,
+            Map<String, Object> inputs,
+            Map<String, Object> metadata) {
+        CreateRunRequest request = createRequest(workflowId, tenantId, correlationId, inputs, metadata);
         return workflowBackend.createRun(request)
                 .flatMap(run -> workflowBackend.startRun(run.runId(), Map.of()));
     }
@@ -55,7 +65,18 @@ public class AgentWorkflowService {
             String tenantId,
             String correlationId,
             Map<String, Object> inputs) {
-        return workflowBackend.createRun(createRequest(workflowId, tenantId, correlationId, inputs));
+        return create(workflowId, tenantId, correlationId, inputs, Map.of());
+    }
+
+    /** Creates a run with distinct execution inputs and descriptive metadata. */
+    public Uni<WorkflowRun> create(
+            String workflowId,
+            String tenantId,
+            String correlationId,
+            Map<String, Object> inputs,
+            Map<String, Object> metadata) {
+        return workflowBackend.createRun(createRequest(
+                workflowId, tenantId, correlationId, inputs, metadata));
     }
 
     /** Starts a previously created run. */
@@ -111,13 +132,22 @@ public class AgentWorkflowService {
             String workflowId,
             String tenantId,
             String correlationId,
-            Map<String, Object> inputs) {
+            Map<String, Object> inputs,
+            Map<String, Object> metadata) {
         requireText(workflowId, "workflowId");
         requireText(tenantId, "tenantId");
-        Map<String, Object> copiedInputs = inputs == null
+        return new CreateRunRequest(
+                workflowId,
+                tenantId,
+                correlationId,
+                immutableCopy(inputs),
+                immutableCopy(metadata));
+    }
+
+    private static Map<String, Object> immutableCopy(Map<String, Object> values) {
+        return values == null
                 ? Map.of()
-                : Collections.unmodifiableMap(new HashMap<>(inputs));
-        return new CreateRunRequest(workflowId, tenantId, correlationId, copiedInputs);
+                : Collections.unmodifiableMap(new HashMap<>(values));
     }
 
     private static WorkflowRunId requireRunId(WorkflowRunId runId) {

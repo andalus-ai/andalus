@@ -31,6 +31,45 @@ class AgentWorkflowServiceTest {
     }
 
     @Test
+    void keepsExecutionInputsSeparateFromRunMetadata() {
+        RecordingBackend backend = new RecordingBackend();
+        AgentWorkflowService service = new AgentWorkflowService(backend);
+
+        service.create(
+                "workflow-a",
+                "tenant-a",
+                "correlation-a",
+                Map.of("prompt", "hello"),
+                Map.of("agentId", "agent-a"))
+                .await().indefinitely();
+
+        assertThat(backend.createdRequest.inputs()).containsEntry("prompt", "hello");
+        assertThat(backend.createdRequest.metadata()).containsEntry("agentId", "agent-a");
+        assertThat(backend.createdRequest.inputs()).doesNotContainKey("agentId");
+        assertThat(backend.createdRequest.metadata()).doesNotContainKey("prompt");
+    }
+
+    @Test
+    void legacyCreateRequestBuilderStillTreatsMetadataAsExecutionInputs() {
+        CreateRunRequest legacy = CreateRunRequest.builder()
+                .workflowId("workflow-a")
+                .metadata(Map.of("prompt", "legacy"))
+                .build();
+
+        assertThat(legacy.inputs()).containsEntry("prompt", "legacy");
+        assertThat(legacy.metadata()).isEmpty();
+
+        CreateRunRequest separated = CreateRunRequest.builder()
+                .workflowId("workflow-a")
+                .inputs(Map.of("prompt", "new"))
+                .runMetadata(Map.of("agentId", "agent-a"))
+                .build();
+
+        assertThat(separated.inputs()).containsEntry("prompt", "new");
+        assertThat(separated.metadata()).containsEntry("agentId", "agent-a");
+    }
+
+    @Test
     void createRequiresExplicitTenantAndWorkflowIdentifiers() {
         AgentWorkflowService service = new AgentWorkflowService(new RecordingBackend());
 
