@@ -109,7 +109,7 @@ final class AgentDefinitionValidator {
         for (ClassInfo declaringClass : hierarchy) {
             List<MethodInfo> methods = new ArrayList<>(declaringClass.methodsInDeclarationOrder());
             for (MethodInfo method : methods) {
-                if (method.name().startsWith("<") || isSyntheticOrBridge(method)) {
+                if (method.name().startsWith("<") || isSyntheticNonBridge(method)) {
                     continue;
                 }
 
@@ -117,8 +117,16 @@ final class AgentDefinitionValidator {
                 MethodInfo inherited = effective.get(signature);
                 if (inherited != null && overrides(method, inherited)) {
                     // Per the specification, an unannotated override suppresses
-                    // the inherited phase annotation.
+                    // the inherited phase annotation. A compiler bridge method
+                    // is retained for this override check because generic
+                    // overrides use the erased superclass signature.
                     effective.remove(signature);
+                }
+
+                if (isBridge(method)) {
+                    // Bridge methods only carry erased override information.
+                    // The corresponding source method is visited separately.
+                    continue;
                 }
 
                 List<DotName> declaredPhases = declaredPhaseAnnotations(method);
@@ -142,9 +150,15 @@ final class AgentDefinitionValidator {
         return List.copyOf(effective.values());
     }
 
-    private static boolean isSyntheticOrBridge(MethodInfo method) {
-        // JVMS ACC_BRIDGE (0x0040) and ACC_SYNTHETIC (0x1000).
-        return (method.flags() & 0x1040) != 0;
+    private static boolean isBridge(MethodInfo method) {
+        // JVMS ACC_BRIDGE.
+        return (method.flags() & 0x0040) != 0;
+    }
+
+    private static boolean isSyntheticNonBridge(MethodInfo method) {
+        // JVMS ACC_SYNTHETIC. Bridge methods are handled separately because
+        // they preserve erased override signatures for generic methods.
+        return (method.flags() & 0x1000) != 0 && !isBridge(method);
     }
 
     private static boolean overrides(MethodInfo candidate, MethodInfo inherited) {
@@ -167,7 +181,11 @@ final class AgentDefinitionValidator {
     }
 
     private static String signature(MethodInfo method) {
-        return method.name() + method.parameterTypes();
+        // Use erased parameter names: Java overriding is based on the erased
+        // signature, not the source-level generic type spelling.
+        return method.name() + method.parameterTypes().stream()
+                .map(type -> type.name().toString())
+                .toList();
     }
 
     private static List<DotName> declaredPhaseAnnotations(MethodInfo method) {
