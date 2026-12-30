@@ -52,9 +52,10 @@ class WorkflowContextTest {
             try (WorkflowScopeController.Scope inner = WorkflowScopeController.activate()) {
                 Object innerInstance = context.get(contextual, creationalContext());
                 assertNotSame(outerInstance, innerInstance);
-                assertEquals(1, destroys.get());
+                assertEquals(0, destroys.get());
             }
 
+            assertEquals(1, destroys.get());
             assertSame(outerInstance, context.get(contextual, creationalContext()));
             assertEquals(1, destroys.get());
         }
