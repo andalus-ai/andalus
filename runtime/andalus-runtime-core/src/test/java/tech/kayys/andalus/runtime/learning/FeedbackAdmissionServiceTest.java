@@ -107,7 +107,7 @@ class FeedbackAdmissionServiceTest {
                 trustPolicy(), Set.of());
 
         assertThat(result.accepted()).isFalse();
-        assertThat(result.reasons()).containsExactly("durable feedback evidence store is unavailable");
+        assertThat(result.reasons()).containsExactly("durable admitted-feedback ledger is unavailable");
     }
 
     @Test
@@ -120,7 +120,7 @@ class FeedbackAdmissionServiceTest {
                 trustPolicy(), Set.of());
 
         assertThat(result.accepted()).isFalse();
-        assertThat(result.reasons()).containsExactly("durable feedback evidence store is unavailable");
+        assertThat(result.reasons()).containsExactly("durable admitted-feedback ledger is unavailable");
     }
 
     @Test

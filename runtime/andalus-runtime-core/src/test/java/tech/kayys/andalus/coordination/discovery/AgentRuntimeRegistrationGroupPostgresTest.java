@@ -143,11 +143,11 @@ class AgentRuntimeRegistrationGroupPostgresTest {
         AgentRuntimeRegistrationHost.Registration firstRegistration =
                 new AgentRuntimeRegistrationHost.Registration(
                         "tenant-a", "checkout", "instance-a", "owner-old",
-                        Duration.ofSeconds(30), Duration.ofSeconds(5), Duration.ofSeconds(1));
+                        Duration.ofSeconds(5), Duration.ofSeconds(1), Duration.ofSeconds(5));
         AgentRuntimeRegistrationHost.Registration successorRegistration =
                 new AgentRuntimeRegistrationHost.Registration(
                         "tenant-a", "checkout", "instance-a", "owner-new",
-                        Duration.ofSeconds(30), Duration.ofSeconds(5), Duration.ofSeconds(1));
+                        Duration.ofSeconds(5), Duration.ofSeconds(1), Duration.ofSeconds(5));
         try {
             AgentRuntimeRegistrationGroup.Key oldKey = firstGroup.register(firstRegistration);
             assertTrue(firstGroup.markAvailable(oldKey));

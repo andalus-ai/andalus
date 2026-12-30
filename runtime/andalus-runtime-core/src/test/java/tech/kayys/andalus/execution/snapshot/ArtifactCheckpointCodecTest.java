@@ -22,7 +22,7 @@ class ArtifactCheckpointCodecTest {
     private final CheckpointValueCodec values = new CheckpointValueCodec();
     private final ArtifactCheckpointCodec codec = new ArtifactCheckpointCodec(values);
     private final ArtifactId id = new ArtifactId(Id.fromString("2d13a85d-7e7c-4ad5-a48e-2f3d9a7d1c21"));
-    private final ResourceType type = new ResourceType.Custom("document");
+    private final ResourceType type = new ResourceType.Document();
 
     @Test
     void textArtifactRoundTripsIdentityAndAllMetadata() {
@@ -49,7 +49,7 @@ class ArtifactCheckpointCodecTest {
     void jsonArtifactRoundTripsRawAndParsedContent() {
         Map<String, Object> parsed = new LinkedHashMap<>();
         parsed.put("ok", true);
-        parsed.put("count", 7);
+        parsed.put("count", java.math.BigInteger.valueOf(7));
         JsonArtifact original = new JsonArtifact(id, type, ArtifactFormat.JSON,
                 "{\"ok\":true,\"count\":7}", parsed, Metadata.empty(),
                 new ArtifactMetadata("application/json", 22, null, null, null, null, null, "en", Map.of()));

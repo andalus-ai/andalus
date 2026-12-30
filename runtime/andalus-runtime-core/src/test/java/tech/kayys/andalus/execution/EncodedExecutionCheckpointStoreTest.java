@@ -87,7 +87,15 @@ class EncodedExecutionCheckpointStoreTest {
         ExecutionCheckpoint checkpoint = ExecutionCheckpoint.of(
                 "execution-continuation", ExecutionStatus.PAUSED, ExecutionPhase.TOOL,
                 2, 4, AgentContext.builder().sessionId("session-1").build(),
-                Map.of(AgentContinuationSnapshot.METADATA_KEY, continuation.toMetadataValue()));
+                Map.of(
+                        "tenantId", "tenant-1",
+                        "agentId", "agent-1",
+                        "principalType", "USER",
+                        "principalId", "subject-1",
+                        AgentContinuationSnapshot.REACT_CURSOR_METADATA_KEY,
+                                continuation.cursor().toMetadataValue(),
+                        AgentContinuationSnapshot.METADATA_KEY,
+                                continuation.toMetadataValue()));
 
         continuation.validateAgainst(checkpoint);
         store.save(checkpoint);

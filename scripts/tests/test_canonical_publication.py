@@ -45,7 +45,7 @@ class CanonicalPublicationPolicyTest(unittest.TestCase):
     def test_accepts_canonical_release_and_snapshot_endpoints(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            endpoint = "https://maven.pkg.github.com/andalus-ai/andalus"
+            endpoint = "https://maven.pkg.github.com/bhangun/andalus"
             write(root, pom(endpoint, endpoint), WORKFLOW)
             result = self.run_check(root)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -54,7 +54,7 @@ class CanonicalPublicationPolicyTest(unittest.TestCase):
     def test_rejects_legacy_snapshot_endpoint(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            canonical = "https://maven.pkg.github.com/andalus-ai/andalus"
+            canonical = "https://maven.pkg.github.com/bhangun/andalus"
             legacy = "https://maven.pkg.github.com/andalus-ai/andalus-framework"
             write(root, pom(canonical, legacy), WORKFLOW)
             result = self.run_check(root)
@@ -64,7 +64,7 @@ class CanonicalPublicationPolicyTest(unittest.TestCase):
     def test_rejects_workflow_without_deploy_step(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            endpoint = "https://maven.pkg.github.com/andalus-ai/andalus"
+            endpoint = "https://maven.pkg.github.com/bhangun/andalus"
             write(root, pom(endpoint, endpoint), "permissions:\n  packages: write\nwith:\n  server-id: github\n")
             result = self.run_check(root)
             self.assertEqual(result.returncode, 1)

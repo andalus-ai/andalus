@@ -1,6 +1,7 @@
 package tech.kayys.andalus.operator.runtime;
 
 import tech.kayys.andalus.spi.operator.OperatorAuthorization;
+import tech.kayys.andalus.spi.operator.OperatorAuthorizationException;
 import tech.kayys.andalus.spi.operator.OperatorContext;
 import tech.kayys.andalus.spi.operator.OperatorPermission;
 import tech.kayys.andalus.spi.operator.authorization.OperatorAuthorizationRequest;
@@ -46,7 +47,7 @@ public class PermissiveOperatorAuthorization implements OperatorAuthorization {
     @Override
     public void require(OperatorContext context, OperatorPermission permission) {
         if (permission != null && deniedPermissions.contains(permission.name())) {
-            throw new SecurityException("Permission denied: " + permission.name());
+            throw new OperatorAuthorizationException("PERMISSION_DENIED", "Permission denied: " + permission.name());
         }
     }
 }

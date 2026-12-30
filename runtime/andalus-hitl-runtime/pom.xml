@@ -7,7 +7,7 @@
     <parent>
         <groupId>tech.kayys.andalus</groupId>
         <artifactId>andalus-parent</artifactId>
-        <version>0.0.1</version>
+        <version>0.1.2-SNAPSHOT</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -58,6 +58,11 @@
         <dependency>
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-test-security</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.quarkus</groupId>
+            <artifactId>quarkus-reactive-pg-client</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

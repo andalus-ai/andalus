@@ -42,8 +42,7 @@ public class SchemaValidator {
 
     private static final Logger LOG = Logger.getLogger(SchemaValidator.class);
 
-    @Inject
-    ObjectMapper objectMapper;
+    ObjectMapper objectMapper = new ObjectMapper();
 
     private final JsonSchemaFactory schemaFactory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7);
 

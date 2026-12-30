@@ -46,10 +46,10 @@ class PluginInferenceProviderResolverTest {
     @Test
     void rejectsDuplicateLogicalProviderIdsWithinPlugin() {
         Plugin plugin = mock(Plugin.class);
+        InferenceProvider first = provider("shared", Set.of("model-a"));
+        InferenceProvider second = provider("shared", Set.of("model-b"));
         when(plugin.id()).thenReturn("plugin.duplicate");
-        when(plugin.extensions()).thenReturn(List.of(
-                provider("shared", Set.of("model-a")),
-                provider("shared", Set.of("model-b"))));
+        when(plugin.extensions()).thenReturn(List.of(first, second));
 
         assertThrows(IllegalStateException.class, () -> resolver.resolve(plugin));
     }
@@ -57,8 +57,9 @@ class PluginInferenceProviderResolverTest {
     @Test
     void rejectsMissingOrInconsistentLogicalProviderIdentity() {
         Plugin missing = mock(Plugin.class);
+        InferenceProvider missingIdProvider = provider(null, Set.of("model-a"));
         when(missing.id()).thenReturn("plugin.missing-id");
-        when(missing.extensions()).thenReturn(List.of(provider(null, Set.of("model-a"))));
+        when(missing.extensions()).thenReturn(List.of(missingIdProvider));
         assertThrows(IllegalStateException.class, () -> resolver.resolve(missing));
 
         Plugin inconsistent = mock(Plugin.class);

@@ -196,7 +196,7 @@ if [ -n "$NEW_VERSION" ]; then
     COMMIT_SUCCESS=false
     if [ "$SKIP_COMMIT" = false ] && [ "$DRY_RUN" = false ]; then
         echo -e "${BLUE}>>> Committing version changes...${NC}"
-        git add pom.xml **/pom.xml 2>/dev/null || true
+        find . -name pom.xml -not -path '*/target/*' -exec git add {} +
         if [ -f "build.gradle.kts" ]; then
             git add build.gradle.kts
         fi

@@ -40,8 +40,7 @@ class AgentExecutionServiceResumePreflightTest {
                 () -> AgentExecutionService.requireContinuationSnapshot(checkpoint));
 
         assertEquals(
-                "The checkpoint records no executable ReAct continuation. "
-                        + "The current safe-point marker is descriptive only.",
+                "The checkpoint does not explicitly declare an executable ReAct continuation.",
                 failure.getMessage());
     }
 

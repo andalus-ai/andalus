@@ -120,8 +120,16 @@ public class ReActAgent extends BaseReActAgent {
         Map<String, ContentPart.ToolResult> toolResultsById = new ConcurrentHashMap<>();
 
         try {
+            tech.kayys.andalus.provider.ProviderInvocationContext invocation =
+                    new tech.kayys.andalus.provider.ProviderInvocationContext(
+                            provider.id(),
+                            java.util.Optional.ofNullable(modelId).filter(value -> !value.isBlank()),
+                            java.util.Optional.empty(),
+                            java.util.Optional.ofNullable(executionId).filter(value -> !value.isBlank()),
+                            java.util.UUID.randomUUID().toString(),
+                            java.time.Instant.now());
             ProviderStreamHandle stream = provider.streamChatCancellable(
-                    history, effectiveSystemPrompt, toolSpecs, 0.7, 4096, event -> {
+                    invocation, history, effectiveSystemPrompt, toolSpecs, 0.7, 4096, event -> {
                 if (stopIfCancelled(listener)) {
                     return;
                 }

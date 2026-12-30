@@ -298,6 +298,8 @@ class AgentRuntimeRegistrationGroupTest {
         assertTrue(group.isReady());
 
         // Only research loses ownership; recovery scheduling is rejected.
+        doReturn(Optional.empty()).when(store)
+                .renew(argThat(token -> token != null && token.agentId().equals("research")), any());
         heartbeats.get(0).run();
         assertFalse(group.isReady());
 

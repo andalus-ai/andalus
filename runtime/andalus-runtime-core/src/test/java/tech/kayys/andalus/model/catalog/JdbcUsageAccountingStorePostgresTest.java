@@ -130,7 +130,7 @@ class JdbcUsageAccountingStorePostgresTest {
                     .filter(result -> result.status() == UsageAccountingStore.ReservationStatus.REPLAYED)
                     .count());
             var snapshot = first.findReservation(request.reservationId()).orElseThrow();
-            assertEquals(new BigDecimal("3.00"), snapshot.remainingReserved());
+            assertEquals(0, new BigDecimal("3.00").compareTo(snapshot.remainingReserved()));
             assertEquals(UsageAccountingStore.ReservationState.HELD, snapshot.state());
         }
     }
@@ -143,7 +143,7 @@ class JdbcUsageAccountingStorePostgresTest {
 
         var recovered = second.findReservation(request.reservationId()).orElseThrow();
         assertEquals(UsageAccountingStore.ReservationState.HELD, recovered.state());
-        assertEquals(new BigDecimal("2.00"), recovered.remainingReserved());
+        assertEquals(0, new BigDecimal("2.00").compareTo(recovered.remainingReserved()));
 
         ModelUsage usage = new ModelUsage("provider", "model", Optional.empty(),
                 12, 4, 0, 0, ModelUsage.Source.PROVIDER_REPORTED, Instant.now());
@@ -155,8 +155,8 @@ class JdbcUsageAccountingStorePostgresTest {
                 second.reconcile(reconciliation).status());
         assertEquals(UsageAccountingStore.ReservationState.RECONCILED,
                 first.findReservation(request.reservationId()).orElseThrow().state());
-        assertEquals(BigDecimal.ZERO,
-                first.findReservation(request.reservationId()).orElseThrow().remainingReserved());
+        assertEquals(0, BigDecimal.ZERO.compareTo(
+                first.findReservation(request.reservationId()).orElseThrow().remainingReserved()));
     }
 
     private UsageAccountingStore.ReservationRequest request(

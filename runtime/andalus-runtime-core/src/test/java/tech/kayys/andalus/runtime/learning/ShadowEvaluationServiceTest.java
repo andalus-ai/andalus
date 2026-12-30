@@ -378,9 +378,10 @@ class ShadowEvaluationServiceTest {
         return new ShadowEvaluationExecutionBoundary.ExecutionRequest(
                 "run-1", proposal(), "approval-1", "baseline-model", "v1",
                 descriptor("baseline-evaluator", "1"), artifact("baseline-model", "v1",
-                        "baseline-evaluator", "1", "baseline-config"),
+                        "baseline-evaluator", "1", descriptor("baseline-evaluator", "1").configurationFingerprint()),
                 "candidate-model", "v2", descriptor("candidate-evaluator", "2"),
-                artifact("candidate-model", "v2", "candidate-evaluator", "2", "candidate-config"),
+                artifact("candidate-model", "v2", "candidate-evaluator", "2",
+                        descriptor("candidate-evaluator", "2").configurationFingerprint()),
                 dataset(), List.of(new ShadowEvaluationRunner.MetricRule(
                         "quality", ShadowEvaluationReport.Direction.HIGHER_IS_BETTER, 0.01)));
     }
