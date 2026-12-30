@@ -38,6 +38,26 @@ final class AgentDefinitionValidator {
             List.of(TRIGGER, DECISION, ACTION, OUTCOME, ON_EXCEPTION);
     private static final Set<DotName> PHASE_ANNOTATION_SET = Set.copyOf(PHASE_ANNOTATIONS);
     private static final DotName OBJECT = DotName.createSimple(Object.class.getName());
+    private static final DotName THROWABLE = DotName.createSimple(Throwable.class.getName());
+
+    /**
+     * JDK exception hierarchy edges commonly absent from an application index.
+     * Unknown JDK types are not guessed from their names.
+     */
+    private static final Map<DotName, DotName> KNOWN_JDK_EXCEPTION_SUPERTYPES = Map.ofEntries(
+            Map.entry(DotName.createSimple("java.lang.Exception"), THROWABLE),
+            Map.entry(DotName.createSimple("java.lang.RuntimeException"), DotName.createSimple("java.lang.Exception")),
+            Map.entry(DotName.createSimple("java.lang.Error"), THROWABLE),
+            Map.entry(DotName.createSimple("java.lang.IllegalArgumentException"), DotName.createSimple("java.lang.RuntimeException")),
+            Map.entry(DotName.createSimple("java.lang.IllegalStateException"), DotName.createSimple("java.lang.RuntimeException")),
+            Map.entry(DotName.createSimple("java.lang.NullPointerException"), DotName.createSimple("java.lang.RuntimeException")),
+            Map.entry(DotName.createSimple("java.lang.IndexOutOfBoundsException"), DotName.createSimple("java.lang.RuntimeException")),
+            Map.entry(DotName.createSimple("java.lang.UnsupportedOperationException"), DotName.createSimple("java.lang.RuntimeException")),
+            Map.entry(DotName.createSimple("java.lang.AssertionError"), DotName.createSimple("java.lang.Error")),
+            Map.entry(DotName.createSimple("java.lang.LinkageError"), DotName.createSimple("java.lang.Error")),
+            Map.entry(DotName.createSimple("java.lang.ReflectiveOperationException"), DotName.createSimple("java.lang.Exception")),
+            Map.entry(DotName.createSimple("java.lang.InterruptedException"), DotName.createSimple("java.lang.Exception")),
+            Map.entry(DotName.createSimple("java.io.IOException"), DotName.createSimple("java.lang.Exception")));
 
     private AgentDefinitionValidator() {
     }
@@ -74,7 +94,7 @@ final class AgentDefinitionValidator {
             }
 
             for (MethodInfo method : phaseMethods) {
-                validateMethod(agentClass, method, errors);
+                validateMethod(agentClass, method, index, errors);
             }
             validateExecutionOrdering(agentClass, phaseMethods, errors);
 
@@ -242,7 +262,7 @@ final class AgentDefinitionValidator {
                         && annotation.name().equals(annotationName));
     }
 
-    private static void validateMethod(ClassInfo agentClass, MethodInfo method, List<String> errors) {
+    private static void validateMethod(ClassInfo agentClass, MethodInfo method, IndexView index, List<String> errors) {
         List<DotName> phases = declaredPhaseAnnotations(method);
         if (phases.isEmpty()) {
             return;
@@ -261,9 +281,52 @@ final class AgentDefinitionValidator {
             errors.add(location + ": @" + (phases.contains(OUTCOME) ? "Outcome" : "OnException")
                     + " methods must return void");
         }
-        if (phases.contains(ON_EXCEPTION) && method.parametersCount() == 0) {
-            errors.add(location + ": @OnException must declare the exception as its first parameter");
+        if (phases.contains(ON_EXCEPTION)) {
+            if (method.parametersCount() == 0) {
+                errors.add(location + ": @OnException must declare the exception as its first parameter");
+            } else {
+                Boolean throwable = isThrowableType(method.parameterType(0), index);
+                if (Boolean.FALSE.equals(throwable)) {
+                    errors.add(location + ": the first @OnException parameter must be Throwable or a subtype; found "
+                            + method.parameterType(0));
+                }
+            }
         }
+    }
+
+    /**
+     * Returns true/false when the indexed hierarchy proves assignability, or
+     * null when an ancestor is unavailable. Unknown hierarchies are not rejected:
+     * java.base types are commonly absent from the combined application index.
+     */
+    private static Boolean isThrowableType(Type type, IndexView index) {
+        if (type.kind() != Type.Kind.CLASS && type.kind() != Type.Kind.PARAMETERIZED_TYPE) {
+            return false;
+        }
+
+        DotName currentName = type.name();
+        Set<DotName> visited = new java.util.HashSet<>();
+        while (currentName != null && visited.add(currentName)) {
+            if (THROWABLE.equals(currentName)) {
+                return true;
+            }
+            if (OBJECT.equals(currentName)) {
+                return false;
+            }
+
+            DotName knownParent = KNOWN_JDK_EXCEPTION_SUPERTYPES.get(currentName);
+            if (knownParent != null) {
+                currentName = knownParent;
+                continue;
+            }
+
+            ClassInfo currentClass = index.getClassByName(currentName);
+            if (currentClass == null) {
+                return null;
+            }
+            currentName = currentClass.superName();
+        }
+        return false;
     }
 
     record AgentDescriptor(String className, String triggerMethodName, Type triggerEventType) {
