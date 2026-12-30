@@ -115,6 +115,7 @@ def scan(root: pathlib.Path, modules: tuple[str, ...] = DEFAULT_MODULES) -> dict
         "limitations": [
             "Source declarations are not compiled JVM signatures and do not prove binary compatibility.",
             "The scanner is lexical; inspect multiline, nested, generic, annotation and record declarations manually.",
+            "Implicitly public interface members without an explicit public/protected modifier are not captured.",
             "Inherited members, generated sources, compiler bridges, synthetic members and runtime-visible annotations are not resolved.",
             "A real binary baseline requires compiled classes or a verified released JAR and a bytecode-level tool such as javap, japicmp or Revapi.",
         ],
