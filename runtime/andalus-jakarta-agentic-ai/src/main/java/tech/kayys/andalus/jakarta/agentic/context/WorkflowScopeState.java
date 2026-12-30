@@ -67,6 +67,10 @@ final class WorkflowScopeState {
                 }
                 runtimeFailure.addSuppressed(exception);
             } catch (Error error) {
+                // VM-fatal conditions must not be delayed while attempting cleanup.
+                if (error instanceof VirtualMachineError || error instanceof ThreadDeath) {
+                    throw error;
+                }
                 if (fatalFailure == null) {
                     fatalFailure = error;
                 } else {
