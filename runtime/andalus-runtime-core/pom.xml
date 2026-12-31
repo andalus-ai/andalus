@@ -197,13 +197,6 @@
       <scope>test</scope>
     </dependency>
 
-    <!-- Test dependencies -->
-    <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-junit</artifactId>
-      <scope>test</scope>
-    </dependency>
-
     <!-- Lightweight CDI composition test; avoids booting the entire runtime application. -->
     <dependency>
       <groupId>io.quarkus</groupId>
