@@ -80,7 +80,7 @@ Inspected:
 - `framework/andalus-runtime-spi/pom.xml`
 
 Evidence:
-- The Andalus root publishes to `https://maven.pkg.github.com/andalus-ai/andalus` and declares `gamelan.version=1.0.0-SNAPSHOT`, `aqli.version=0.1.0-SNAPSHOT`, and `andalus-aqli-sdk.version=1.0.0-SNAPSHOT`.
+- The Andalus root POM inspected on 2027-01-01 is version `0.1.3-SNAPSHOT`, publishes release and snapshot artifacts to `https://maven.pkg.github.com/bhangun/andalus`, and declares `gamelan.version=1.0.0-SNAPSHOT`, `aqli.version=0.1.0-SNAPSHOT`, and `andalus-aqli-sdk.version=1.0.0-SNAPSHOT`. It sets Java release 25 and Quarkus platform 4.0.2.1. These are source-POM declarations, not resolved dependency or build evidence.
 - The Framework aggregator is nested in the unified root reactor and inherits the shared parent/version.
 - `framework/andalus-embedding` directly declares Gamelan plugin/executor artifacts and AQLI SDK/SPI artifacts in its POM. This is a concrete source-level coupling in a broadly named embedding module and must be reviewed against the neutral-foundation rule that AQLI/Gamelan remain optional.
 - `framework/andalus-runtime-spi` declares dependencies on Andalus core/agent/tool/provider modules; the source POM alone does not establish whether the artifact is a truly narrow SPI or a runtime composition surface.
@@ -181,3 +181,8 @@ The root Gradle build fallback version remains 0.1.0, while Maven POMs remain on
 The active source repository is `andalus-ai/andalus`, but the current root POM publishes release and snapshot artifacts to `https://maven.pkg.github.com/bhangun/andalus`. The root publisher workflow supplies credentials for Maven server id `github` and invokes `./mvnw deploy`; the root POM supplies the destination. The canonical-publication verifier also expects the `bhangun/andalus` endpoint.
 
 Earlier statements in this inventory that described the current package endpoint as `andalus-ai/andalus` were incorrect. Do not migrate the endpoint until actual package versions, downstream consumers, access permissions, generated POMs and clean-repository resolution have been verified. No package inventory or consumer build was performed as part of this documentation correction.
+
+
+## Andalus publication configuration refresh — 2027-01-01
+
+The active root POM was re-inspected on 2027-01-01. Its project version is `0.1.3-SNAPSHOT`; its release and snapshot distribution endpoints both remain `https://maven.pkg.github.com/bhangun/andalus`; its Java release is 25 and Quarkus platform property is 4.0.2.1. `AGENTS.md` and `scripts/verify-canonical-publication.py` agree with the endpoint. This confirms configuration consistency only. It does not establish that the package exists, that the current snapshot has been published, or that a clean external Maven consumer can resolve it. The previously recorded consumer version declarations and missing authenticated package inventory remain open verification work.
