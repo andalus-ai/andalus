@@ -29,7 +29,7 @@ The permissions claim must be a collection of concrete strings. The role and per
 
 - `quarkus-security` and `@Authenticated` do not themselves authenticate requests. A deployment must configure a trusted authentication mechanism (for example, its OIDC/JWT or gateway identity integration) and map verified tenant, role, and permission claims into `SecurityIdentity`.
 - The exact claim mapping is deployment-specific and must be tested against the production identity provider. Do not trust raw forwarded headers unless the gateway strips client-supplied values and injects authenticated claims through a verified trust channel.
-- The current REST module is included through the opt-in `legacy-aqli-sdk` Maven profile, not the default Framework + Runtime reactor. The main CI workflow does not currently build this profile. The focused tests added with this increment therefore require a separate module build/CI gate before merge.
+- The REST module is included through the opt-in `legacy-aqli-sdk` Maven profile, not the default Framework + Runtime reactor. This increment adds an explicit CI step to build and verify `api/andalus-api-rest` with that profile. The new gate must complete successfully before merge.
 - The status endpoint remains informational and does not expose tenant data or create authority.
 
 ## Related endpoints not yet tenant-safe
