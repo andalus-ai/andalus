@@ -868,7 +868,7 @@ This is based on live repository and CI evidence, not the architecture roadmap a
 
 - **AND-REL-001 — CI governance test failure:** Main Build & Test run `52754997762` fails in `test_scans_main_test_resources_and_direct_pom_edge`. Resource/configuration references are classified as Java textual references because the scanner checks the package text before resource context. The failure blocks later CI steps.
 - **AND-REL-002 — Jakarta extension parent mismatch:** Both Jakarta Agentic AI extension POMs declare `andalus-parent:0.0.1`, while the root POM is `0.1.2-SNAPSHOT`. Their focused CI verification fails with a non-resolvable parent POM.
-- **AND-REL-003 — Publication ownership mismatch:** Root `AGENTS.md` documents `maven.pkg.github.com/andalus-ai/andalus`, while root `pom.xml` currently declares `maven.pkg.github.com/bhangun/andalus`. Confirm actual package ownership and consumers before changing either endpoint.
+- **AND-REL-003 — Publication ownership mismatch:** Historical roadmap text described a mismatch between `AGENTS.md` and the root POM. The current `AGENTS.md`, root POM and publication verifier now agree on `https://maven.pkg.github.com/bhangun/andalus`; keep the package inventory and consumer-resolution work open.
 - **AND-REL-004 — Full supported reactor unproven:** The current required CI paths fail before the full `clean verify -Pci` reactor build; no green full-reactor evidence is available in this snapshot.
 - **AND-REL-007 — Tenant isolation and durable recovery not certified:** Source changes exist, including tenant-scoped checkpoint work, but hostile cross-tenant, process-restart, side-effect replay and concurrent recovery evidence is still required.
 
@@ -893,10 +893,11 @@ Do not mark a finding complete because code was changed or a PR merged. Update r
 **Status:** Current configuration verified; package inventory and migration remain open  
 **Priority:** P0 — release continuity
 
-**Evidence (2026-12-30)**
+**Evidence (2027-01-01 refresh; original ownership decision 2026-12-30)**
 
 - The canonical source repository is `andalus-ai/andalus`.
-- The current root POM (version `0.1.2-SNAPSHOT` at inspection) declares both release and snapshot destinations as `https://maven.pkg.github.com/bhangun/andalus`.
+- The current root POM (version `0.1.3-SNAPSHOT` at inspection on 2027-01-01) declares both release and snapshot destinations as `https://maven.pkg.github.com/bhangun/andalus`.
+- The same root POM sets `maven.compiler.release=25` and `quarkus.platform.version=4.0.2.1`; these are source configuration values, not proof of a successful Java 25/Quarkus build.
 - The root publisher workflow uses Maven server id `github` and invokes `./mvnw deploy`; the root POM determines the destination.
 - `scripts/verify-canonical-publication.py` expects `https://maven.pkg.github.com/bhangun/andalus`, matching the current root POM.
 - PR #48 added `docs/governance/MAVEN-PUBLICATION-OWNERSHIP-CLARIFICATION.md` and was merged as `5b4d4d8677874a92c0a8744aa275b2ff567d8762`.
@@ -905,4 +906,4 @@ Do not mark a finding complete because code was changed or a PR merged. Update r
 
 **Decision:** Preserve the current `bhangun/andalus` endpoint. Do not rename it to `andalus-ai/andalus` merely for naming consistency. First inventory actual package versions, generated POMs, consumer usage and clean-repository resolution; then design a compatibility migration if needed.
 
-**Evidence limits:** No authenticated package inventory, historical artifact download, clean Maven resolution, Wayang consumer build or CI execution was performed for this correction. The empty GitHub Releases API response does not establish absence of tags or package versions. No POM, workflow, coordinate or production module changed.
+**Evidence limits:** The root POM and publication verifier were re-inspected on 2027-01-01, but no authenticated package inventory, historical artifact download, clean Maven resolution, Wayang consumer build or CI execution was performed for this correction. The empty GitHub Releases API response does not establish absence of tags or package versions. No POM, workflow, coordinate or production module changed.
