@@ -5,14 +5,14 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>tech.kayys.andalus</groupId>
     <artifactId>andalus-parent</artifactId>
-    <version>0.1.2-SNAPSHOT</version>
+    <version>0.1.3-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>andalus-parent</name>
     <description>andalus Agentic</description>
 
     <distributionManagement>
-        <!-- Publish release and snapshot artifacts to this repository's GitHub Packages endpoint. -->
+        <!-- Publish to the existing GitHub Packages owner; migration requires package inventory and consumer compatibility review. -->
         <repository>
             <id>github</id>
             <name>GitHub Packages — Andalus (Release)</name>

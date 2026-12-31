@@ -188,3 +188,124 @@ Before introducing a Runtime repository or resolver, complete the remaining impl
 ### Additional configuration-source security finding
 
 The repository's tracked `config/providers/cerebras.yaml` contains a credential-shaped value under the provider API-key property. This audit does not reproduce or validate that value. Treat it as exposed until the provider owner confirms otherwise: revoke/rotate it if active, replace the tracked value with a secret reference or non-secret example, and separately assess Git-history remediation. Do not use the file as a canonical digest input until the credential has been removed and a credential-free configuration schema is defined.
+
+
+## M1.20 concrete provider credential and configuration path audit (2026-12-31)
+
+This follow-up inspected the concrete provider adapter sources, CDI configuration mappings, service registrations, provider YAML files, and both secret SPI packages. Provider configuration is currently assembled inside provider adapters from multiple independent sources; the inspected code does not route these reads through either secret-provider SPI.
+
+### Concrete credential paths found
+
+| Provider adapter | Current configuration/credential path | Recovery and security consequence |
+|---|---|---|
+| Anthropic | CDI injects `AnthropicConfig` (`@ConfigMapping`); `getApiKey(CompletionRequest)` checks request metadata, mapped config, system property, then `ANTHROPIC_API_KEY`. | Secret selection is adapter-local and accepts generic request metadata. No observed secret lease or immutable deployment revision. |
+| Cerebras | `getApiKey(CompletionRequest)` checks request metadata, reads `./config/providers/cerebras.yaml` directly with a regex, then system property and `CEREBRAS_API_KEY`. | Bypasses the configuration registry and secret SPIs; reads a tracked configuration file containing a credential-shaped value. |
+| Gemini | `getApiKey(CompletionRequest)` checks request metadata, reads `./config/providers/gemini.yaml` directly with a regex, then `GEMINI_API_KEY` / `GOOGLE_API_KEY`. | Bypasses the configuration registry and secret SPIs; source precedence is embedded in the adapter. |
+| Mistral | `getApiKey(CompletionRequest)` checks request metadata, reads `./config/providers/mistral.yaml` directly with a regex, then system property and `MISTRAL_API_KEY`. | Bypasses the configuration registry and secret SPIs; source precedence is embedded in the adapter. |
+| OpenAI | `OpenAiCloudProvider.ensureInitialized` checks `OPENAI_API_KEY`, system property, request metadata, then a provider YAML file; stores the resulting raw value in an adapter-local map and `OpenAiConfig`. | Raw key is retained in mutable provider state; request metadata is accepted as a credential source; no observed secret lease or revision identity. |
+| Aqli local provider | Aqli provider adapter selects local gRPC/CLI runtime endpoints from environment/defaults; no cloud API key is needed by the inspected local transport. | Endpoint/runtime selection is configuration, but is not a cloud-provider secret or immutable deployment revision. |
+
+The provider implementations are registered through Java `ServiceLoader` descriptors and/or CDI application-scoped beans. The inspected service descriptors identify implementation classes only; they do not declare immutable tenant deployment records or secret references.
+
+### Secret SPI implementation and consumer inventory
+
+- The repository tree contains two distinct `SecretProvider` interfaces: execution API `resolveSecret(SecretId, SandboxContext)` and Harness `acquire(SecretRef, SecretAccessRequest)`.
+- No concrete implementation class or adapter for either interface was found in the tracked repository tree during this audit. This is a bounded source-tree finding, not a claim about external host applications or runtime-injected implementations.
+- The inspected provider adapters do not inject either interface. They read credentials from generic request metadata, MicroProfile/SmallRye config mappings, system properties, environment variables, or local YAML files.
+- Harness `SecretAccessRequest` contains only execution ID and purpose; `SecretRef` contains name and scope. The API does not itself carry tenant ID, principal/subject, authorization decision, or secret version. An implementation could consult external execution state, but that contract is not explicit or enforceable from the request alone.
+- Execution API `SandboxContext` does contain tenant and execution identifiers, but its `SecretProvider` returns a raw `Optional<String>` without lease expiry, close, or version semantics. It is not currently wired to the inspected provider adapters.
+- No concrete provider configuration persistence or tenant-scoped provider revision repository was found in the inspected source tree. Provider configuration classes are CDI mappings or adapter-local state; `config/providers/*.yaml` are filesystem inputs.
+
+### Decisions and required boundary
+
+1. Do not add another generic secret SPI. The existing APIs represent different security/lifecycle contracts and neither is wired into the provider adapters.
+2. Provider invocation must receive a resolved, tenant-authorized provider binding from the Runtime/host boundary. The binding should carry immutable deployment revision/digest and a short-lived secret lease/reference, not a raw API key inside generic `CompletionRequest.metadata`.
+3. Remove credentials from generic request metadata as a provider configuration mechanism. Treat request metadata as invocation data, not trusted secret configuration. Do not silently change provider behavior in this documentation-only audit.
+4. Provider config precedence must be explicit and owned by the host configuration boundary; provider adapters should not independently read arbitrary local paths or resolve tenant secrets from global environment/system properties.
+5. Runtime/host resolution must authorize tenant, principal, provider deployment and secret reference together, then issue a bounded lease. Lease expiry/close/cancellation must be tested. Secret bytes never enter checkpoint or canonical digest.
+6. Canonical provider deployment digests must use a versioned allow-list of non-secret normalized fields (endpoint, adapter/package identity, protocol and safe provider options). Secret references/version coordinates are separate metadata unless the secret system provides stable non-secret version identity.
+7. The exposed credential-shaped value in `config/providers/cerebras.yaml` remains a separate incident-remediation item: rotate/revoke if active, replace the value with a non-secret reference/example, and assess Git history.
+
+### Explicit non-goals
+
+- No changes to the portable Framework `Provider` SPI.
+- No implementation of a new provider repository, secret store, or registry in this audit.
+- No automatic fallback to environment/global credentials when an exact tenant deployment revision cannot be resolved.
+- No continuation restoration enablement; recovery remains fail-closed.
+
+
+## M1.21 Runtime provider-binding insertion-point audit (2026-12-31)
+
+The concrete execution paths were traced to identify where a tenant-authorized immutable provider deployment can be selected without changing the portable provider invocation SPI or creating a parallel provider registry.
+
+### Path A — agent execution / ReAct provider SPI
+
+1. The transport supplies a trusted `AgentCallerContext` to `AgentExecutionService.create(..., caller)`.
+2. `AgentExecutionService` validates the optional host agent revision, creates an `AgentToolExecutionContext` carrying tenant, principal type/ID, roles, permissions and execution budget, and separately collects all CDI `Provider` beans into a process-wide list.
+3. `DefaultAgentExecution.runAgentLoop` calls `ModelRouter.plan(..., providers)`, then takes `InferencePlan.selectedProvider()` as a live provider object.
+4. `DefaultAgentExecution` constructs the ReAct agent with that selected provider and the chosen model/execution identifiers.
+5. The active `ReActAgent.executeLoop` creates `ProviderInvocationContext` with provider ID, model ID, execution ID, a random per-call invocation ID and start time. It does not carry tenant, principal, provider deployment ID, configuration revision, digest, or secret reference.
+6. The provider's context-aware `streamChatCancellable` overload is backward-compatible and delegates to the legacy method by default. Provider implementations may ignore the context.
+
+**Consequence:** routing is performed against a global list of live CDI provider instances. The trusted tenant/principal context exists in Runtime but is not part of provider selection or provider configuration resolution. The invocation context records the provider/model selector, not the concrete tenant deployment that supplied the credentials and endpoint.
+
+### Path B — Harness inference runtime / provider bridge
+
+1. `InferenceRequest` contains an `InferencePlan`, input and generic attributes.
+2. `DefaultInferenceRuntime` selects an application-registered `InferenceProviderAdapter` by logical provider ID and model support.
+3. `AndalusInferenceProviderAdapter` maps the request into a legacy `CompletionRequest` and calls `InferenceProvider.generateAsync`.
+4. The bridge deliberately forwards only `andalus.*` keys from plan metadata and constraint attributes; it does not forward arbitrary `InferenceRequest.attributes` into provider metadata.
+5. The Quarkus producer composes CDI provider adapters globally and indexes them by provider ID. Plugin-owned instances are excluded from the global set and registered through the plugin resolver.
+
+**Consequence:** this is a separate provider execution pipeline with its own process-wide adapter registry. It has no tenant-aware deployment resolver or exact revision binding. The bridge's metadata allow-list is a useful boundary and should be preserved; do not broaden it to forward arbitrary attributes or credentials.
+
+### Safe insertion point and ownership decision
+
+For the primary ReAct execution path, the earliest trusted insertion point is in Runtime after `ModelRouter.plan(...)` has selected the logical provider and before `DefaultAgentExecution` constructs/starts the ReAct agent. At that point Runtime has both:
+
+- the trusted `AgentCallerContext` / `AgentToolExecutionContext` identity and authorization snapshot; and
+- the selected provider implementation identity plus selected model selector.
+
+The binding must be resolved against a tenant-scoped deployment authority and then attached to this one execution's provider adapter/binding. It must not be written into shared application-scoped provider instances, CDI global maps, request metadata, or thread-local state.
+
+The Framework `Provider` contract and `ProviderInvocationContext` should remain portable invocation abstractions. Do not put secret leases, tenant authorization services, persistence repositories, or Quarkus CDI dependencies into `framework/andalus-provider`. The Runtime can own the deployment resolver and a per-execution binding wrapper/adapter, provided the selected provider can consume the resolved non-secret configuration and short-lived secret lease without process-global mutation. That consumption seam is not currently present in the legacy provider SPI and must be designed explicitly before coding.
+
+### Required compatibility and lifecycle properties
+
+- Existing `ModelRouter` implementations remain selectors; they do not become tenant configuration authorities.
+- Preserve current CDI provider discovery and plugin ownership boundaries. Do not replace the provider registry or alter plugin lifecycle as part of this seam.
+- Keep the selected provider/model IDs as selectors and bind them to a separate immutable tenant deployment identity/revision/digest.
+- Resolve tenant/principal authorization and the secret reference together before dispatch. The provider binding is execution-scoped and immutable except for the bounded lease lifecycle.
+- A provider binding must close/release its lease on normal completion, synchronous dispatch failure, asynchronous failure, timeout, cancellation, interruption and pause-safe-point completion. It must not outlive its authorized execution window.
+- Retries/fallbacks must resolve a new exact binding for the chosen deployment; do not reuse a lease for a different provider/deployment or silently fall back to global credentials.
+- Keep Path B's namespaced metadata allow-list. If tenant-aware binding is added there later, it needs an explicit trusted runtime entry point and must not be inferred from generic request attributes.
+- Resume must resolve the same immutable provider deployment revision and reauthorize current access before any provider dispatch. If exact resolution fails, fail closed.
+
+### Decision
+
+Implement provider deployment resolution in Runtime, not in the Framework provider SPI or generic model catalog. The next implementation step is to define the smallest Runtime-owned immutable binding contract and its lifecycle/authorization tests, then adapt one provider execution path without breaking legacy providers. Do not migrate all provider plugins in one change; prove the contract with one additive adapter and retain existing compatibility overloads.
+
+No runtime behavior is changed by this source audit. Continuation restoration remains disabled / fail-closed.
+
+
+## M1.22 OpenAI Runtime provider invocation-credential seam (2026-12-31)
+
+The first concrete provider-side consumption seam is the Runtime-owned `runtime/andalus-runtime-provider` `OpenAiProvider`, not the separate application-scoped OpenAI inference plugin. The Runtime provider has constructor-fixed endpoint, model and API-key fields and sends requests through JDK `HttpClient`; it does not currently expose a per-invocation credential input.
+
+This change adds an additive `streamChatWithCredential(char[] ...)` entry point:
+
+- Existing constructors and `Provider.streamChat(...)` behavior remain unchanged.
+- The new entry point accepts a caller-owned, invocation-scoped character buffer and overwrites that buffer in a `finally` block on validation, request construction, transport, callback, and normal completion paths.
+- The per-call credential is not assigned to the provider's instance fields or shared configuration map.
+- The JDK HTTP header API requires a `String`; the temporary header value therefore cannot be explicitly zeroized. Its lifetime is bounded to the blocking stream invocation and it is not retained in provider instance state.
+- The caller remains responsible for acquiring and closing the governing secret lease. The buffer cleanup method is not itself a lease implementation or authorization boundary.
+
+Focused tests verify buffer clearing when credential validation or request URI construction fails.
+
+### Explicit boundary / remaining work
+
+This is a provider-side consumption primitive only. It does not resolve a tenant deployment, authorize a principal, acquire a secret lease, or connect the ReAct execution path to a binding resolver. It does not change the separate `OpenAiCloudProvider` inference plugin, whose mutable application-scoped configuration remains outside this first adapter proof.
+
+Before wiring Runtime resolution, the next implementation must establish a trusted per-invocation lease contract and ensure the provider stream's completion/cancellation controls lease closure. Endpoint and model selection also remain constructor-fixed in this provider; an immutable deployment binding must supply those values without mutating the shared instance.
+
+No fallback to environment credentials, request metadata, or a latest deployment is introduced by this change. Continuation restoration remains disabled / fail-closed.

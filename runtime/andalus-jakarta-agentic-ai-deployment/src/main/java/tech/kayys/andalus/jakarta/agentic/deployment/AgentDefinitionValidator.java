@@ -28,6 +28,7 @@ final class AgentDefinitionValidator {
 
     private static final DotName AGENT = DotName.createSimple("jakarta.ai.agent.Agent");
     private static final DotName TRIGGER = DotName.createSimple("jakarta.ai.agent.Trigger");
+    private static final DotName OBSERVES = DotName.createSimple("jakarta.enterprise.event.Observes");
     private static final DotName DECISION = DotName.createSimple("jakarta.ai.agent.Decision");
     private static final DotName ACTION = DotName.createSimple("jakarta.ai.agent.Action");
     private static final DotName OUTCOME = DotName.createSimple("jakarta.ai.agent.Outcome");
@@ -103,7 +104,7 @@ final class AgentDefinitionValidator {
                 MethodInfo trigger = triggers.get(0);
                 descriptors.add(new AgentDescriptor(
                         agentClass.name().toString(),
-                        trigger.name(),
+                        trigger,
                         trigger.parameterType(0)));
             }
         }
@@ -277,6 +278,10 @@ final class AgentDefinitionValidator {
         if (phases.contains(TRIGGER) && method.parametersCount() != 1) {
             errors.add(location + ": @Trigger must declare exactly one event parameter");
         }
+        if (phases.contains(TRIGGER) && method.parametersCount() == 1
+                && method.parameterAnnotations(0).stream().anyMatch(annotation -> OBSERVES.equals(annotation.name()))) {
+            errors.add(location + ": explicit @Observes on @Trigger is not supported by this Quarkus observer adapter yet");
+        }
         if ((phases.contains(OUTCOME) || phases.contains(ON_EXCEPTION))
                 && method.returnType().kind() != Type.Kind.VOID) {
             errors.add(location + ": @" + (phases.contains(OUTCOME) ? "Outcome" : "OnException")
@@ -330,7 +335,11 @@ final class AgentDefinitionValidator {
         return false;
     }
 
-    record AgentDescriptor(String className, String triggerMethodName, Type triggerEventType) {
+    record AgentDescriptor(String className, MethodInfo triggerMethod, Type triggerEventType) {
+        String triggerMethodName() {
+            return triggerMethod.name();
+        }
+
         String triggerEventTypeName() {
             return triggerEventType.name().toString();
         }

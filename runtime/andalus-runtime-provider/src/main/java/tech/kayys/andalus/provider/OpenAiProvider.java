@@ -46,7 +46,52 @@ public final class OpenAiProvider implements Provider {
             int maxTokens,
             Consumer<StreamEvent> onEvent
     ) throws IOException, InterruptedException {
+        streamChatWithApiKey(apiKey, messages, systemPrompt, tools, temperature, maxTokens, onEvent);
+    }
 
+    /**
+     * Streams one invocation using a short-lived credential supplied by the Runtime.
+     *
+     * <p>Ownership of {@code credential} transfers to this method. The caller-owned
+     * character buffer is overwritten on every exit path, including request-build,
+     * transport, and callback failures. The JDK HTTP header API requires a String,
+     * so the temporary header value cannot be explicitly zeroized; it remains scoped
+     * to this blocking invocation and is not retained in provider instance state.</p>
+     *
+     * <p>The caller remains responsible for closing the secret lease that produced
+     * this buffer. Invoke this method on a cancellable worker and keep the lease open
+     * until the returned stream operation has terminated.</p>
+     */
+    public void streamChatWithCredential(
+            char[] credential,
+            List<ChatMessage> messages,
+            String systemPrompt,
+            List<ToolSpec> tools,
+            double temperature,
+            int maxTokens,
+            Consumer<StreamEvent> onEvent
+    ) throws IOException, InterruptedException {
+        java.util.Objects.requireNonNull(credential, "credential is required");
+        try {
+            String value = new String(credential);
+            if (value.isBlank()) {
+                throw new IllegalArgumentException("A non-empty invocation credential is required.");
+            }
+            streamChatWithApiKey(value, messages, systemPrompt, tools, temperature, maxTokens, onEvent);
+        } finally {
+            java.util.Arrays.fill(credential, '\0');
+        }
+    }
+
+    private void streamChatWithApiKey(
+            String invocationApiKey,
+            List<ChatMessage> messages,
+            String systemPrompt,
+            List<ToolSpec> tools,
+            double temperature,
+            int maxTokens,
+            Consumer<StreamEvent> onEvent
+    ) throws IOException, InterruptedException {
         JsonValue body = buildRequestBody(messages, systemPrompt, tools, temperature, maxTokens);
 
         HttpRequest.Builder builder = HttpRequest.newBuilder()
@@ -56,8 +101,8 @@ public final class OpenAiProvider implements Provider {
                 .timeout(Duration.ofMinutes(5))
                 .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)));
 
-        if (apiKey != null && !apiKey.isBlank()) {
-            builder.header("authorization", "Bearer " + apiKey);
+        if (invocationApiKey != null && !invocationApiKey.isBlank()) {
+            builder.header("authorization", "Bearer " + invocationApiKey);
         }
 
         HttpResponse<InputStream> response = http.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
