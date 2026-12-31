@@ -13,6 +13,7 @@ import jakarta.ai.agent.Decision;
 import jakarta.ai.agent.OnException;
 import jakarta.ai.agent.Outcome;
 import jakarta.ai.agent.Trigger;
+import jakarta.enterprise.event.Observes;
 import jakarta.annotation.Priority;
 
 import org.jboss.jandex.Index;
@@ -94,6 +95,18 @@ class AgentDefinitionValidatorTest {
 
         assertTrue(failure.getMessage().contains("every @Decision/@Action method"));
         assertTrue(failure.getMessage().contains("implicitAction"));
+    }
+
+
+    @Test
+    void rejectsExplicitObservesUntilNativeObserverCanBeSuppressed() throws IOException {
+        Index index = Index.of(ExplicitObservesTriggerAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("explicit @Observes on @Trigger is not supported"));
     }
 
     @Test
@@ -314,6 +327,14 @@ class AgentDefinitionValidatorTest {
     static class ParameterizedEventAgent {
         @Trigger
         void onEvent(List<String> event) {
+        }
+    }
+
+
+    @Agent
+    static class ExplicitObservesTriggerAgent {
+        @Trigger
+        void onEvent(@Observes String event) {
         }
     }
 

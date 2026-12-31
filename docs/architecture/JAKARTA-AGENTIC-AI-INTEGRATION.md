@@ -1,9 +1,9 @@
 # Jakarta Agentic AI integration audit and roadmap
 
-**Status:** accepted architectural direction; workflow-scope and build-time agent-discovery prototypes added; CI verification pending  
-**Date:** 2026-12-30  
+**Status:** accepted architectural direction; workflow-scope and build-time discovery verified on main; synthetic trigger observer increment under verification in PR  
+**Date:** 2027-01-01  
 **Target:** `andalus-ai/andalus`  
-**Baseline inspected:** `main` at `6df505127984559854dec264db4f7f9221aa7a48`  
+**Baseline inspected:** `main` at `30c5cd75b4549b85c60213bcadee8b6097764a96`  
 **Java / Quarkus baseline:** Java 25 / Quarkus 4.0.2.1
 
 ## 1. Decision
@@ -260,9 +260,9 @@ The first additive implementation has now been added to the audit branch:
 - Maven Surefire 3.6.1 pinned in both extension modules so JUnit 5 execution does not depend on Maven's legacy default lifecycle plugin version.
 - Module README and Jakarta-specific repository engineering guardrails.
 
-**Important limitation:** this is only the CDI scope foundation. The scope is intentionally thread-confined and synchronous, consistent with the RC1 event-triggered execution model. It is not yet connected to a Jakarta lifecycle dispatcher, and no `@Agent` discovery, trigger observer registration, lifecycle runner, LLM facade, or Jakarta TCK run is claimed. The Quarkus augmentation test is now present but has not yet been executed. The activation controller must be called by the future lifecycle dispatcher; merely registering a CDI scope does not activate it.
+**Important limitation:** this remains an incremental prototype, not a complete Jakarta Agentic AI implementation. Build-time `@Agent` discovery and structural validation are merged. This PR adds synthetic CDI trigger observers for trigger parameters without an explicit CDI `@Observes` annotation; explicit `@Observes` is rejected at augmentation for now to prevent duplicate dispatch while the native observer transformation path is unresolved. The synthetic observer uses an ArC-generated method invoker and activates `@WorkflowScoped` around the call. The sequential lifecycle runner, full parameter resolution, LLM facade, async context propagation and Jakarta TCK are not implemented or claimed. The current main CI baseline passed the focused extension verification before this PR; this PR's observer changes still require their own CI run.
 
-The implementation deliberately avoids hand-maintaining Quarkus-generated build-step metadata. Quarkus extension tooling must generate the extension descriptors/indexes during build. The repository CI now has a focused Maven gate for these modules; the current branch has no reported workflow run yet, so this gate is configured but not verified as passing.
+The implementation deliberately avoids hand-maintaining Quarkus-generated build-step metadata. Quarkus extension tooling must generate the extension descriptors/indexes during build. The focused Maven gate is configured in `.github/workflows/jakarta-agentic-ai.yml`. The current main commit `30c5cd75b4549b85c60213bcadee8b6097764a96` passed the full CI workflow, including the Jakarta extension verification step (run 52858295858); the observer increment in this PR is awaiting its own result.
 
 ## 10. Current status
 
@@ -275,15 +275,15 @@ The implementation deliberately avoids hand-maintaining Quarkus-generated build-
 | Workflow / Gamelan boundary | Verified |
 | Quarkus CDI extension constraint | Verified |
 | Canonical inference dispatch contract | Identified; model-plan and conversation mapping remain open |
-| Quarkus custom context source prototype | Added; compilation/augmentation verification pending |
-| Trigger observer prototype | Not started |
-| Extension runtime/deployment modules | Added to reactor; build verification pending |
-| Focused workflow-scope unit tests | Added; execution pending CI |
-| Quarkus augmentation test | Added with QuarkusExtensionTest; execution pending CI |
+| Quarkus custom context | Implemented; main CI focused extension gate passed |
+| Synthetic trigger observer prototype | Added in this PR for unannotated trigger parameters; PR CI pending |
+| Extension runtime/deployment modules | Added to reactor; main CI focused verification passed |
+| Focused workflow-scope unit tests | Added and executed successfully in main CI |
+| Quarkus augmentation test | Added with QuarkusExtensionTest and passed in main CI |
 | TCK execution | Not run |
 | Compatibility claim | Not made |
 
-The implementation tranche adds two optional runtime modules and focused scope code/tests. Existing modules, public coordinates and native behavior are preserved. The code has not yet been compiled or run; do not treat the prototype as production-ready or TCK-compatible until the validation gates pass.
+The implementation tranche adds two optional runtime modules and focused scope code/tests. Existing modules, public coordinates and native behavior are preserved. The merged scope/discovery baseline has passed the focused extension verification on main; the synthetic observer increment remains unverified until this PR's focused workflow completes. Do not treat the prototype as production-ready or TCK-compatible until the full lifecycle and TCK gates pass.
 
 
 ## 9. Incremental implementation status — 2026-12-30
@@ -298,7 +298,7 @@ The optional extension now contains the following implementation increments:
 | Structural declaration validation | Implemented in an open PR | Trigger cardinality, outcome cardinality, phase annotation exclusivity, trigger parameter count, static phase methods, and void-only outcome/exception methods are checked. |
 | Inherited phase methods | Implemented in an open PR | Superclass methods are collected; unannotated overrides suppress inherited phase annotations. |
 | Agent metadata handoff | Implemented in an open PR | Internal `AgentDefinitionBuildItem` exposes agent class, trigger method, and event type to later deployment steps. |
-| Synthetic CDI trigger observers | Not implemented | Requires a separate Quarkus bytecode-generation / observer-registration increment. |
+| Synthetic CDI trigger observers | Implemented in this PR for unannotated trigger parameters | Uses ArC observer registration and generated method invokers; explicit CDI `@Observes` parameters are rejected pending native-observer transformation. PR CI pending. |
 | Lifecycle phase runner | Not implemented | No trigger-to-outcome invocation or parameter resolution is active. |
 | Full method contract validation | Not implemented | Complete exception hierarchy resolution for external/unindexed types, all parameter resolution rules, return-type rules, sorted execution-plan generation, and Jakarta Validation integration remain open. The first `@OnException` parameter is now checked where its Throwable ancestry can be proven from the index or the known JDK hierarchy table. Decision/Action ordering consistency is now validated at augmentation. |
 | Jakarta LLM facade | Not implemented | Must use explicit Andalus inference planning, JSON-B conversion, and workflow-isolated conversation state. |
@@ -327,7 +327,7 @@ The branch adds Jandex unit tests for discovery, cardinality, phase exclusivity,
 ./mvnw -B -ntp -Pci -pl runtime/andalus-jakarta-agentic-ai-deployment -am verify
 ```
 
-No successful Maven or CI result is claimed until that command completes successfully on GitHub Actions. Keep the extension optional and do not merge based solely on a mergeable PR state.
+The current main commit passed this focused command as part of CI run 52858295858. The synthetic observer changes in the current PR must pass the same gate before merge. Keep the extension optional and do not merge based solely on a mergeable PR state.
 
 
 ## 11. JAI-2 ordering validation increment
