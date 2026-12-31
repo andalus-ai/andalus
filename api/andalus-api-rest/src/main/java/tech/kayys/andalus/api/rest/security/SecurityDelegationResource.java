@@ -164,7 +164,7 @@ public class SecurityDelegationResource {
     public Response status() {
         return Response.ok(Map.of(
                 "security", "Andalus Multi-Tenant Attenuated Security",
-                "version", "0.1.3",
+                "version", "0.0.1",
                 "delegationEnabled", true
         )).build();
     }
