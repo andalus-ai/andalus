@@ -23,7 +23,10 @@ class WorkflowScopeQuarkusExtensionTest {
 
     @RegisterExtension
     static final QuarkusExtensionTest quarkus = new QuarkusExtensionTest()
-            .withApplicationRoot(jar -> jar.addClasses(WorkflowScopedTestBean.class, DiscoveredAgentTestBean.class));
+            .withApplicationRoot(jar -> jar.addClasses(
+                    WorkflowScopedTestBean.class,
+                    DiscoveredAgentTestBean.class,
+                    TriggerEventEmitter.class));
 
     @Test
     void registersNormalScopeAndIsolatesEachWorkflowActivation() {
@@ -54,4 +57,20 @@ class WorkflowScopeQuarkusExtensionTest {
             assertNotEquals(outerInstanceId, bean.get().instanceId());
         }
     }
+    @Test
+    void syntheticTriggerObserverActivatesAnIsolatedWorkflowScope() {
+        DiscoveredAgentTestBean.reset();
+        TriggerEventEmitter emitter = CDI.current().select(TriggerEventEmitter.class).get();
+
+        emitter.fire("first-event");
+        assertEquals("first-event", DiscoveredAgentTestBean.lastEvent());
+        UUID firstWorkflowInstance = DiscoveredAgentTestBean.lastWorkflowInstance();
+
+        emitter.fire("second-event");
+        assertEquals("second-event", DiscoveredAgentTestBean.lastEvent());
+        UUID secondWorkflowInstance = DiscoveredAgentTestBean.lastWorkflowInstance();
+
+        assertNotEquals(firstWorkflowInstance, secondWorkflowInstance);
+    }
+
 }

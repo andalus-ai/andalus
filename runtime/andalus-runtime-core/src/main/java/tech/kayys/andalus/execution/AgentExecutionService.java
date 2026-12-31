@@ -232,8 +232,7 @@ public class AgentExecutionService {
 
         java.util.Optional<AgentContext> contextOpt =
                 resolveResumeContext(lifecycleCheckpoint,
-                        trustedCaller.principalType() == AgentCallerContext.PrincipalType.ANONYMOUS
-                                && trustedCaller.tenantId() == null ? checkpointStore : null,
+                        legacyFallbackStore(trustedCaller, checkpointStore),
                         executionId);
         if (contextOpt.isEmpty()) {
             throw new IllegalArgumentException("Execution not found: " + executionId);
@@ -311,6 +310,17 @@ public class AgentExecutionService {
 
 
     /**
+     * The legacy AgentContext store is a tenantless compatibility path. It is
+     * available only to anonymous callers without a tenant claim; authenticated
+     * or tenant-scoped callers must use the lifecycle store's tenant partition.
+     */
+    static CheckpointStore legacyFallbackStore(AgentCallerContext caller, CheckpointStore legacyStore) {
+        java.util.Objects.requireNonNull(caller, "caller");
+        return caller.principalType() == AgentCallerContext.PrincipalType.ANONYMOUS
+                && caller.tenantId() == null ? legacyStore : null;
+    }
+
+    /**
      * Resolves the recovery context with the lifecycle checkpoint as the
      * authoritative source. The legacy AgentContext store is consulted only
      * when no lifecycle checkpoint exists, preserving the migration fallback.
@@ -361,7 +371,7 @@ public class AgentExecutionService {
         }
     }
 
-    private static String checkpointTenantScope(AgentCallerContext caller) {
+    static String checkpointTenantScope(AgentCallerContext caller) {
         if (caller.tenantId() != null && !caller.tenantId().isBlank()) {
             if (ExecutionCheckpointStore.LEGACY_TENANT_ID.equals(caller.tenantId())) {
                 throw new SecurityException("The reserved legacy checkpoint namespace is not a caller tenant");

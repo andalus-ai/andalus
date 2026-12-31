@@ -843,3 +843,33 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Never commit provider API keys, passwords, tokens, private keys, or other secret values in provider YAML/JSON/properties, plugin manifests, examples, tests, or documentation. Use governed secret references and resolve them only at execution time.
 - When a tracked provider configuration contains a credential-shaped value, do not repeat it in reports or logs. Treat it as exposed pending owner verification; rotate/revoke if active, replace the tracked value with a non-secret reference/example, and separately assess Git-history remediation.
 - Exclude secret values from provider deployment canonical digests, snapshots, model metadata, and audit output. Do not compute a recovery digest from an unreviewed configuration file.
+
+
+## Provider adapter credential-boundary guardrails
+
+- Provider adapters must not treat generic `CompletionRequest.metadata` as a trusted API-key/credential channel. Invocation metadata is not provider deployment configuration.
+- Provider adapters must not independently read `./config/providers/*.yaml`, system properties, or process-global environment variables to resolve tenant credentials. Resolve a tenant-authorized provider binding at the Runtime/host boundary.
+- Do not wire a second secret SPI or conflate the raw-string Execution API `SecretProvider` with the lease-based Harness `SecretProvider`. Audit existing consumers and lifecycle guarantees before designing an adapter.
+- A secret request must be bound to tenant, principal/subject, execution, provider deployment, purpose, and secret reference/version; authorization must be re-evaluated at use time. The current Harness request contract does not express all of these coordinates by itself.
+- Keep raw secret values out of request metadata, provider configuration digests, continuation checkpoints, logs, traces, and error messages. Use bounded leases and close them on success, failure, timeout, and cancellation.
+- If an exact provider deployment revision or authorized secret lease is unavailable, fail closed; never substitute a global environment credential or latest provider configuration.
+
+
+## Runtime provider-binding architecture guardrails
+
+- Resolve tenant-scoped provider deployment bindings only after trusted caller identity is established and a logical provider/model has been selected, but before provider dispatch.
+- Do not route tenants by mutating shared application-scoped provider beans or global CDI provider maps. A binding is immutable and execution-scoped.
+- Keep tenant/principal authorization, provider deployment persistence, secret leases and Quarkus composition in Runtime/host-owned modules; do not add these dependencies to the portable Framework `Provider` SPI.
+- Keep `ProviderInvocationContext` a portable per-call identity. Do not place raw credentials, secret leases, persistence handles or authorization services in it.
+- Preserve existing provider discovery, plugin ownership, ModelRouter selection, and legacy Provider overloads. Add a compatibility adapter/capability only after proving how the resolved endpoint/configuration and lease reach provider implementations without shared mutable state.
+- Preserve the Harness inference bridge's `andalus.*` metadata allow-list; never forward arbitrary request attributes or credential values.
+- Test lease release on success, failure, timeout, cancellation, interruption and pause; reauthorize and resolve the exact deployment revision on resume; fail closed on missing/mismatched revisions.
+
+
+## Invocation-scoped provider credential consumption
+
+- For provider transports that support per-invocation credentials, pass a short-lived caller-owned buffer into the invocation; do not write it into an application-scoped provider field, global configuration map, request metadata, or checkpoint.
+- Clear caller-owned credential buffers in a `finally` block on every exit path. Be explicit that APIs requiring immutable `String` headers cannot guarantee in-memory zeroization of the temporary header value.
+- The code that consumes a credential buffer does not replace the secret lease: the trusted Runtime caller must retain and close the lease only after the provider stream has terminated, including cancellation and failure paths.
+- Do not treat a provider-side per-call credential method as tenant authorization or deployment resolution. Bind tenant, principal, execution, exact provider deployment revision, endpoint/model selection, and secret reference through a trusted Runtime boundary before dispatch.
+- Preserve existing provider constructors and legacy `Provider` methods when introducing invocation-scoped credential consumption. Do not migrate the separate application-scoped inference plugin implicitly.

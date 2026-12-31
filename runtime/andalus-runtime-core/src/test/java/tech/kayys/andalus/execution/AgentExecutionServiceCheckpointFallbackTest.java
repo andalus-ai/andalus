@@ -1,5 +1,7 @@
 package tech.kayys.andalus.execution;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -45,6 +47,48 @@ class AgentExecutionServiceCheckpointFallbackTest {
                 Optional.empty(), legacyStore, executionId);
 
         assertSame(legacyContext, resolved.orElseThrow());
+    }
+
+    @Test
+    void legacyFallbackIsAvailableOnlyToAnonymousTenantlessCallers() {
+        InMemoryCheckpointStore legacyStore = new InMemoryCheckpointStore();
+
+        assertSame(legacyStore, AgentExecutionService.legacyFallbackStore(
+                AgentCallerContext.anonymous(null), legacyStore));
+        assertNull(AgentExecutionService.legacyFallbackStore(
+                AgentCallerContext.anonymous("tenant-a"), legacyStore));
+        assertNull(AgentExecutionService.legacyFallbackStore(
+                AgentCallerContext.user("tenant-a", "user-a", java.util.Set.of(), java.util.Set.of()),
+                legacyStore));
+        assertNull(AgentExecutionService.legacyFallbackStore(
+                AgentCallerContext.user(null, "user-a", java.util.Set.of(), java.util.Set.of()),
+                legacyStore));
+    }
+
+    @Test
+    void authenticatedCallersWithoutTenantCannotResolveCheckpointScope() {
+        org.junit.jupiter.api.Assertions.assertThrows(
+                SecurityException.class,
+                () -> AgentExecutionService.checkpointTenantScope(
+                        AgentCallerContext.user(null, "user-a", java.util.Set.of(), java.util.Set.of())));
+    }
+
+    @Test
+    void reservedLegacyNamespaceCannotBeClaimedAsCallerTenant() {
+        org.junit.jupiter.api.Assertions.assertThrows(
+                SecurityException.class,
+                () -> AgentExecutionService.checkpointTenantScope(
+                        AgentCallerContext.user(
+                                ExecutionCheckpointStore.LEGACY_TENANT_ID,
+                                "user-a",
+                                java.util.Set.of(),
+                                java.util.Set.of())));
+    }
+
+    @Test
+    void authenticatedCallerUsesItsVerifiedTenantAsCheckpointScope() {
+        assertEquals("tenant-a", AgentExecutionService.checkpointTenantScope(
+                AgentCallerContext.user("tenant-a", "user-a", java.util.Set.of(), java.util.Set.of())));
     }
 
     @Test
