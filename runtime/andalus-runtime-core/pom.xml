@@ -7,7 +7,7 @@
     <parent>
         <groupId>tech.kayys.andalus</groupId>
         <artifactId>andalus-parent</artifactId>
-        <version>0.1.2-SNAPSHOT</version>
+        <version>0.1.2</version>
         <relativePath>../../pom.xml</relativePath>
     </parent>
 
@@ -166,7 +166,7 @@
     <dependency>
       <groupId>tech.kayys.andalus</groupId>
       <artifactId>andalus-anp</artifactId>
-      <version>0.1.2-SNAPSHOT</version>
+      <version>0.1.2</version>
     </dependency>
 
     <!-- JDBC test database; production database drivers remain application-owned. -->
