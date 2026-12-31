@@ -103,7 +103,7 @@ final class AgentDefinitionValidator {
                 MethodInfo trigger = triggers.get(0);
                 descriptors.add(new AgentDescriptor(
                         agentClass.name().toString(),
-                        trigger.name(),
+                        trigger,
                         trigger.parameterType(0)));
             }
         }
@@ -330,7 +330,11 @@ final class AgentDefinitionValidator {
         return false;
     }
 
-    record AgentDescriptor(String className, String triggerMethodName, Type triggerEventType) {
+    record AgentDescriptor(String className, MethodInfo triggerMethod, Type triggerEventType) {
+        String triggerMethodName() {
+            return triggerMethod.name();
+        }
+
         String triggerEventTypeName() {
             return triggerEventType.name().toString();
         }
