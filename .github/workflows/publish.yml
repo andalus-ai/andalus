@@ -156,15 +156,18 @@ jobs:
             -Pgamelan.publish.enabled=true \
             -Pgamelan.version=1.0.0-SNAPSHOT
 
+      # ── Optional: Set a release version if triggered manually ──────────────
       - name: Set Release Version
         if: ${{ inputs.release_version != '' }}
         run: |
           echo "Setting release version to ${{ inputs.release_version }}"
           ./mvnw versions:set -DnewVersion=${{ inputs.release_version }} -DgenerateBackupPoms=false -q
 
+      # ── Build Framework and Runtime from the unified root reactor ───────────
       - name: Build all modules
         run: ./mvnw clean package -DskipTests -Pci -q
 
+      # ── Deploy to GitHub Packages ───────────────────────────────────────────
       - name: Deploy to GitHub Packages
         run: |
           ./mvnw deploy \
@@ -175,6 +178,7 @@ jobs:
           MAVEN_PUBLISH_USERNAME: ${{ vars.MAVEN_PUBLISH_USERNAME }}
           MAVEN_PUBLISH_TOKEN: ${{ secrets.MAVEN_PUBLISH_TOKEN }}
 
+      # ── Tag a release commit if a specific version was provided ───────────
       - name: Tag Release
         if: ${{ inputs.release_version != '' }}
         run: |
@@ -183,3 +187,5 @@ jobs:
           git commit -am "chore: release ${{ inputs.release_version }} [skip ci]" || true
           git tag "v${{ inputs.release_version }}"
           git push origin "v${{ inputs.release_version }}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
