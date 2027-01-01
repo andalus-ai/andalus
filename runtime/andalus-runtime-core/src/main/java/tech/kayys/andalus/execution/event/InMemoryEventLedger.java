@@ -89,7 +89,7 @@ public class InMemoryEventLedger implements EventLedger {
             throw new IllegalArgumentException("Execution-history cursor is beyond the current append position");
         }
         int start = Math.toIntExact(offset);
-        int end = Math.min(snapshot.size(), start + limit);
+        int end = (int) Math.min(snapshot.size(), (long) start + limit);
         List<ExecutionEvent> events = List.copyOf(snapshot.subList(start, end));
         boolean hasMore = end < snapshot.size();
         return new ExecutionEventPage(events, hasMore ? ExecutionEventCursor.encode(end) : null);
