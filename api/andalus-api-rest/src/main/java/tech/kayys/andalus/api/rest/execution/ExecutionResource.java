@@ -15,8 +15,8 @@ import tech.kayys.andalus.execution.ExecutionStatus;
 import java.util.Map;
 
 /**
- * REST surface for execution lifecycle queries, controls, and recovery.
- * These operations remain fail-closed until they share the runtime execution authority.
+ * REST surface for tenant-scoped live execution status and cooperative controls.
+ * History and recovery remain unavailable until their durable authorities are integrated.
  */
 @Authenticated
 @Path("/api/v1/executions")
