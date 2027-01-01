@@ -568,3 +568,18 @@ runtime instances. `created_at` is retained as checkpoint metadata, not used
 to infer append order. Checkpoint rows are append-only until the execution is
 explicitly deleted. Validate the migration and readiness probe against the
 production PostgreSQL version and deployment migration process before rollout.
+
+
+## Durable tenant-scoped execution event ledger
+
+The PostgreSQL event ledger is opt-in. Set the Quarkus build-time property:
+
+```properties
+andalus.execution.event-ledger=postgres
+```
+
+Apply `V20270101_01__tenant_scoped_execution_event_ledger.sql` with the deployment's migration runner before starting the application. The runtime does not create or repair this schema. The `execution-event-ledger` readiness check performs a read-only schema query and remains DOWN when the table is unavailable. The in-memory ledger remains the default when the property is absent; it is process-local and not durable.
+
+The PostgreSQL adapter scopes every query and mutation by tenant and execution. It serializes writes for an execution with a transaction-scoped PostgreSQL advisory lock, then uses the database identity column as the append-order cursor. Caller-supplied event sequence values are retained as event metadata, not used to order persisted history. Event IDs are idempotency keys: an exact replay is accepted, while reuse with different event content is rejected. Payloads are stored as JSONB. The adapter refuses to take ownership of a connection already participating in a host-managed transaction.
+
+This ledger is a durable event sink, not yet an atomic transaction with the runtime's in-memory state transition or checkpoint write. A process failure can therefore leave a committed lifecycle mutation without its corresponding event, or vice versa. Do not treat it as a complete transactional outbox or enable REST history/recovery solely because this adapter is configured. Validate PostgreSQL migration, concurrency, backup/retention, and readiness behavior in the deployment environment before production use.
