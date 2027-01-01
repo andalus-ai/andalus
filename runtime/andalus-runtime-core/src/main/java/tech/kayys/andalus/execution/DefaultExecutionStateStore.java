@@ -108,7 +108,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         if (eventLedger != null) {
             ExecutionEventType eventType = mapPhaseToEvent(phase);
             if (eventType != null) {
-                eventLedger.record(tenantId, ExecutionEvent.of(
+                recordEvent(ExecutionEvent.of(
                         executionId,
                         eventSeq.getAndIncrement(),
                         eventType,
@@ -299,7 +299,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
 
         if (eventLedger != null) {
             try {
-                eventLedger.record(tenantId, ExecutionEvent.of(
+                recordEvent(ExecutionEvent.of(
                         executionId,
                         eventSeq.getAndIncrement(),
                         ExecutionEventType.CHECKPOINT_CREATED,
@@ -420,7 +420,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         if (eventLedger == null || checkpoint == null) {
             return;
         }
-        eventLedger.record(tenantId, ExecutionEvent.of(
+        recordEvent(ExecutionEvent.of(
                 executionId,
                 eventSeq.getAndIncrement(),
                 ExecutionEventType.CHECKPOINT_CREATED,
@@ -472,7 +472,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         });
 
         if (transitioned[0] && eventLedger != null) {
-            eventLedger.record(tenantId, ExecutionEvent.of(
+            recordEvent(ExecutionEvent.of(
                     executionId,
                     eventSeq.getAndIncrement(),
                     ExecutionEventType.EXECUTION_COMPLETED,
@@ -525,7 +525,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         });
 
         if (transitioned[0] && eventLedger != null) {
-            eventLedger.record(tenantId, ExecutionEvent.of(
+            recordEvent(ExecutionEvent.of(
                     executionId,
                     eventSeq.getAndIncrement(),
                     ExecutionEventType.EXECUTION_FAILED,
@@ -627,13 +627,29 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         };
 
         if (eventType != null) {
-            eventLedger.record(tenantId, ExecutionEvent.of(
+            recordEvent(ExecutionEvent.of(
                     executionId,
                     eventSeq.getAndIncrement(),
                     eventType,
                     to.name(),
                     Map.of("from", from != null ? from.name() : "null", "to", to.name())
             ));
+        }
+    }
+
+
+    /**
+     * Preserve the legacy tenantless API for compatibility constructors.
+     * Explicit tenant IDs always use the tenant-aware contract.
+     */
+    private void recordEvent(ExecutionEvent event) {
+        if (eventLedger == null || event == null) {
+            return;
+        }
+        if (ExecutionCheckpointStore.LEGACY_TENANT_ID.equals(tenantId)) {
+            eventLedger.record(event);
+        } else {
+            eventLedger.record(tenantId, event);
         }
     }
 
