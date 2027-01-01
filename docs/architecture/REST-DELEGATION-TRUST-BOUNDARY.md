@@ -36,6 +36,12 @@ The current `ExecutionRecoveryCoordinator` tenant-scoped methods still fail clos
 
 The REST resource maps an unsupported tenant-scoped operation to a service-unavailable response. The resource unit tests assert that the default legacy recovery coordinator cannot serve tenant-scoped operations. A production recovery implementation requires an end-to-end tenant-aware contract across checkpoint storage, attempt storage, durable execution state, leases/fencing, recovery plans and the coordinator.
 
+### Tenant-bound recovery plan contract
+
+Tenant-scoped recovery assessment and planning now preserve the authenticated tenant in both immutable RecoveryAssessment and RecoveryPlan values. Their legacy constructors remain source-compatible and create explicitly unscoped values. Tenant-scoped planning rejects an unscoped assessment or an assessment whose tenant differs from the authenticated caller, including when checkpoint IDs and sequence numbers collide across tenants. Tenant-scoped execution rejects an unscoped plan or a plan whose tenant differs from the authenticated caller before invoking the recovery manager.
+
+The Framework RecoveryManager exposes a tenant-scoped recovery method whose default is fail-closed. The current DefaultRecoveryManager does not yet implement it. This is deliberate: attempt storage, durable execution state and lease/fencing operations still use execution-ID-only contracts. Carrying tenant identity in a plan prevents plan replay across tenants, but does not by itself make those underlying stores tenant-safe.
+
 ## Deployment requirements and limitations
 
 - `quarkus-security` and `@Authenticated` do not themselves authenticate requests. A deployment must configure a trusted authentication mechanism (for example, OIDC/JWT or a gateway identity integration) and map verified tenant, role and permission claims into `SecurityIdentity`.

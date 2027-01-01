@@ -810,6 +810,16 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Authenticated callers without a tenant scope must not fall back to the legacy namespace or the unscoped AgentContext checkpoint store.
 - Preserve tenant identity in AgentContext and verify it against the storage scope when decoding tenant-owned checkpoints.
 - Existing rows are migrated to the reserved legacy namespace. Never backfill ownership by trusting tenantId embedded in historical JSONB payloads.
+## Tenant-bound recovery plans and execution ownership
+
+- A recovery assessment and plan created from an authenticated tenant-scoped request must carry that verified tenant ID as an immutable coordinate. Never reconstruct it from checkpoint payloads, execution metadata, or caller-supplied headers.
+- Tenant-scoped planning must reject a legacy unscoped assessment or an assessment whose tenant differs from the authenticated caller, even when execution/checkpoint IDs and sequence numbers collide across tenants.
+- The tenant-scoped recovery execution entry point must reject unscoped plans and plans whose tenant differs from the authenticated caller before invoking any recovery manager or store.
+- Keep legacy single-tenant RecoveryPlan construction source-compatible, but do not allow legacy unscoped plans to enter tenant-scoped recovery methods.
+- Tenant identity on the plan is necessary but not sufficient: checkpoint, attempt/lineage, durable execution state, lease acquisition/validation/renewal/release, fencing generation, and recovery execution must all enforce the same tenant at their authoritative persistence boundary.
+- Tenant-scoped recovery manager SPI defaults must fail closed. Never implement a tenant-scoped facade by delegating to execution-ID-only methods.
+- Do not enable durable tenant-scoped recovery until adapters provide composite tenant/execution keys, tenant predicates and uniqueness, tenant-bound lease/fencing scope, and cross-tenant plus crash/concurrency integration tests. In-memory isolation is not evidence of durable isolation.
+
 ## Provider invocation lifecycle evidence
 
 - Keep provider-call identity distinct from enclosing agent invocation and execution IDs.

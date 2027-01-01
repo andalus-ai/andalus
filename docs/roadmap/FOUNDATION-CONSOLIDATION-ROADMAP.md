@@ -907,3 +907,26 @@ Do not mark a finding complete because code was changed or a PR merged. Update r
 **Decision:** Preserve the current `bhangun/andalus` endpoint. Do not rename it to `andalus-ai/andalus` merely for naming consistency. First inventory actual package versions, generated POMs, consumer usage and clean-repository resolution; then design a compatibility migration if needed.
 
 **Evidence limits:** The root POM and publication verifier were re-inspected on 2027-01-01, but no authenticated package inventory, historical artifact download, clean Maven resolution, Wayang consumer build or CI execution was performed for this correction. The empty GitHub Releases API response does not establish absence of tags or package versions. No POM, workflow, coordinate or production module changed.
+
+### FND-024 — Tenant identity is carried by recovery plans; durable tenant recovery remains blocked
+
+**Status:** Partial contract hardening implemented; durable recovery not enabled  
+**Priority:** P0 for multi-tenant production
+
+**Evidence (2027-01-01)**
+
+- Tenant-scoped recovery assessment and planning use tenant-scoped checkpoint lookup.
+- RecoveryAssessment and RecoveryPlan now carry the tenant coordinate for values created through the tenant-scoped coordinator. Their legacy constructors remain source-compatible and create unscoped values.
+- Tenant-scoped planning rejects an unscoped or cross-tenant assessment, including when checkpoint IDs and sequence numbers collide across tenants. Tenant-scoped execution rejects a legacy unscoped plan and a plan whose tenant does not match the authenticated caller before invoking the recovery manager.
+- RecoveryManager has an additive tenant-scoped recovery method whose default fails closed. DefaultRecoveryManager intentionally does not bridge it to execution-ID-only persistence APIs.
+
+**Remaining blockers**
+
+- ExecutionAttemptStore lookup, latest, lineage and list operations are execution-ID/attempt-ID scoped without a tenant contract.
+- ExecutionStateStore load/version and durable state identity are not tenant-scoped.
+- LeaseManager and FencedLeaseManager key lease rows and fencing generations by execution ID only; the JDBC lease schema is likewise tenantless.
+- Recovery execution still needs one tenant-bound transaction/consistency design across checkpoint selection, attempt lineage, durable state, lease/fencing, restoration and failure reconciliation.
+- Required evidence remains cross-tenant integration tests, stale-fencing rejection, concurrent recovery tests, process-restart tests and side-effect reconciliation.
+
+**Decision:** Keep tenant-scoped recovery execution unavailable until all listed stores and lease/fencing adapters enforce the same tenant scope. Do not infer production readiness from plan identity propagation or in-memory tests.
+
