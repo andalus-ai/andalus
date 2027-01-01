@@ -24,13 +24,31 @@ class DefaultExecutionRecoveryCoordinatorTenantTest {
         RecoveryAssessment tenantB = coordinator.assess("tenant-b", "exec-1");
 
         assertEquals(RecoveryMode.RESUME, tenantA.recommendedMode());
+        assertEquals("tenant-a", tenantA.tenantId());
         assertEquals(RecoveryMode.RESTART, tenantB.recommendedMode());
+        assertEquals("tenant-b", tenantB.tenantId());
         RecoveryPlan tenantAPlan = coordinator.plan("tenant-a", "exec-1", tenantA);
         RecoveryPlan tenantBPlan = coordinator.plan("tenant-b", "exec-1", tenantB);
         assertEquals("cp-1", tenantAPlan.checkpointId().orElseThrow());
         assertEquals("tenant-a", tenantAPlan.tenantId());
         assertEquals(RecoveryMode.RESTART, tenantBPlan.mode());
         assertEquals("tenant-b", tenantBPlan.tenantId());
+    }
+
+    @Test
+    void assessmentCannotBeReplayedAcrossTenantsEvenWhenCheckpointCoordinatesCollide() {
+        InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
+        store.save("tenant-a", checkpoint("cp-shared", "exec-shared", "tenant-a-payload"));
+        store.save("tenant-b", checkpoint("cp-shared", "exec-shared", "tenant-b-payload"));
+        DefaultExecutionRecoveryCoordinator coordinator = new DefaultExecutionRecoveryCoordinator(
+                new DefaultRecoveryManager(store));
+
+        RecoveryAssessment tenantAAssessment = coordinator.assess("tenant-a", "exec-shared");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> coordinator.plan("tenant-b", "exec-shared", tenantAAssessment));
+        assertEquals("tenant-b", coordinator.plan("tenant-b", "exec-shared",
+                coordinator.assess("tenant-b", "exec-shared")).tenantId());
     }
 
     @Test
@@ -60,7 +78,11 @@ class DefaultExecutionRecoveryCoordinatorTenantTest {
     }
 
     private static ExecutionCheckpoint checkpoint(String checkpointId, String executionId) {
-        byte[] payload = "tenant checkpoint".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return checkpoint(checkpointId, executionId, "tenant checkpoint");
+    }
+
+    private static ExecutionCheckpoint checkpoint(String checkpointId, String executionId, String payloadText) {
+        byte[] payload = payloadText.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Instant now = Instant.parse("2027-01-01T00:00:00Z");
         CheckpointManifest manifest = new CheckpointManifest(checkpointId, 1, List.of(), List.of(),
                 List.of(), CheckpointIntegrity.sha256(payload), now, Map.of());
