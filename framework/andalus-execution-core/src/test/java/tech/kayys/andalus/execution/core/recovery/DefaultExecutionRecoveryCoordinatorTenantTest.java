@@ -25,8 +25,12 @@ class DefaultExecutionRecoveryCoordinatorTenantTest {
 
         assertEquals(RecoveryMode.RESUME, tenantA.recommendedMode());
         assertEquals(RecoveryMode.RESTART, tenantB.recommendedMode());
-        assertEquals("cp-1", coordinator.plan("tenant-a", "exec-1", tenantA).checkpointId().orElseThrow());
-        assertEquals(RecoveryMode.RESTART, coordinator.plan("tenant-b", "exec-1", tenantB).mode());
+        RecoveryPlan tenantAPlan = coordinator.plan("tenant-a", "exec-1", tenantA);
+        RecoveryPlan tenantBPlan = coordinator.plan("tenant-b", "exec-1", tenantB);
+        assertEquals("cp-1", tenantAPlan.checkpointId().orElseThrow());
+        assertEquals("tenant-a", tenantAPlan.tenantId());
+        assertEquals(RecoveryMode.RESTART, tenantBPlan.mode());
+        assertEquals("tenant-b", tenantBPlan.tenantId());
     }
 
     @Test
