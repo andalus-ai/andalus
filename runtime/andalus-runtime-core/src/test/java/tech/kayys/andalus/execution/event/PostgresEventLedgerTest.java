@@ -91,6 +91,32 @@ class PostgresEventLedgerTest {
     }
 
     @Test
+    void pagesPersistedHistoryByDatabaseAppendOrderWithBoundedReads() {
+        ExecutionEvent first = event("tenant-a", "page-1", 50, ExecutionEventType.EXECUTION_STARTED,
+                "first", Map.of());
+        ExecutionEvent second = event("tenant-a", "page-1", 10, ExecutionEventType.TOOL_EXECUTED,
+                "second", Map.of());
+        ExecutionEvent third = event("tenant-a", "page-1", 30, ExecutionEventType.EXECUTION_COMPLETED,
+                "third", Map.of());
+        firstNode.record("tenant-a", first);
+        firstNode.record("tenant-a", second);
+        firstNode.record("tenant-a", third);
+        secondNode.record("tenant-b", event("tenant-b", "page-1", 1,
+                ExecutionEventType.EXECUTION_FAILED, "other-tenant", Map.of()));
+
+        ExecutionEventPage pageOne = firstNode.page("tenant-a", "page-1", null, 2);
+        assertEquals(List.of(first, second), pageOne.events());
+        assertTrue(pageOne.hasMore());
+
+        ExecutionEventPage pageTwo = secondNode.page("tenant-a", "page-1", pageOne.nextCursor(), 2);
+        assertEquals(List.of(third), pageTwo.events());
+        assertTrue(!pageTwo.hasMore());
+        assertTrue(firstNode.durable());
+        assertThrows(IllegalArgumentException.class,
+                () -> firstNode.page("tenant-a", "page-1", "invalid", 2));
+    }
+
+    @Test
     void acceptsExactReplayAndRejectsConflictingEventIdentity() {
         ExecutionEvent event = event("tenant-a", "exec-1", 1,
                 ExecutionEventType.EXECUTION_STARTED, "runtime", Map.of("attempt", 1));

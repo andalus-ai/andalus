@@ -79,6 +79,26 @@ class InMemoryEventLedgerTest {
     }
 
     @Test
+    void tenant_history_pages_follow_append_order_and_reject_invalid_positions() {
+        ledger.record("tenant-a", ExecutionEvent.of(EX_ID, 9, ExecutionEventType.EXECUTION_STARTED, "first", Map.of()));
+        ledger.record("tenant-a", ExecutionEvent.of(EX_ID, 2, ExecutionEventType.TOOL_EXECUTED, "second", Map.of()));
+        ledger.record("tenant-a", ExecutionEvent.of(EX_ID, 5, ExecutionEventType.EXECUTION_COMPLETED, "third", Map.of()));
+        ledger.record("tenant-b", ExecutionEvent.of(EX_ID, 1, ExecutionEventType.EXECUTION_FAILED, "other-tenant", Map.of()));
+
+        ExecutionEventPage first = ledger.page("tenant-a", EX_ID, null, 2);
+        assertEquals(List.of("first", "second"), first.events().stream().map(ExecutionEvent::actor).toList());
+        assertTrue(first.hasMore());
+
+        ExecutionEventPage second = ledger.page("tenant-a", EX_ID, first.nextCursor(), 2);
+        assertEquals(List.of("third"), second.events().stream().map(ExecutionEvent::actor).toList());
+        assertFalse(second.hasMore());
+        assertFalse(ledger.durable());
+
+        assertThrows(IllegalArgumentException.class, () -> ledger.page("tenant-a", EX_ID, "invalid", 2));
+        assertThrows(IllegalArgumentException.class, () -> ledger.page("tenant-a", EX_ID, null, 0));
+    }
+
+    @Test
     void null_event_does_not_throw() {
         assertDoesNotThrow(() -> ledger.record(null));
         assertEquals(0, ledger.totalEventCount());

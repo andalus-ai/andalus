@@ -9,6 +9,9 @@ import tech.kayys.andalus.agent.AgentResponse;
 import tech.kayys.andalus.execution.AgentExecution;
 import tech.kayys.andalus.execution.AgentExecutionService;
 import tech.kayys.andalus.execution.ExecutionStatus;
+import tech.kayys.andalus.execution.event.ExecutionEvent;
+import tech.kayys.andalus.execution.event.ExecutionEventType;
+import tech.kayys.andalus.execution.event.InMemoryEventLedger;
 
 import java.lang.reflect.Proxy;
 import java.util.Map;
@@ -23,6 +26,7 @@ class ExecutionResourceTest {
 
     private ExecutionResource resource;
     private StubAgentExecutionService executionService;
+    private InMemoryEventLedger eventLedger;
 
     @BeforeEach
     void setUp() {
@@ -30,6 +34,8 @@ class ExecutionResourceTest {
         resource.securityIdentity = tenantIdentity("tenant-a");
         executionService = new StubAgentExecutionService();
         resource.agentExecutionService = executionService;
+        eventLedger = new InMemoryEventLedger();
+        resource.eventLedger = eventLedger;
     }
 
     @Test
@@ -83,8 +89,60 @@ class ExecutionResourceTest {
     }
 
     @Test
-    void transitionHistoryAndRecoveryRemainUnavailableUntilTheirOwnAuthoritiesAreConnected() {
-        assertUnavailable(resource.getHistory("exec-1"), "EXECUTION_HISTORY_UNAVAILABLE");
+    void executionHistoryIsTenantScopedAndPaginatedInStableAppendOrder() {
+        eventLedger.record("tenant-a", ExecutionEvent.of(
+                "exec-1", 30, ExecutionEventType.EXECUTION_STARTED, "runtime", Map.of("step", 1)));
+        eventLedger.record("tenant-a", ExecutionEvent.of(
+                "exec-1", 10, ExecutionEventType.TOOL_EXECUTED, "tool", Map.of("step", 2)));
+        eventLedger.record("tenant-a", ExecutionEvent.of(
+                "exec-1", 20, ExecutionEventType.EXECUTION_COMPLETED, "runtime", Map.of("step", 3)));
+        eventLedger.record("tenant-b", ExecutionEvent.of(
+                "exec-1", 40, ExecutionEventType.EXECUTION_FAILED, "runtime", Map.of()));
+
+        Response first = resource.getHistory("exec-1", null, 2);
+        assertEquals(Response.Status.OK.getStatusCode(), first.getStatus());
+        ExecutionResource.HistoryResponse firstPage =
+                (ExecutionResource.HistoryResponse) first.getEntity();
+        assertEquals(2, firstPage.events().size());
+        assertEquals(ExecutionEventType.EXECUTION_STARTED, firstPage.events().getFirst().type());
+        assertTrue(firstPage.hasMore());
+        assertEquals("PROCESS_LOCAL", firstPage.durability());
+
+        Response second = resource.getHistory("exec-1", firstPage.nextCursor(), 2);
+        ExecutionResource.HistoryResponse secondPage =
+                (ExecutionResource.HistoryResponse) second.getEntity();
+        assertEquals(1, secondPage.events().size());
+        assertEquals(ExecutionEventType.EXECUTION_COMPLETED, secondPage.events().getFirst().type());
+        assertFalse(secondPage.hasMore());
+    }
+
+    @Test
+    void executionHistoryRejectsInvalidCursorsAndUnboundedPageSizes() {
+        Response invalidCursor = resource.getHistory("exec-1", "not-a-cursor", 10);
+        assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), invalidCursor.getStatus());
+
+        Response invalidLimit = resource.getHistory("exec-1", null, 201);
+        assertEquals(Response.Status.BAD_REQUEST.getStatusCode(), invalidLimit.getStatus());
+    }
+
+    @Test
+    void unsupportedLedgerHistoryFailsClosedWithStableErrorCode() {
+        resource.eventLedger = new InMemoryEventLedger() {
+            @Override
+            public tech.kayys.andalus.execution.event.ExecutionEventPage page(
+                    String tenantId, String executionId, String cursor, int limit) {
+                throw new UnsupportedOperationException("history unavailable");
+            }
+        };
+
+        Response response = resource.getHistory("exec-1", null, 10);
+        assertEquals(Response.Status.SERVICE_UNAVAILABLE.getStatusCode(), response.getStatus());
+        assertEquals("EXECUTION_HISTORY_UNAVAILABLE",
+                ((Map<?, ?>) response.getEntity()).get("code"));
+    }
+
+    @Test
+    void recoveryRemainsUnavailableUntilContinuationAuthorityIsConnected() {
         assertUnavailable(resource.assessRecovery("exec-1"), "EXECUTION_RECOVERY_UNAVAILABLE");
         assertUnavailable(resource.planRecovery("exec-1"), "EXECUTION_RECOVERY_UNAVAILABLE");
         assertUnavailable(resource.executeRecovery("exec-1"), "EXECUTION_RECOVERY_UNAVAILABLE");
