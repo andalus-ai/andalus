@@ -725,8 +725,17 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     private void commitLifecycleState(String executionId, AgentExecutionState nextState, ExecutionEvent event) {
         long expectedVersion = lifecycleVersions.computeIfAbsent(executionId, id ->
                 lifecycleTransaction.load(tenantId, id).map(ExecutionLifecycleRecord::version).orElse(0L));
+        ExecutionEvent sequencedEvent = new ExecutionEvent(
+                event.eventId(),
+                event.executionId(),
+                expectedVersion,
+                event.timestamp(),
+                event.type(),
+                event.actor(),
+                event.payload(),
+                event.correlationId());
         ExecutionLifecycleRecord committed = lifecycleTransaction.commit(
-                tenantId, expectedVersion, nextState, event);
+                tenantId, expectedVersion, nextState, sequencedEvent);
         lifecycleVersions.put(executionId, committed.version());
     }
 
