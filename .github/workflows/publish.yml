@@ -15,7 +15,7 @@ on:
 
 permissions:
   contents: read
-  packages: write  # Required to publish to GitHub Packages
+  packages: write
 
 jobs:
   publish:
@@ -32,10 +32,30 @@ jobs:
           distribution: graalvm
           java-version: "25"
           cache: maven
-          # This auto-creates a ~/.m2/settings.xml with the github server configured
+          # The package is owned by bhangun, not the andalus-ai repository owner.
+          # Use a credential belonging to the package owner; GITHUB_TOKEN is scoped
+          # to the current repository owner and receives HTTP 403 for this endpoint.
           server-id: github
-          server-username: GITHUB_ACTOR
-          server-password: GITHUB_TOKEN
+          server-username: MAVEN_PUBLISH_USERNAME
+          server-password: MAVEN_PUBLISH_TOKEN
+        env:
+          MAVEN_PUBLISH_USERNAME: ${{ vars.MAVEN_PUBLISH_USERNAME }}
+          MAVEN_PUBLISH_TOKEN: ${{ secrets.MAVEN_PUBLISH_TOKEN }}
+
+      - name: Validate Maven publisher credentials
+        shell: bash
+        env:
+          MAVEN_PUBLISH_USERNAME: ${{ vars.MAVEN_PUBLISH_USERNAME }}
+          MAVEN_PUBLISH_TOKEN: ${{ secrets.MAVEN_PUBLISH_TOKEN }}
+        run: |
+          if [[ -z "${MAVEN_PUBLISH_USERNAME}" ]]; then
+            echo "::error::Repository variable MAVEN_PUBLISH_USERNAME is required (the existing package owner account)."
+            exit 1
+          fi
+          if [[ -z "${MAVEN_PUBLISH_TOKEN}" ]]; then
+            echo "::error::Repository secret MAVEN_PUBLISH_TOKEN is required and must have write access to the existing GitHub Packages namespace."
+            exit 1
+          fi
 
       - name: Install FAISS native build dependencies
         run: |
@@ -136,18 +156,15 @@ jobs:
             -Pgamelan.publish.enabled=true \
             -Pgamelan.version=1.0.0-SNAPSHOT
 
-      # ── Optional: Set a release version if triggered manually ──────────────
       - name: Set Release Version
         if: ${{ inputs.release_version != '' }}
         run: |
           echo "Setting release version to ${{ inputs.release_version }}"
           ./mvnw versions:set -DnewVersion=${{ inputs.release_version }} -DgenerateBackupPoms=false -q
 
-      # ── Build Framework and Runtime from the unified root reactor ───────────
       - name: Build all modules
         run: ./mvnw clean package -DskipTests -Pci -q
 
-      # ── Deploy to GitHub Packages ───────────────────────────────────────────
       - name: Deploy to GitHub Packages
         run: |
           ./mvnw deploy \
@@ -155,10 +172,9 @@ jobs:
             -Pci \
             -q
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAVEN_PUBLISH_USERNAME: ${{ vars.MAVEN_PUBLISH_USERNAME }}
+          MAVEN_PUBLISH_TOKEN: ${{ secrets.MAVEN_PUBLISH_TOKEN }}
 
-      # ── Tag a release commit if a specific version was provided ───────────
       - name: Tag Release
         if: ${{ inputs.release_version != '' }}
         run: |
@@ -167,5 +183,3 @@ jobs:
           git commit -am "chore: release ${{ inputs.release_version }} [skip ci]" || true
           git tag "v${{ inputs.release_version }}"
           git push origin "v${{ inputs.release_version }}"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
