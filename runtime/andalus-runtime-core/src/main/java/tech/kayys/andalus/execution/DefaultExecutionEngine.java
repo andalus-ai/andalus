@@ -162,9 +162,23 @@ public class DefaultExecutionEngine extends BaseResource implements ExecutionEng
             return AgentRequest.builder().content("").build();
         }
         if (context instanceof SimpleGraphExecutionContext sec) {
-            return AgentRequest.builder()
-                .content(sec.prompt().orElse(""))
-                .build();
+            String prompt = sec.prompt().orElse("");
+            AgentCallerContext caller = sec.agentCallerContext();
+            return sec.originalRequest()
+                .map(original -> new AgentRequest(
+                    original.id(),
+                    original.sessionId(),
+                    caller.tenantId(),
+                    caller.userId(),
+                    original.type(),
+                    prompt,
+                    original.metadata(),
+                    original.artifacts(),
+                    original.parameters(),
+                    original.timestamp()))
+                .orElseGet(() -> AgentRequest.builder()
+                    .content(prompt)
+                    .build());
         }
         try {
             Optional<String> promptOpt = context.variables()
