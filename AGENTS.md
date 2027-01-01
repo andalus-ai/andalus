@@ -873,3 +873,14 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - The code that consumes a credential buffer does not replace the secret lease: the trusted Runtime caller must retain and close the lease only after the provider stream has terminated, including cancellation and failure paths.
 - Do not treat a provider-side per-call credential method as tenant authorization or deployment resolution. Bind tenant, principal, execution, exact provider deployment revision, endpoint/model selection, and secret reference through a trusted Runtime boundary before dispatch.
 - Preserve existing provider constructors and legacy `Provider` methods when introducing invocation-scoped credential consumption. Do not migrate the separate application-scoped inference plugin implicitly.
+
+
+## Provider secret SPI suitability guardrails
+
+- Do not treat either existing Framework secret API as a complete tenant-authorized provider deployment boundary without an explicit source-backed integration audit.
+- The Harness `SecretAccessRequest` currently carries execution ID and purpose; `SecretRef` carries name and scope; `SecretLease.reveal()` returns `String`. These fields alone do not bind a lease to the trusted tenant, principal, provider deployment revision or secret version.
+- The separate Execution API `SecretProvider` returns `Optional<String>` from `SecretId` and `SandboxContext`. Its context carries tenant/execution/agent IDs but no typed authenticated principal or provider deployment coordinate, and its return contract has no lease expiry/close lifecycle.
+- Do not merge, substitute, or wrap these APIs as if they were interchangeable. Do not treat generic attributes as trusted principal claims.
+- Before a provider adapter acquires a secret, Runtime must bind the trusted caller, execution, selected provider/model, exact immutable deployment revision, secret reference/version and fresh authorization decision. Keep this identity typed and execution-scoped.
+- Hold the secret lease until the provider transport has terminated; release it exactly once on completion, synchronous dispatch failure, asynchronous failure, timeout, cancellation, interruption and pause. A buffer-clearing provider method does not itself close or authorize a lease.
+- Keep this integration Runtime/host-owned. Do not add secret lease or tenant authorization dependencies to the portable Framework Provider SPI.
