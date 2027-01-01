@@ -3,6 +3,7 @@ package tech.kayys.andalus.jakarta.agentic.deployment;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +106,8 @@ final class AgentDefinitionValidator {
                 descriptors.add(new AgentDescriptor(
                         agentClass.name().toString(),
                         trigger,
-                        trigger.parameterType(0)));
+                        trigger.parameterType(0),
+                        orderedExecutionMethods(phaseMethods)));
             }
         }
 
@@ -245,6 +247,40 @@ final class AgentDefinitionValidator {
         }
     }
 
+    /** Stable sort: equal order keys retain effective source declaration order. */
+    private static List<MethodInfo> orderedExecutionMethods(List<MethodInfo> phaseMethods) {
+        return phaseMethods.stream()
+                .filter(method -> {
+                    List<DotName> phases = declaredPhaseAnnotations(method);
+                    return phases.contains(DECISION) || phases.contains(ACTION);
+                })
+                .sorted(Comparator.comparingInt(AgentDefinitionValidator::executionOrder))
+                .toList();
+    }
+
+    private static int executionOrder(MethodInfo method) {
+        AnnotationInstance priority = method.annotations().stream()
+                .filter(a -> a.target().kind() == AnnotationTarget.Kind.METHOD && a.name().equals(PRIORITY))
+                .findFirst().orElse(null);
+        if (priority != null) {
+            var value = priority.value("value");
+            if (value == null) {
+                throw new IllegalStateException("@Priority on " + method + " has no value");
+            }
+            return value.asInt();
+        }
+        for (DotName phase : List.of(DECISION, ACTION)) {
+            AnnotationInstance annotation = method.annotations().stream()
+                    .filter(a -> a.target().kind() == AnnotationTarget.Kind.METHOD && a.name().equals(phase))
+                    .findFirst().orElse(null);
+            if (annotation != null) {
+                var order = annotation.value("order");
+                return order == null ? 0 : order.asInt();
+            }
+        }
+        return 0;
+    }
+
     private static boolean hasExplicitOrdering(MethodInfo method) {
         return hasMethodAnnotation(method, PRIORITY)
                 || hasExplicitOrder(method, DECISION)
@@ -342,7 +378,8 @@ final class AgentDefinitionValidator {
         return false;
     }
 
-    record AgentDescriptor(String className, MethodInfo triggerMethod, Type triggerEventType) {
+    record AgentDescriptor(String className, MethodInfo triggerMethod, Type triggerEventType,
+            List<MethodInfo> orderedExecutionMethods) {
         String triggerMethodName() {
             return triggerMethod.name();
         }
