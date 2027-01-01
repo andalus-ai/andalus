@@ -126,6 +126,22 @@ class ExecutionResourceTest {
     }
 
     @Test
+    void unsupportedLedgerHistoryFailsClosedWithStableErrorCode() {
+        resource.eventLedger = new InMemoryEventLedger() {
+            @Override
+            public tech.kayys.andalus.execution.event.ExecutionEventPage page(
+                    String tenantId, String executionId, String cursor, int limit) {
+                throw new UnsupportedOperationException("history unavailable");
+            }
+        };
+
+        Response response = resource.getHistory("exec-1", null, 10);
+        assertEquals(Response.Status.SERVICE_UNAVAILABLE.getStatusCode(), response.getStatus());
+        assertEquals("EXECUTION_HISTORY_UNAVAILABLE",
+                ((Map<?, ?>) response.getEntity()).get("code"));
+    }
+
+    @Test
     void recoveryRemainsUnavailableUntilContinuationAuthorityIsConnected() {
         assertUnavailable(resource.assessRecovery("exec-1"), "EXECUTION_RECOVERY_UNAVAILABLE");
         assertUnavailable(resource.planRecovery("exec-1"), "EXECUTION_RECOVERY_UNAVAILABLE");
