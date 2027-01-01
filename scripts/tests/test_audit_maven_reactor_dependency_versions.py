@@ -1,6 +1,10 @@
 """Tests for the first-party Maven reactor dependency-version audit."""
 from __future__ import annotations
-import pathlib, tempfile, unittest
+import pathlib, sys, tempfile, unittest
+
+# The CI command discovers tests from scripts/tests; expose the sibling audit module.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
 from audit_maven_reactor_dependency_versions import scan, render
 
 def write(path, content):

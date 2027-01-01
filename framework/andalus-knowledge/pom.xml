@@ -14,8 +14,8 @@
     <artifactId>andalus-knowledge</artifactId>
     <name>Andalus Knowledge</name>
     <description>
-        Knowledge contracts and implementations for retrieval context, source selection,
-        evidence, provenance, resolution, mutation, and auditable knowledge access.
+        Domain-neutral knowledge contracts for knowledge items, evidence, provenance,
+        decisions, lineage, and references consumed by memory, RAG, graph, and research modules.
     </description>
 
     <dependencies>
