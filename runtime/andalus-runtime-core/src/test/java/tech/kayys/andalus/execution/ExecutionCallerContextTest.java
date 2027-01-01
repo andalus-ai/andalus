@@ -50,6 +50,49 @@ class ExecutionCallerContextTest {
     }
 
     @Test
+    void completeTrustedCallerContextPreservesServiceIdentityAndPermissionsAcrossChildren() {
+        AgentCallerContext caller = new AgentCallerContext(
+                "tenant-a",
+                null,
+                AgentCallerContext.PrincipalType.SERVICE,
+                "service:gateway",
+                Set.of("agent-runner"),
+                Set.of("agent:invoke", "tool:read"),
+                java.util.Map.of("authn", "mtls"));
+        AgentRequest request = AgentRequest.builder().content("hello").build();
+
+        SimpleGraphExecutionContext context =
+                SimpleGraphExecutionContext.fromRequestWithAgentCaller(request, caller);
+        GraphExecutionContext child = context.createChild(
+                java.util.Map.of("tenantId", "tenant-untrusted", "userId", "user-untrusted"));
+
+        assertEquals(caller, context.agentCallerContext());
+        assertEquals(caller, ((SimpleGraphExecutionContext) child).agentCallerContext());
+        assertEquals("tenant-a", context.agentCallerContext().tenantId());
+        assertEquals(AgentCallerContext.PrincipalType.SERVICE,
+                context.agentCallerContext().principalType());
+        assertEquals(Set.of("agent:invoke", "tool:read"),
+                context.agentCallerContext().permissions());
+        assertEquals("hello", context.prompt().orElseThrow());
+    }
+
+    @Test
+    void legacyCallerFactoryRetainsCompatibilityWithoutInventingPermissions() {
+        ExecutionCallerContext legacy = new ExecutionCallerContext(
+                "tenant-a", "user-1", Set.of("operator"));
+
+        SimpleGraphExecutionContext context = SimpleGraphExecutionContext.fromRequest(
+                AgentRequest.builder().content("hello").build(), legacy);
+
+        assertEquals("tenant-a", context.agentCallerContext().tenantId());
+        assertEquals("user-1", context.agentCallerContext().userId());
+        assertEquals(Set.of("operator"), context.agentCallerContext().roles());
+        assertTrue(context.agentCallerContext().permissions().isEmpty());
+        assertEquals(AgentCallerContext.PrincipalType.USER,
+                context.agentCallerContext().principalType());
+    }
+
+    @Test
     void legacyRequestFactoryRemainsAnonymous() {
         SimpleGraphExecutionContext context = SimpleGraphExecutionContext.fromRequest(
                 AgentRequest.builder().content("hello").build());
