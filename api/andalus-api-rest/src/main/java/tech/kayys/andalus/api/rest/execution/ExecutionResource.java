@@ -96,7 +96,7 @@ public class ExecutionResource {
         }
 
         try {
-            ExecutionState currentState = stateMachine.state(executionId);
+            ExecutionState currentState = stateMachine.state(tenantId(), executionId);
             ExecutionState targetState = ExecutionState.valueOf(request.to().toUpperCase());
             String reason = request.cause() != null ? request.cause() : "API transition request";
 
@@ -188,7 +188,7 @@ public class ExecutionResource {
                     .build();
         }
 
-        RecoveryAssessment assessment = recoveryCoordinator.assess(executionId);
+        RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
         RecoveryPlan plan = recoveryCoordinator.plan(tenantId(), executionId, assessment);
         return Response.ok(Map.of(
                 "executionId", plan.executionId(),
@@ -212,7 +212,7 @@ public class ExecutionResource {
                     .build();
         }
 
-        RecoveryAssessment assessment = recoveryCoordinator.assess(executionId);
+        RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
         RecoveryPlan plan = recoveryCoordinator.plan(executionId, assessment);
         RecoveryResult result = recoveryCoordinator.execute(tenantId(), plan);
 
@@ -220,7 +220,7 @@ public class ExecutionResource {
             ExecutionState targetState = (result.modeUsed().name().equals("RESUME"))
                     ? ExecutionState.RESUMING
                     : ExecutionState.STARTING;
-            ExecutionState curState = stateMachine.state(executionId);
+            ExecutionState curState = stateMachine.state(tenantId(), executionId);
             if (stateMachine.isValidTransition(curState, targetState)) {
                 stateMachine.transition(tenantId(), executionId, ExecutionTransition.of(curState, targetState, "Recovery executed"));
             }
