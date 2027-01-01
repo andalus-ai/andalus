@@ -173,7 +173,7 @@ public class ExecutionResource {
     }
 
     /**
-     * Retrieves the transition history of an execution.
+     * Retrieves a bounded page of tenant-scoped execution events.
      */
     @GET
     @Path("/{executionId}/history")
