@@ -38,7 +38,7 @@ The REST resource maps an unsupported tenant-scoped operation to a service-unava
 
 ### Tenant-bound recovery plan contract
 
-Tenant-scoped recovery assessment and planning now preserve the authenticated tenant in the immutable RecoveryPlan. The legacy six-argument constructor remains source-compatible and creates an explicitly unscoped plan. Tenant-scoped execution rejects an unscoped plan or a plan whose tenant differs from the authenticated caller before invoking the recovery manager.
+Tenant-scoped recovery assessment and planning now preserve the authenticated tenant in both immutable RecoveryAssessment and RecoveryPlan values. Their legacy constructors remain source-compatible and create explicitly unscoped values. Tenant-scoped planning rejects an unscoped assessment or an assessment whose tenant differs from the authenticated caller, including when checkpoint IDs and sequence numbers collide across tenants. Tenant-scoped execution rejects an unscoped plan or a plan whose tenant differs from the authenticated caller before invoking the recovery manager.
 
 The Framework RecoveryManager exposes a tenant-scoped recovery method whose default is fail-closed. The current DefaultRecoveryManager does not yet implement it. This is deliberate: attempt storage, durable execution state and lease/fencing operations still use execution-ID-only contracts. Carrying tenant identity in a plan prevents plan replay across tenants, but does not by itself make those underlying stores tenant-safe.
 
