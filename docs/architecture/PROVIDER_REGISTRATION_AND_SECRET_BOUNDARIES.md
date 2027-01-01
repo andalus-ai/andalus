@@ -272,3 +272,36 @@ The minimum coherent change must update the entire path together:
 - Same-tenant append ordering, duplicate replay, concurrency and restart persistence remain intact.
 
 **No runtime code was changed in this documentation tranche.** The API and caller path must be migrated as one additive, compile-verified change; changing only the PostgreSQL SQL would leave writes, in-memory tests and resume behavior inconsistent.
+
+
+## 10. Secret SPI repository inventory boundary (2027-01-01)
+
+A follow-up inventory inspected the current recursive Git tree and the exact portable secret contract sources on `main`.
+
+### Confirmed declarations
+
+The tree contains these secret-specific contract files:
+
+- `framework/andalus-execution-api/src/main/java/tech/kayys/andalus/execution/secrets/SecretProvider.java`
+- `framework/andalus-execution-api/src/main/java/tech/kayys/andalus/execution/secrets/SecretPolicy.java`
+- `framework/andalus-execution-api/src/main/java/tech/kayys/andalus/execution/secrets/SecretId.java`
+- `framework/andalus-execution-api/src/main/java/tech/kayys/andalus/execution/secrets/SecretReference.java`
+- `framework/andalus-harness/src/main/java/tech/kayys/andalus/harness/environment/v3/secret/SecretProvider.java`
+- `framework/andalus-harness/src/main/java/tech/kayys/andalus/harness/environment/v3/secret/SecretLease.java`
+- `framework/andalus-harness/src/main/java/tech/kayys/andalus/harness/environment/v3/secret/SecretAccessRequest.java`
+- `framework/andalus-harness/src/main/java/tech/kayys/andalus/harness/environment/v3/secret/SecretRef.java`
+
+The Execution API declaration returns `Optional<String>` from `SecretId` and `SandboxContext`. The Harness declaration returns `SecretLease`; its access request currently has only execution ID and purpose, its reference has name and scope, and its lease reveals a `String` with expiry and close operations.
+
+### What this inventory does and does not prove
+
+- No concrete class with a secret-specific implementation name (for example, `DefaultSecretProvider`) appears in the recursive tree path inventory.
+- This is **not proof that no implementation or consumer exists**: implementations may use unrelated class names, and GitHub's code-search endpoint returned `incomplete_results=true` with zero matches for the secret symbols. That response is not a reliable negative search.
+- The inspected Framework contract files establish API shape only. They do not establish runtime injection, a production secret manager, a tenant/principal authorization implementation, or provider lifecycle ownership.
+- The earlier bounded trace of `AgentExecutionService` / `DefaultAgentExecution` remains the only verified primary ReAct wiring trace; it does not establish coverage of every other module, plugin, CLI or deployment profile.
+
+### Decision and next gate
+
+Do not add a Runtime adapter or claim that either SPI has no consumers based on path names or incomplete code search. Before implementation, obtain a complete semantic reference inventory (imports, constructor injection, CDI producers, service-loader registrations and method calls) across all Java source sets and deployment profiles. For each concrete implementation/consumer, record its module, lifecycle scope, tenant/principal source, persistence authority, authorization enforcement and lease-close owner.
+
+If that inventory cannot be completed through the available repository interface, treat implementation coverage as **unverified**, not absent. The provider-binding feature remains disabled and continuation remains fail-closed. This is an evidence gate, not a request to create a third secret SPI.
