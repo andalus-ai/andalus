@@ -213,7 +213,7 @@ public class ExecutionResource {
         }
 
         RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
-        RecoveryPlan plan = recoveryCoordinator.plan(executionId, assessment);
+        RecoveryPlan plan = recoveryCoordinator.plan(tenantId(), executionId, assessment);
         RecoveryResult result = recoveryCoordinator.execute(tenantId(), plan);
 
         if (result.success()) {
