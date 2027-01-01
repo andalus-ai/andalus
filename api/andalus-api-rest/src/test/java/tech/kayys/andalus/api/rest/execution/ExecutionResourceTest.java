@@ -32,7 +32,6 @@ class ExecutionResourceTest {
         assertEquals(Response.Status.OK.getStatusCode(), transitioned.getStatus());
         assertEquals("ADMITTED", ((Map<?, ?>) resource.getState("exec-1").getEntity()).get("state"));
         assertEquals(1, ((Map<?, ?>) resource.getHistory("exec-1").getEntity()).get("totalTransitions"));
-
         Response repeated = resource.transition(
                 "exec-1", new ExecutionResource.TransitionRequest("ADMITTED", "duplicate transition"));
         assertEquals(Response.Status.CONFLICT.getStatusCode(), repeated.getStatus());

@@ -1,6 +1,6 @@
 # REST security and execution tenant-isolation boundary
 
-**Status:** delegation identity hardening is implemented; checkpoint and execution-state contracts have tenant-scoped in-memory implementations; durable multi-tenant recovery remains blocked.
+**Status:** delegation identity hardening is implemented; in-memory checkpoint and execution-state isolation is being added; durable multi-tenant recovery remains blocked.
 **Scope:** `api/andalus-api-rest` security, checkpoint and execution lifecycle endpoints.
 
 ## Delegation trust boundary
@@ -22,7 +22,7 @@ The permissions claim must be a collection of concrete strings. The role and per
 
 ## Checkpoint and execution REST endpoints
 
-Both resources require `@Authenticated`, derive the tenant from the authenticated `SecurityIdentity`'s `tenantId` attribute, and pass that tenant to their storage/service boundary. They do not authorize from request headers or execution/checkpoint payload metadata.
+Both resources now require `@Authenticated`, derive the tenant from the authenticated `SecurityIdentity`'s `tenantId` attribute, and pass that tenant to their storage/service boundary. They do not authorize from request headers or execution/checkpoint payload metadata.
 
 - `CheckpointResource` calls tenant-scoped `CheckpointStore.save/get/getLatest/list` for save, read, verify, history and latest operations.
 - `ExecutionResource` calls tenant-scoped `ExecutionStateMachine.state/transition/history` and `ExecutionRecoveryCoordinator.assess/plan/execute` operations.
@@ -30,7 +30,7 @@ Both resources require `@Authenticated`, derive the tenant from the authenticate
 - `InMemoryExecutionCheckpointStore` and `DefaultExecutionStateMachine` provide tenant-keyed in-memory implementations. Their composite keys include both tenant ID and resource ID; same execution/checkpoint IDs in different tenants are separate records.
 - These in-memory adapters are process-local development/test implementations. They are not durable and do not establish production multi-tenant persistence readiness.
 
-## Recovery remains unavailable for tenant-scoped REST use
+### Recovery remains unavailable for tenant-scoped REST use
 
 The current `ExecutionRecoveryCoordinator` tenant-scoped methods still fail closed. The legacy `RecoveryManager` and `DefaultRecoveryManager` use execution-ID-only checkpoint, attempt, lease and durable-state operations. `RecoveryPlan` also has no tenant coordinate. Do not bridge the tenant-scoped REST methods to those legacy operations: doing so would reintroduce cross-tenant access during assessment, planning, lease acquisition, checkpoint selection or recovery execution.
 
@@ -51,8 +51,8 @@ The REST resource maps an unsupported tenant-scoped operation to a service-unava
 - Caller/tenant headers cannot override authenticated identity.
 - Missing delegation role, malformed/missing permissions, wildcard grants and insufficient permissions are denied.
 - Requested delegation capabilities/actions are subsets of the caller's explicit permission claims.
-- Same checkpoint ID and execution ID can exist in two tenants without cross-tenant reads, verification, history leakage or mutation.
-- Same execution ID can have independent state and transition history in two tenants; repeated invalid transitions are not reported as successful.
+- Same checkpoint ID and execution ID can exist in two tenants without cross-tenant reads, history leakage or mutation.
+- Same execution ID can have independent state and transition history in two tenants.
 - Unsupported tenant-scoped recovery remains fail-closed and maps to service unavailable at the HTTP boundary.
 - The REST module compiles and tests under the intended Maven profile, with Quarkus integration tests proving authentication and exception mapping.
 - Durable checkpoint and recovery adapters have cross-tenant integration tests before production multi-tenant enablement.
