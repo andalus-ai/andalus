@@ -111,9 +111,9 @@ class PostgresEventLedgerTest {
         secondNode.record("tenant-b", event("shared", 1, ExecutionEventType.TOOL_EXECUTED));
 
         ExecutionMetrics metrics = firstNode.metrics("tenant-a", "shared").orElseThrow();
-        assertEquals(12, metrics.inputTokens());
-        assertEquals(8, metrics.outputTokens());
-        assertEquals(0, metrics.toolCalls());
+        assertEquals(12L, metrics.inputTokens());
+        assertEquals(8L, metrics.outputTokens());
+        assertEquals(0L, metrics.toolCalls());
 
         firstNode.purge("tenant-a", "shared");
         assertTrue(firstNode.events("tenant-a", "shared").isEmpty());
