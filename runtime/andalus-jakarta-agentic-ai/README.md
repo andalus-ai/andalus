@@ -7,7 +7,7 @@ Optional Quarkus 4 integration for the Jakarta Agentic AI programming model.
 The extension currently provides:
 
 - Quarkus ArC registration for the Jakarta `@WorkflowScoped` normal CDI scope.
-- A synchronous, thread-confined workflow activation controller with nested-scope isolation and reverse-order bean destruction.
+- A synchronous, thread-confined workflow activation controller with nested-scope isolation and reverse-order bean destruction; the scope remains active during destruction callbacks so they can resolve existing workflow beans, while creation of new scoped instances is blocked.
 - Build-time discovery of `@Agent` classes through Quarkus's combined Jandex index.
 - Synthetic CDI observers for unannotated `@Trigger` event parameters, generated through Quarkus ArC's observer-registration phase.
 - Trigger invocation through ArC-generated method invokers, preserving CDI bean lookup and interception.
@@ -34,7 +34,7 @@ The runtime activation controller is intended for the eventual Jakarta lifecycle
         // Resolve/invoke CDI workflow-scoped beans within this synchronous workflow.
     }
 
-The activation handle enforces LIFO closure, rejects cross-thread close, destroys contextual instances in reverse creation order, and removes the thread-local when the outermost workflow ends. Destruction attempts continue after an individual bean's destroy callback fails; failures are reported as suppressed exceptions.
+The activation handle enforces LIFO closure, rejects cross-thread close, destroys contextual instances in reverse creation order, and removes the thread-local when the outermost workflow ends. The workflow remains the active context while `Contextual.destroy()` callbacks execute, allowing `@PreDestroy` methods to resolve already-created beans from their own workflow. New workflow-scoped instances cannot be created during teardown. Cleanup still detaches the activation when a destruction callback fails. Destruction attempts continue after an individual bean's destroy callback fails; failures are reported as suppressed exceptions.
 
 The deployment module contains a Quarkus 4 `QuarkusExtensionTest` that boots ArC with a `@WorkflowScoped` bean and a valid `@Agent` bean. It exercises scope registration, build-time discovery, synthetic CDI event delivery, ArC-generated trigger invocation, and fresh workflow-scope instances across separate events during real Quarkus augmentation. Unit tests cover invalid declarations, cardinality, phase exclusivity, parameterized event metadata, inherited-method override behavior, and explicit ordering consistency across inherited and declared methods (including explicit order = 0 and @Priority). These tests are part of the focused CI verification gate; they must pass before this prototype is treated as verified.
 
