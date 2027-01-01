@@ -1,6 +1,7 @@
 package tech.kayys.andalus.execution.event;
 
-import io.quarkus.arc.properties.UnlessBuildProperty;\nimport jakarta.enterprise.context.ApplicationScoped;
+import io.quarkus.arc.properties.UnlessBuildProperty;
+import jakarta.enterprise.context.ApplicationScoped;
 
 import java.util.List;
 import java.util.Map;
