@@ -283,7 +283,10 @@ final class AgentDefinitionValidator {
             errors.add(location + ": @Trigger must declare exactly one event parameter");
         }
         if (phases.contains(TRIGGER) && method.parametersCount() == 1
-                && method.parameterAnnotations(0).stream().anyMatch(annotation -> OBSERVES.equals(annotation.name()))) {
+                && method.annotations().stream().anyMatch(annotation ->
+                        annotation.target().kind() == AnnotationTarget.Kind.METHOD_PARAMETER
+                                && annotation.target().asMethodParameter().position() == 0
+                                && OBSERVES.equals(annotation.name()))) {
             errors.add(location + ": explicit @Observes on @Trigger is not supported by this Quarkus observer adapter yet");
         }
         if ((phases.contains(OUTCOME) || phases.contains(ON_EXCEPTION))

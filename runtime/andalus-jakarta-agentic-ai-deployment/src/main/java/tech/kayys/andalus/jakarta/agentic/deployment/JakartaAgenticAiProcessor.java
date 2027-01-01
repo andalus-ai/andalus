@@ -117,10 +117,10 @@ public class JakartaAgenticAiProcessor {
                     .addQualifier(Default.class)
                     .notify(generation -> {
                         BlockCreator notifyMethod = generation.notifyMethod();
+                        var invokerInstance = notifyMethod.new_(ConstructorDesc.of(invoker.getClassDesc()));
                         var event = notifyMethod.invokeInterface(
                                 MethodDesc.of(EventContext.class, "getEvent", Object.class),
                                 generation.eventContext());
-                        var invokerInstance = notifyMethod.new_(ConstructorDesc.of(invoker.getClassDesc()));
                         notifyMethod.invokeStatic(
                                 MethodDesc.of(AgentTriggerDispatcher.class, "dispatch", void.class, Invoker.class,
                                         Object.class),
