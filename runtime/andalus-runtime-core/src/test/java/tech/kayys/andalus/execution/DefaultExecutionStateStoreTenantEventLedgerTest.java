@@ -25,6 +25,18 @@ class DefaultExecutionStateStoreTenantEventLedgerTest {
     }
 
     @Test
+    void default_constructor_keeps_legacy_lifecycle_events_visible_to_legacy_readers() {
+        InMemoryEventLedger ledger = new InMemoryEventLedger();
+        DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(null, ledger);
+
+        stateStore.transitionStatus("legacy-execution", ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
+
+        assertEquals(1, ledger.events("legacy-execution").size());
+        assertEquals(ExecutionEventType.EXECUTION_STARTED, ledger.events("legacy-execution").getFirst().type());
+        assertTrue(ledger.events("tenant-a", "legacy-execution").isEmpty());
+    }
+
+    @Test
     void tenant_aware_queries_preserve_append_order_even_when_sequence_values_are_out_of_order() {
         InMemoryEventLedger ledger = new InMemoryEventLedger();
         ledger.record("tenant-a", tech.kayys.andalus.execution.event.ExecutionEvent.of(
