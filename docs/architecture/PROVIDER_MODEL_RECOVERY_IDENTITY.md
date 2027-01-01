@@ -385,3 +385,28 @@ All three adapters are `@ApplicationScoped` CDI beans. Their `HttpClient` and `O
 - Keep the legacy methods source-compatible during migration. Do not silently change the meaning of existing request metadata or remove YAML/environment configuration until a separately approved compatibility migration is designed.
 - No new plugin credential method is introduced by this audit. No secret SPI, Runtime binding, provider selection, or continuation behavior changes. Automatic tenant provider binding remains disabled; recovery remains fail-closed.
 
+
+
+## M1.26 — provider plugin reactor and parent alignment (2027-01-01)
+
+A bounded Maven/source-tree inventory was performed before attempting the stream-lifecycle implementation, following the consolidation sequence in `ANDALUS-DEEP-ARCHITECTURE-AUDIT-2027-01-01.md`.
+
+### Verified repository topology
+
+- The root parent is `tech.kayys.andalus:andalus-parent:0.1.3-SNAPSHOT`.
+- `modules/provider/pom.xml` is the provider aggregator and currently includes only `andalus-plugin-openai`. The Cerebras, Gemini and Mistral module entries are commented out.
+- The source directories for Cerebras, Gemini and Mistral contain provider Java sources but no module `pom.xml` in the current tree. They therefore are not independently buildable Maven modules in this checkout, and no provider-specific test source sets were found under those directories.
+- `modules/provider/andalus-plugin-gollek/pom.xml` exists but is not listed in the provider aggregator. Its parent points by relative path to the repository root while declaring `1.0.0-SNAPSHOT`, which does not match the root parent's actual `0.1.3-SNAPSHOT`. The sibling OpenAI plugin correctly inherits `0.1.3-SNAPSHOT` through the provider parent.
+- The Gollek/Aqli plugin's comment in the provider aggregator explicitly says its SPI implementations are stale and need alignment before it is re-enabled. This PR does not re-enable it or claim its source compiles.
+
+### Change and scope
+
+The Gollek/Aqli plugin POM parent version is aligned with the actual root parent version. No module is added to the reactor, no stale SPI is re-enabled, and no provider implementation or compatibility behavior is changed.
+
+### Consequence for the streaming work
+
+Do not implement lifecycle changes in the three source-only provider directories as though they were active Maven modules. Before those adapters can be changed safely, their ownership/build placement must be resolved against the existing Gollek/Aqli integration and the canonical provider contract. Do not create three new modules or add speculative POMs just to make the source compile. The first provider-stream implementation should target an already-built, tested provider module or follow an explicit, evidence-backed consolidation of these source directories.
+
+### Validation boundary
+
+This is a static POM/tree correction. It does not prove the Gollek/Aqli module compiles: it remains outside the provider aggregator and has known stale SPI implementations plus external Aqli snapshot dependencies. No Maven build or tests are claimed.
