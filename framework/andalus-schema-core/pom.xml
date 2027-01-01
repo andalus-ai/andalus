@@ -20,7 +20,7 @@
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
             <artifactId>andalus-plugin-spi</artifactId>
-            <version>0.1.3-SNAPSHOT</version>
+            <version>${project.parent.version}</version>
         </dependency>
         <dependency>
             <groupId>jakarta.enterprise</groupId>

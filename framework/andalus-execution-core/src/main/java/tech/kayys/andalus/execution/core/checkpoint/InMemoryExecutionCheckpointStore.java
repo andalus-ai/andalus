@@ -18,6 +18,102 @@ public class InMemoryExecutionCheckpointStore implements SequencedCheckpointStor
 
     private final Map<String, ExecutionCheckpoint> byId = new ConcurrentHashMap<>();
     private final Map<String, List<ExecutionCheckpoint>> byExecution = new ConcurrentHashMap<>();
+    private final Map<TenantCheckpointKey, ExecutionCheckpoint> tenantById = new ConcurrentHashMap<>();
+    private final Map<TenantExecutionKey, List<ExecutionCheckpoint>> tenantByExecution = new ConcurrentHashMap<>();
+
+    private record TenantCheckpointKey(String tenantId, String checkpointId) {}
+    private record TenantExecutionKey(String tenantId, String executionId) {}
+
+    /**
+     * Tenant-scoped REST/storage path. The tenant is part of both lookup keys,
+     * so identical execution and checkpoint IDs in different tenants remain isolated.
+     */
+    @Override
+    public void save(String tenantId, ExecutionCheckpoint checkpoint) {
+        requireTenant(tenantId);
+        Objects.requireNonNull(checkpoint, "checkpoint cannot be null");
+
+        TenantExecutionKey executionKey = new TenantExecutionKey(tenantId, checkpoint.executionId());
+        TenantCheckpointKey checkpointKey = new TenantCheckpointKey(tenantId, checkpoint.checkpointId());
+        List<ExecutionCheckpoint> history = tenantByExecution.computeIfAbsent(
+                executionKey, ignored -> Collections.synchronizedList(new ArrayList<>()));
+
+        synchronized (history) {
+            if (!history.isEmpty()) {
+                ExecutionCheckpoint latest = history.get(history.size() - 1);
+                if (checkpoint.sequence() <= latest.sequence()) {
+                    throw new IllegalArgumentException(
+                            "Checkpoint sequence " + checkpoint.sequence()
+                                    + " must be greater than previous " + latest.sequence());
+                }
+            }
+
+            ExecutionCheckpoint existing = tenantById.putIfAbsent(checkpointKey, checkpoint);
+            if (existing != null) {
+                throw new IllegalArgumentException(
+                        "Checkpoint ID already exists for tenant: " + checkpoint.checkpointId());
+            }
+            history.add(checkpoint);
+        }
+    }
+
+    @Override
+    public Optional<ExecutionCheckpoint> get(String tenantId, String checkpointId) {
+        requireTenant(tenantId);
+        if (checkpointId == null || checkpointId.isBlank()) {
+            return Optional.empty();
+        }
+        ExecutionCheckpoint checkpoint = tenantById.get(new TenantCheckpointKey(tenantId, checkpointId));
+        if (checkpoint == null) {
+            return Optional.empty();
+        }
+        List<ExecutionCheckpoint> history = tenantByExecution.get(
+                new TenantExecutionKey(tenantId, checkpoint.executionId()));
+        if (history == null) {
+            return Optional.empty();
+        }
+        synchronized (history) {
+            return history.stream()
+                    .filter(candidate -> candidate.checkpointId().equals(checkpointId))
+                    .findFirst();
+        }
+    }
+
+    @Override
+    public Optional<ExecutionCheckpoint> getLatest(String tenantId, String executionId) {
+        requireTenant(tenantId);
+        if (executionId == null || executionId.isBlank()) {
+            return Optional.empty();
+        }
+        List<ExecutionCheckpoint> history = tenantByExecution.get(new TenantExecutionKey(tenantId, executionId));
+        if (history == null) {
+            return Optional.empty();
+        }
+        synchronized (history) {
+            return history.isEmpty() ? Optional.empty() : Optional.of(history.get(history.size() - 1));
+        }
+    }
+
+    @Override
+    public List<ExecutionCheckpoint> list(String tenantId, String executionId) {
+        requireTenant(tenantId);
+        if (executionId == null || executionId.isBlank()) {
+            return List.of();
+        }
+        List<ExecutionCheckpoint> history = tenantByExecution.get(new TenantExecutionKey(tenantId, executionId));
+        if (history == null) {
+            return List.of();
+        }
+        synchronized (history) {
+            return List.copyOf(history);
+        }
+    }
+
+    private static void requireTenant(String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId must not be blank");
+        }
+    }
 
     /**
      * Compatibility path for callers that already provide a sequence.
@@ -151,4 +247,92 @@ public class InMemoryExecutionCheckpointStore implements SequencedCheckpointStor
             return List.copyOf(history);
         }
     }
+
+    private record TenantExecutionKey(String tenantId, String executionId) {}
+    private record TenantCheckpointKey(String tenantId, String checkpointId) {}
+
+    private final Map<TenantCheckpointKey, ExecutionCheckpoint> tenantById = new ConcurrentHashMap<>();
+    private final Map<TenantExecutionKey, List<ExecutionCheckpoint>> tenantByExecution = new ConcurrentHashMap<>();
+
+    @Override
+    public void save(String tenantId, ExecutionCheckpoint checkpoint) {
+        requireTenantId(tenantId);
+        Objects.requireNonNull(checkpoint, "checkpoint cannot be null");
+        TenantExecutionKey executionKey = new TenantExecutionKey(tenantId, checkpoint.executionId());
+        TenantCheckpointKey checkpointKey = new TenantCheckpointKey(tenantId, checkpoint.checkpointId());
+        List<ExecutionCheckpoint> history = tenantByExecution.computeIfAbsent(
+                executionKey, ignored -> new ArrayList<>());
+        synchronized (history) {
+            if (!history.isEmpty()) {
+                ExecutionCheckpoint latest = history.get(history.size() - 1);
+                if (checkpoint.sequence() <= latest.sequence()) {
+                    throw new IllegalArgumentException("Checkpoint sequence must be greater than previous sequence");
+                }
+            }
+            ExecutionCheckpoint existing = tenantById.putIfAbsent(checkpointKey, checkpoint);
+            if (existing != null) {
+                throw new IllegalArgumentException("Checkpoint ID already exists for tenant");
+            }
+            history.add(checkpoint);
+        }
+    }
+
+    @Override
+    public Optional<ExecutionCheckpoint> get(String tenantId, String checkpointId) {
+        requireTenantId(tenantId);
+        if (checkpointId == null || checkpointId.isBlank()) {
+            return Optional.empty();
+        }
+        ExecutionCheckpoint checkpoint = tenantById.get(new TenantCheckpointKey(tenantId, checkpointId));
+        if (checkpoint == null) {
+            return Optional.empty();
+        }
+        List<ExecutionCheckpoint> history = tenantByExecution.get(
+                new TenantExecutionKey(tenantId, checkpoint.executionId()));
+        if (history == null) {
+            return Optional.empty();
+        }
+        synchronized (history) {
+            return history.stream()
+                    .filter(candidate -> candidate.checkpointId().equals(checkpointId))
+                    .findFirst();
+        }
+    }
+
+    @Override
+    public Optional<ExecutionCheckpoint> getLatest(String tenantId, String executionId) {
+        requireTenantId(tenantId);
+        if (executionId == null || executionId.isBlank()) {
+            return Optional.empty();
+        }
+        List<ExecutionCheckpoint> history = tenantByExecution.get(new TenantExecutionKey(tenantId, executionId));
+        if (history == null) {
+            return Optional.empty();
+        }
+        synchronized (history) {
+            return history.isEmpty() ? Optional.empty() : Optional.of(history.get(history.size() - 1));
+        }
+    }
+
+    @Override
+    public List<ExecutionCheckpoint> list(String tenantId, String executionId) {
+        requireTenantId(tenantId);
+        if (executionId == null || executionId.isBlank()) {
+            return List.of();
+        }
+        List<ExecutionCheckpoint> history = tenantByExecution.get(new TenantExecutionKey(tenantId, executionId));
+        if (history == null) {
+            return List.of();
+        }
+        synchronized (history) {
+            return List.copyOf(history);
+        }
+    }
+
+    private static void requireTenantId(String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId must not be blank");
+        }
+    }
+
 }

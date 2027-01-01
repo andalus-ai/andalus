@@ -26,11 +26,22 @@ The REST resources did not derive tenant ownership from an authenticated identit
 5. The REST resources call only the tenant-scoped overloads. Unsupported adapters map to HTTP 503. This deliberately makes the legacy endpoints unavailable until a tenant-aware implementation is wired.
 6. Tests now assert that the existing legacy adapters fail closed and that missing tenant identity is rejected before storage access.
 
+## In-memory adapter implementation
+
+The in-memory execution core now implements the additive tenant-scoped checkpoint and state-machine methods:
+
+- Checkpoint keys are `(tenantId, checkpointId)` and histories are `(tenantId, executionId)`.
+- Duplicate checkpoint IDs and sequence ordering are enforced within a tenant/execution scope, so identical IDs can safely exist in separate tenants.
+- State and transition history use `(tenantId, executionId)` keys. Reusing an execution ID in another tenant does not expose or mutate the first tenant's state.
+- Recovery assessment and planning consult the tenant-scoped checkpoint store and reject stale assessments.
+
+These adapters remain process-local and non-durable. They are suitable for development and tests, not production persistence.
+
 ## Important limitations
 
 This is a containment change, not a completed tenant persistence implementation. It does not yet provide usable multi-tenant checkpoint, state-history or recovery operations. Current legacy adapters do not implement the new overloads, so they return the fail-closed path.
 
-The `tenantId` attribute must be populated by a trusted authentication mechanism in each deployment. `@Authenticated` does not configure an identity provider or establish tenant claims by itself.
+The `tenantId` attribute must be populated by a trusted authentication mechanism in each deployment. `@Authenticated` does not configure an identity provider or establish tenant claims by itself. Tenant-scoped recovery execution remains fail-closed: the durable lease, execution-state, attempt and restoration stores have not yet been proven tenant-scoped, so the coordinator does not delegate execution through legacy global recovery operations.
 
 ## Required next implementation
 

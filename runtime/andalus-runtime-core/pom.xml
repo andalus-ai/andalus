@@ -166,7 +166,7 @@
     <dependency>
       <groupId>tech.kayys.andalus</groupId>
       <artifactId>andalus-anp</artifactId>
-      <version>0.1.3-SNAPSHOT</version>
+      <version>${project.version}</version>
     </dependency>
 
     <!-- JDBC test database; production database drivers remain application-owned. -->

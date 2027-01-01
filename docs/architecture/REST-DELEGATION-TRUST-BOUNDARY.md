@@ -1,18 +1,13 @@
-# REST delegation trust boundary
+# REST security and execution tenant-isolation boundary
 
-**Status:** initial hardening implemented; deployment authentication and legacy REST module verification remain open.  
-**Baseline:** `andalus-ai/andalus` main at `b5c15a63e0f64acababf5faaded0108e79f68204`.  
-**Scope:** `api/andalus-api-rest` security delegation endpoint.
+**Status:** delegation identity hardening is implemented; checkpoint and execution-state contracts have tenant-scoped in-memory implementations; durable multi-tenant recovery remains blocked.
+**Scope:** `api/andalus-api-rest` security, checkpoint and execution lifecycle endpoints.
 
-## Findings
+## Delegation trust boundary
 
 The REST delegation endpoint previously constructed a parent security snapshot from caller-controlled `X-Tenant-Id` and `X-Caller-Id` headers. It substituted `system` when the caller header was absent and defaulted missing capabilities/actions to wildcard grants. The CDI producer supplied a delegation policy that allowed every request. The core delegation service uses unrestricted parent constraints for a root delegation, so the policy is the critical authorization gate.
 
-This combination did not establish an authenticated caller, a trusted tenant, or that requested delegated permissions belonged to the caller.
-
-## Implemented hardening
-
-The current implementation on the review branch:
+The current implementation:
 
 1. Requires a non-anonymous Quarkus `SecurityIdentity` on delegation creation (`@Authenticated`).
 2. Derives principal name and `tenantId` only from that identity. Missing identity, principal name, or tenant claim is denied.
@@ -20,39 +15,48 @@ The current implementation on the review branch:
 4. Requires the explicit role `andalus.security.delegate`.
 5. Requires each requested capability and action to appear in the authenticated `permissions` claim.
 6. Rejects wildcard permissions and wildcard delegation requests.
-7. Uses an explicit maximum lifetime of one hour; missing/non-positive lifetime retains the existing one-hour default.
+7. Enforces a maximum lifetime of one hour.
 8. Returns a generic denial response rather than forwarding policy/exception details.
 
-The permissions claim must be a collection of concrete strings. The role and permissions are expected to be populated by the deployment's trusted authentication/identity mapping layer; clients must not be allowed to set these attributes directly.
+The permissions claim must be a collection of concrete strings. The role and permissions must be populated by the deployment's trusted authentication/identity mapping layer; clients must not be allowed to set these attributes directly.
+
+## Checkpoint and execution REST endpoints
+
+Both resources require `@Authenticated`, derive the tenant from the authenticated `SecurityIdentity`'s `tenantId` attribute, and pass that tenant to their storage/service boundary. They do not authorize from request headers or execution/checkpoint payload metadata.
+
+- `CheckpointResource` calls tenant-scoped `CheckpointStore.save/get/getLatest/list` for save, read, verify, history and latest operations.
+- `ExecutionResource` calls tenant-scoped `ExecutionStateMachine.state/transition/history` and `ExecutionRecoveryCoordinator.assess/plan/execute` operations.
+- The tenant-scoped methods on the Framework ports default to `UnsupportedOperationException`. This preserves source compatibility while failing closed when an adapter has not implemented tenant isolation.
+- `InMemoryExecutionCheckpointStore` and `DefaultExecutionStateMachine` provide tenant-keyed in-memory implementations. Their composite keys include both tenant ID and resource ID; same execution/checkpoint IDs in different tenants are separate records.
+- These in-memory adapters are process-local development/test implementations. They are not durable and do not establish production multi-tenant persistence readiness.
+
+## Recovery remains unavailable for tenant-scoped REST use
+
+The current `ExecutionRecoveryCoordinator` tenant-scoped methods still fail closed. The legacy `RecoveryManager` and `DefaultRecoveryManager` use execution-ID-only checkpoint, attempt, lease and durable-state operations. `RecoveryPlan` also has no tenant coordinate. Do not bridge the tenant-scoped REST methods to those legacy operations: doing so would reintroduce cross-tenant access during assessment, planning, lease acquisition, checkpoint selection or recovery execution.
+
+The REST resource maps an unsupported tenant-scoped operation to a service-unavailable response. The resource unit tests assert that the default legacy recovery coordinator cannot serve tenant-scoped operations. A production recovery implementation requires an end-to-end tenant-aware contract across checkpoint storage, attempt storage, durable execution state, leases/fencing, recovery plans and the coordinator.
 
 ## Deployment requirements and limitations
 
-- `quarkus-security` and `@Authenticated` do not themselves authenticate requests. A deployment must configure a trusted authentication mechanism (for example, its OIDC/JWT or gateway identity integration) and map verified tenant, role, and permission claims into `SecurityIdentity`.
+- `quarkus-security` and `@Authenticated` do not themselves authenticate requests. A deployment must configure a trusted authentication mechanism (for example, OIDC/JWT or a gateway identity integration) and map verified tenant, role and permission claims into `SecurityIdentity`.
 - The exact claim mapping is deployment-specific and must be tested against the production identity provider. Do not trust raw forwarded headers unless the gateway strips client-supplied values and injects authenticated claims through a verified trust channel.
-- The REST module is included through the opt-in `legacy-aqli-sdk` Maven profile, not the default Framework + Runtime reactor. This increment adds an explicit CI step to build and verify `api/andalus-api-rest` with that profile. The new gate must complete successfully before merge.
-- The status endpoint remains informational and does not expose tenant data or create authority.
-
-## Related endpoints not yet tenant-safe
-
-The following resources are a separate remediation tranche:
-
-- `CheckpointResource` uses a tenantless `CheckpointStore` API for save, read, verify, list, and latest operations. Adding `@Authenticated` alone would not partition the underlying records.
-- `ExecutionResource` uses execution state and recovery APIs keyed by execution ID without a tenant-scoped contract. Adding authentication alone would not prevent cross-tenant access or transitions.
-
-Do not expose these legacy resources in a multi-tenant deployment until the authoritative stores/services accept and enforce a verified tenant scope for every read, write, history, transition, and recovery operation. A transport-level annotation is not a substitute for storage-level isolation.
+- The REST module is included through the opt-in `legacy-aqli-sdk` Maven profile, not the default Framework + Runtime reactor. CI must explicitly build and verify `api/andalus-api-rest` with that profile.
+- Do not expose the legacy recovery endpoints as available multi-tenant functionality until the complete recovery chain enforces tenant ownership.
+- Do not describe in-memory tenant partitioning as durable isolation. A production adapter must include tenant ID in every storage key, uniqueness constraint, query predicate, history/latest index, lock/fencing scope and ownership check.
 
 ## Required acceptance tests
 
-- Anonymous request is rejected by the Quarkus security layer.
-- Authenticated request without a verified tenant is denied.
-- Caller/caller-tenant headers cannot override the authenticated identity.
-- Missing delegation role is denied.
-- Missing, malformed, wildcard, or insufficient permission claims are denied.
-- Requested capability/action must be a subset of the caller's explicit permission claims.
-- Child delegation remains tenant-bound and cannot exceed parent delegation constraints.
-- The REST module compiles and tests under the intended Maven profile, with a Quarkus integration test proving the authentication interceptor and identity mapping.
-- Checkpoint and execution APIs have separate tenant-aware integration tests before they are enabled in a multi-tenant deployment.
+- Anonymous requests are rejected by the Quarkus security layer.
+- Authenticated requests without a verified tenant are denied before store access.
+- Caller/tenant headers cannot override authenticated identity.
+- Missing delegation role, malformed/missing permissions, wildcard grants and insufficient permissions are denied.
+- Requested delegation capabilities/actions are subsets of the caller's explicit permission claims.
+- Same checkpoint ID and execution ID can exist in two tenants without cross-tenant reads, verification, history leakage or mutation.
+- Same execution ID can have independent state and transition history in two tenants; repeated invalid transitions are not reported as successful.
+- Unsupported tenant-scoped recovery remains fail-closed and maps to service unavailable at the HTTP boundary.
+- The REST module compiles and tests under the intended Maven profile, with Quarkus integration tests proving authentication and exception mapping.
+- Durable checkpoint and recovery adapters have cross-tenant integration tests before production multi-tenant enablement.
 
 ## Release posture
 
-This hardening is not a claim that the REST API is production-secure. Authentication provider configuration, deployment claim mapping, the opt-in module's build gate, and tenant-safe checkpoint/execution APIs remain release blockers.
+The delegation endpoint's code-level identity checks do not prove a deployment's authentication provider or claim mapping. The checkpoint and lifecycle endpoints have tenant-scoped contracts and in-memory isolation, but durable production adapters are not established here. Recovery remains deliberately unavailable through tenant-scoped REST calls until its full persistence and lease/fencing chain is tenant-aware. These are release blockers for production multi-tenant REST exposure.

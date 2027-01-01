@@ -17,6 +17,7 @@ import jakarta.enterprise.event.Observes;
 import jakarta.annotation.Priority;
 
 import org.jboss.jandex.Index;
+import org.jboss.jandex.MethodInfo;
 import org.jboss.jandex.Type;
 import org.junit.jupiter.api.Test;
 
@@ -49,6 +50,14 @@ class AgentDefinitionValidatorTest {
         assertEquals("java.util.List", eventType.name().toString());
         assertEquals(String.class.getName(),
                 eventType.asParameterizedType().arguments().get(0).name().toString());
+    }
+
+    @Test
+    void ordersIntermixedDecisionAndActionMethodsByPriorityAndOrder() throws IOException {
+        Index index = Index.of(OrderedExecutionAgent.class);
+        List<AgentDefinitionValidator.AgentDescriptor> agents = AgentDefinitionValidator.discover(index);
+        assertEquals(List.of("priorityFirst", "orderSecond", "priorityThird"),
+                agents.get(0).orderedExecutionMethods().stream().map(MethodInfo::name).toList());
     }
 
     @Test
@@ -260,6 +269,23 @@ class AgentDefinitionValidatorTest {
         @Outcome
         void finish() {
         }
+    }
+
+    @Agent
+    static class OrderedExecutionAgent {
+        @Trigger
+        void onEvent(String event) {}
+
+        @Action(order = 20)
+        void orderSecond() {}
+
+        @Decision
+        @Priority(1)
+        boolean priorityFirst() { return true; }
+
+        @Action
+        @Priority(30)
+        void priorityThird() {}
     }
 
     @Agent
