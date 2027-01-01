@@ -37,4 +37,50 @@ public interface LeaseManager {
      * Get the active lease for an execution if present.
      */
     Optional<ExecutionLease> getLease(String executionId);
+    /**
+     * Tenant-scoped lease acquisition. Implementations must partition lease ownership
+     * and fencing generations by both tenant and execution.
+     *
+     * <p>The default deliberately fails closed; it never delegates to the legacy
+     * executionId-only method.</p>
+     */
+    default ExecutionLease acquireLease(String tenantId, String executionId, String holderId, Duration duration) {
+        requireTenantExecution(tenantId, executionId);
+        throw new UnsupportedOperationException("This lease manager does not support tenant-scoped leases");
+    }
+
+    default boolean renewLease(String tenantId, String executionId, String holderId, Duration duration) {
+        requireTenantExecution(tenantId, executionId);
+        throw new UnsupportedOperationException("This lease manager does not support tenant-scoped leases");
+    }
+
+    default void releaseLease(String tenantId, String executionId, String holderId) {
+        requireTenantExecution(tenantId, executionId);
+        throw new UnsupportedOperationException("This lease manager does not support tenant-scoped leases");
+    }
+
+    default boolean validateToken(String tenantId, String executionId, FencingToken token) {
+        requireTenantExecution(tenantId, executionId);
+        throw new UnsupportedOperationException("This lease manager does not support tenant-scoped fencing validation");
+    }
+
+    default Optional<FencingToken> currentToken(String tenantId, String executionId) {
+        requireTenantExecution(tenantId, executionId);
+        throw new UnsupportedOperationException("This lease manager does not support tenant-scoped leases");
+    }
+
+    default Optional<ExecutionLease> getLease(String tenantId, String executionId) {
+        requireTenantExecution(tenantId, executionId);
+        throw new UnsupportedOperationException("This lease manager does not support tenant-scoped leases");
+    }
+
+    private static void requireTenantExecution(String tenantId, String executionId) {
+        if (tenantId == null || tenantId.isBlank() || !tenantId.equals(tenantId.trim())) {
+            throw new IllegalArgumentException("tenantId must be non-blank and trimmed");
+        }
+        if (executionId == null || executionId.isBlank() || !executionId.equals(executionId.trim())) {
+            throw new IllegalArgumentException("executionId must be non-blank and trimmed");
+        }
+    }
+
 }

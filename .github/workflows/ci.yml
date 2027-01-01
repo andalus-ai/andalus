@@ -30,6 +30,9 @@ jobs:
           mkdir -p governance-reports
           python3 scripts/audit_maven_reactor.py --output governance-reports/maven-reactor-inventory.md
 
+      - name: Audit first-party reactor dependency versions (report-only)
+        run: python3 scripts/audit_maven_reactor_dependency_versions.py --output-dir governance-reports
+
       - name: Verify provisional API surface inventory
         run: python3 scripts/verify-api-surface-inventory.py --manifest docs/governance/api-surface-inventory.json
 

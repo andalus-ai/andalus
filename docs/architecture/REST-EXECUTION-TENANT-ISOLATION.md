@@ -43,14 +43,23 @@ This is a containment change, not a completed tenant persistence implementation.
 
 The `tenantId` attribute must be populated by a trusted authentication mechanism in each deployment. `@Authenticated` does not configure an identity provider or establish tenant claims by itself. Tenant-scoped recovery execution remains fail-closed: the durable lease, execution-state, attempt and restoration stores have not yet been proven tenant-scoped, so the coordinator does not delegate execution through legacy global recovery operations.
 
+## Recovery ownership contracts added
+
+The execution API now exposes additive tenant-scoped overloads for the durable recovery ownership ports:
+
+- `LeaseManager`: acquire, renew, release, validate fencing token, inspect current token and read lease by `(tenantId, executionId)`.
+- `ExecutionStateStore`: load and version by `(tenantId, executionId)`; save under an explicit tenant and tenant-local fencing validation.
+- `ExecutionAttemptStore`: persist, update, read, list and resolve lineage within an explicit tenant scope.
+- Every new default validates required tenant coordinates and throws `UnsupportedOperationException`; it never delegates to an executionId-only legacy method. Existing implementations remain source-compatible but cannot service the tenant-scoped path until they implement these overloads.
+- Attempt save validates that the attempt and lineage identify the same execution and attempt before rejecting unsupported tenant storage.
+
 ## Required next implementation
 
-- Implement tenant-keyed checkpoint storage with tenant included in all primary/unique keys, lookup predicates, ordering and concurrency controls.
-- Implement tenant-keyed state and transition history; never use execution ID alone as a storage key.
-- Thread tenant ownership through recovery assessment, planning and execution, and validate that a supplied plan belongs to the same tenant before acting.
-- Ensure checkpoint IDs and execution IDs are tenant-local or are independently checked against tenant ownership.
-- Add Postgres migration tests against populated legacy schemas, including collision cases across tenants.
+- Implement durable tenant partitioning in concrete lease, state and attempt adapters; tenant must participate in primary/unique keys, query predicates, ordering, optimistic concurrency and fencing-token validation.
+- Bind execution identity and recovery plans to the authenticated tenant at the persistence boundary; do not infer tenant ownership from execution IDs, attempt IDs or JSON payloads.
+- Add Postgres migration tests against populated legacy schemas, including collisions across tenants and safe legacy-row treatment.
 - Add Quarkus integration tests with real authentication/claim mapping and HTTP requests proving cross-tenant reads, writes, transitions and recovery are denied.
+- Keep recovery execution fail-closed until all durable adapters implement and prove these tenant-scoped contracts.
 - Do not restore the legacy global REST path as a fallback. Any compatibility adapter must explicitly bind a single-tenant deployment and be opt-in.
 
 ## Release posture
