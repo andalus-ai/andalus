@@ -17,14 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.LongAdder;
 
-/**
- * CDI decorator that mirrors successfully recorded ledger events to the
- * observability publisher without changing EventLedger query semantics.
- *
- * <p>The canonical ledger write always happens first. An observability
- * failure is isolated and cannot turn a successful ledger append into a
- * failed execution operation.</p>
- */
+/** Mirrors successfully recorded ledger events to observability. */
 @Decorator
 @Priority(Interceptor.Priority.APPLICATION)
 public class EventLedgerObservabilityDecorator implements EventLedger {
@@ -48,50 +41,35 @@ public class EventLedgerObservabilityDecorator implements EventLedger {
     @Override
     public void record(ExecutionEvent event) {
         delegate.record(event);
-        if (event == null) {
-            return;
-        }
+        publish(event);
+    }
 
+    @Override
+    public void record(String tenantId, ExecutionEvent event) {
+        delegate.record(tenantId, event);
+        publish(event);
+    }
+
+    private void publish(ExecutionEvent event) {
+        if (event == null) return;
         try {
-            if (publisher.enabled()) {
-                publisher.publish(mapper.map(event));
-            }
+            if (publisher.enabled()) publisher.publish(mapper.map(event));
         } catch (RuntimeException ignored) {
             publicationFailures.increment();
-            // Observability is a derived side channel; ledger success is authoritative.
         }
     }
 
-    /**
-     * Number of mapping/publisher failures isolated by this decorator.
-     * Exposed as a diagnostic hook until a dedicated metric integration is added.
-     */
     public long publicationFailureCount() {
         return publicationFailures.sum();
     }
 
-    @Override
-    public List<ExecutionEvent> events(String executionId) {
-        return delegate.events(executionId);
-    }
-
-    @Override
-    public List<ExecutionEvent> events(String executionId, ExecutionEventType type) {
-        return delegate.events(executionId, type);
-    }
-
-    @Override
-    public Optional<ExecutionMetrics> metrics(String executionId) {
-        return delegate.metrics(executionId);
-    }
-
-    @Override
-    public void purge(String executionId) {
-        delegate.purge(executionId);
-    }
-
-    @Override
-    public long totalEventCount() {
-        return delegate.totalEventCount();
-    }
+    @Override public List<ExecutionEvent> events(String executionId) { return delegate.events(executionId); }
+    @Override public List<ExecutionEvent> events(String executionId, ExecutionEventType type) { return delegate.events(executionId, type); }
+    @Override public Optional<ExecutionMetrics> metrics(String executionId) { return delegate.metrics(executionId); }
+    @Override public void purge(String executionId) { delegate.purge(executionId); }
+    @Override public long totalEventCount() { return delegate.totalEventCount(); }
+    @Override public List<ExecutionEvent> events(String tenantId, String executionId) { return delegate.events(tenantId, executionId); }
+    @Override public List<ExecutionEvent> events(String tenantId, String executionId, ExecutionEventType type) { return delegate.events(tenantId, executionId, type); }
+    @Override public Optional<ExecutionMetrics> metrics(String tenantId, String executionId) { return delegate.metrics(tenantId, executionId); }
+    @Override public void purge(String tenantId, String executionId) { delegate.purge(tenantId, executionId); }
 }
