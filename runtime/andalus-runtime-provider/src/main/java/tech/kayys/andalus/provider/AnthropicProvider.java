@@ -78,6 +78,71 @@ public final class AnthropicProvider implements Provider {
         SseReader.read(response.body(), (event, data) -> handleEvent(event, data, state, onEvent));
     }
 
+    /**
+     * Streams one invocation using a short-lived credential supplied by the Runtime.
+     * Ownership of {@code credential} transfers to this method and its contents are
+     * overwritten on every exit path. The JDK HTTP header API requires an immutable
+     * String, so the temporary header value cannot be explicitly zeroized.
+     * The caller remains responsible for closing the lease that produced this buffer
+     * after this blocking stream operation has terminated.
+     */
+    public void streamChatWithCredential(
+            char[] credential,
+            List<ChatMessage> messages,
+            String systemPrompt,
+            List<ToolSpec> tools,
+            double temperature,
+            int maxTokens,
+            Consumer<StreamEvent> onEvent
+    ) throws IOException, InterruptedException {
+        java.util.Objects.requireNonNull(credential, "credential is required");
+        try {
+            String invocationApiKey = new String(credential);
+            if (invocationApiKey.isBlank()) {
+                throw new IllegalArgumentException("A non-empty invocation credential is required.");
+            }
+            streamChatWithApiKey(invocationApiKey, messages, systemPrompt, tools, temperature, maxTokens, onEvent);
+        } finally {
+            java.util.Arrays.fill(credential, '\0');
+        }
+    }
+
+    private void streamChatWithApiKey(
+            String invocationApiKey,
+            List<ChatMessage> messages,
+            String systemPrompt,
+            List<ToolSpec> tools,
+            double temperature,
+            int maxTokens,
+            Consumer<StreamEvent> onEvent
+    ) throws IOException, InterruptedException {
+        JsonValue body = buildRequestBody(messages, systemPrompt, tools, temperature, maxTokens);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + "/v1/messages"))
+                .header("x-api-key", invocationApiKey)
+                .header("anthropic-version", API_VERSION)
+                .header("content-type", "application/json")
+                .header("accept", "text/event-stream")
+                .timeout(Duration.ofMinutes(5))
+                .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)))
+                .build();
+
+        HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() >= 400) {
+            try (InputStream errorBody = response.body()) {
+                String errBody = new String(errorBody.readAllBytes());
+                onEvent.accept(new StreamEvent.Error("Anthropic API error " + response.statusCode()
+                        + ": " + summarizeError(errBody)));
+            }
+            return;
+        }
+
+        try (InputStream responseBody = response.body()) {
+            StreamState state = new StreamState();
+            SseReader.read(responseBody, (event, data) -> handleEvent(event, data, state, onEvent));
+        }
+    }
+
     private static String summarizeError(String body) {
         try {
             JsonValue v = Json.parse(body);
