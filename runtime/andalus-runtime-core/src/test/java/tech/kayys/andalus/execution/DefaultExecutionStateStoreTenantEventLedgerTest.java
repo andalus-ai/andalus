@@ -28,8 +28,7 @@ class DefaultExecutionStateStoreTenantEventLedgerTest {
     @Test
     void default_constructor_keeps_legacy_lifecycle_events_visible_to_legacy_readers() {
         InMemoryEventLedger ledger = new InMemoryEventLedger();
-        DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(
-                null, ledger, new InMemoryExecutionCheckpointStore(), "tenant-a");
+        DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(null, ledger);
 
         stateStore.transitionStatus("legacy-execution", ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
 
@@ -62,7 +61,8 @@ class DefaultExecutionStateStoreTenantEventLedgerTest {
                 super.record(tenantId, event);
             }
         };
-        DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(null, ledger);
+        DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(
+                null, ledger, new InMemoryExecutionCheckpointStore(), "tenant-a");
 
         stateStore.transitionStatus("execution-atomicity", ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
         failWrites.set(true);
