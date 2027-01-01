@@ -1,10 +1,13 @@
 package tech.kayys.andalus.api.rest.execution;
 
 import jakarta.inject.Inject;
+import io.quarkus.security.Authenticated;
+import io.quarkus.security.identity.SecurityIdentity;
+import jakarta.ws.rs.ForbiddenException;
+import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import tech.kayys.andalus.execution.core.lifecycle.DefaultExecutionStateMachine;
 import tech.kayys.andalus.execution.lifecycle.ExecutionState;
 import tech.kayys.andalus.execution.lifecycle.ExecutionStateMachine;
 import tech.kayys.andalus.execution.lifecycle.ExecutionTransition;
@@ -22,16 +25,38 @@ import java.util.Map;
  * REST Endpoint for managing execution lifecycles, state machine transitions,
  * and durable recovery workflows.
  */
+@Authenticated
 @Path("/api/v1/executions")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class ExecutionResource {
 
     @Inject
+    SecurityIdentity securityIdentity;
+
+    @Inject
     ExecutionStateMachine stateMachine;
 
     @Inject
     ExecutionRecoveryCoordinator recoveryCoordinator;
+
+    private String tenantId() {
+        if (securityIdentity == null || securityIdentity.isAnonymous()) {
+            throw new ForbiddenException("Authenticated tenant identity is required");
+        }
+        Object value = securityIdentity.getAttribute("tenantId");
+        if (!(value instanceof String tenantId) || tenantId.isBlank()) {
+            throw new ForbiddenException("Authenticated tenant identity is required");
+        }
+        return tenantId.trim();
+    }
+
+    @ServerExceptionMapper
+    public Response tenantScopeUnavailable(UnsupportedOperationException exception) {
+        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                .entity(Map.of("error", "Tenant-scoped execution storage is not available"))
+                .build();
+    }
 
     /**
      * Gets current state of an execution.
@@ -44,7 +69,7 @@ public class ExecutionResource {
                     .entity(Map.of("error", "executionId cannot be blank"))
                     .build();
         }
-        ExecutionState state = stateMachine.state(executionId);
+        ExecutionState state = stateMachine.state(tenantId(), executionId);
         return Response.ok(Map.of(
                 "executionId", executionId,
                 "state", state.name()
@@ -71,12 +96,12 @@ public class ExecutionResource {
         }
 
         try {
-            ExecutionState currentState = stateMachine.state(executionId);
+            ExecutionState currentState = stateMachine.state(tenantId(), executionId);
             ExecutionState targetState = ExecutionState.valueOf(request.to().toUpperCase());
             String reason = request.cause() != null ? request.cause() : "API transition request";
 
             ExecutionTransition transition = ExecutionTransition.of(currentState, targetState, reason);
-            TransitionResult result = stateMachine.transition(executionId, transition);
+            TransitionResult result = stateMachine.transition(tenantId(), executionId, transition);
 
             if (result.success()) {
                 return Response.ok(Map.of(
@@ -112,26 +137,19 @@ public class ExecutionResource {
                     .build();
         }
 
-        if (stateMachine instanceof DefaultExecutionStateMachine defaultMachine) {
-            List<ExecutionTransition> history = defaultMachine.history(executionId);
-            List<Map<String, Object>> records = history.stream()
-                    .map(t -> Map.<String, Object>of(
-                            "from", t.from().name(),
-                            "to", t.to().name(),
-                            "reason", t.reason(),
-                            "timestamp", t.timestamp().toString()
-                    ))
-                    .toList();
-            return Response.ok(Map.of(
-                    "executionId", executionId,
-                    "totalTransitions", records.size(),
-                    "history", records
-            )).build();
-        }
-
+        List<ExecutionTransition> history = stateMachine.history(tenantId(), executionId);
+        List<Map<String, Object>> records = history.stream()
+                .map(t -> Map.<String, Object>of(
+                        "from", t.from().name(),
+                        "to", t.to().name(),
+                        "reason", t.reason(),
+                        "timestamp", t.timestamp().toString()
+                ))
+                .toList();
         return Response.ok(Map.of(
                 "executionId", executionId,
-                "currentState", stateMachine.state(executionId).name()
+                "totalTransitions", records.size(),
+                "history", records
         )).build();
     }
 
@@ -147,7 +165,7 @@ public class ExecutionResource {
                     .build();
         }
 
-        RecoveryAssessment assessment = recoveryCoordinator.assess(executionId);
+        RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
         return Response.ok(Map.of(
                 "executionId", assessment.executionId(),
                 "recoverable", assessment.recoverable(),
@@ -170,8 +188,8 @@ public class ExecutionResource {
                     .build();
         }
 
-        RecoveryAssessment assessment = recoveryCoordinator.assess(executionId);
-        RecoveryPlan plan = recoveryCoordinator.plan(executionId, assessment);
+        RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
+        RecoveryPlan plan = recoveryCoordinator.plan(tenantId(), executionId, assessment);
         return Response.ok(Map.of(
                 "executionId", plan.executionId(),
                 "mode", plan.mode().name(),
@@ -194,17 +212,17 @@ public class ExecutionResource {
                     .build();
         }
 
-        RecoveryAssessment assessment = recoveryCoordinator.assess(executionId);
-        RecoveryPlan plan = recoveryCoordinator.plan(executionId, assessment);
-        RecoveryResult result = recoveryCoordinator.execute(plan);
+        RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
+        RecoveryPlan plan = recoveryCoordinator.plan(tenantId(), executionId, assessment);
+        RecoveryResult result = recoveryCoordinator.execute(tenantId(), plan);
 
         if (result.success()) {
             ExecutionState targetState = (result.modeUsed().name().equals("RESUME"))
                     ? ExecutionState.RESUMING
                     : ExecutionState.STARTING;
-            ExecutionState curState = stateMachine.state(executionId);
+            ExecutionState curState = stateMachine.state(tenantId(), executionId);
             if (stateMachine.isValidTransition(curState, targetState)) {
-                stateMachine.transition(executionId, ExecutionTransition.of(curState, targetState, "Recovery executed"));
+                stateMachine.transition(tenantId(), executionId, ExecutionTransition.of(curState, targetState, "Recovery executed"));
             }
 
             return Response.ok(Map.of(

@@ -18,6 +18,26 @@ import java.util.Optional;
  */
 public interface CheckpointStore {
 
+    /**
+     * Tenant-scoped operations used by authenticated transports. Existing implementations
+     * remain source compatible but fail closed until they implement tenant isolation.
+     */
+    default void save(String tenantId, ExecutionCheckpoint checkpoint) {
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint storage is not implemented");
+    }
+
+    default Optional<ExecutionCheckpoint> get(String tenantId, String checkpointId) {
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint storage is not implemented");
+    }
+
+    default Optional<ExecutionCheckpoint> getLatest(String tenantId, String executionId) {
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint storage is not implemented");
+    }
+
+    default List<ExecutionCheckpoint> list(String tenantId, String executionId) {
+        throw new UnsupportedOperationException("Tenant-scoped checkpoint storage is not implemented");
+    }
+
     /** Atomically appends a checkpoint, rejecting duplicate IDs and stale sequences. */
     void save(ExecutionCheckpoint checkpoint);
 
