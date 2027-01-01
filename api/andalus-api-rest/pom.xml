@@ -106,7 +106,7 @@
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
             <artifactId>andalus-runtime-core</artifactId>
-            <version>0.1.3-SNAPSHOT</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>tech.kayys.andalus</groupId>
