@@ -73,6 +73,29 @@ public class InMemoryEventLedger implements EventLedger {
     }
 
     @Override
+    public ExecutionEventPage page(String tenantId, String executionId, String cursor, int limit) {
+        requireTenantId(tenantId);
+        requireExecutionId(executionId);
+        EventLedger.requirePageSize(limit);
+        return pageInternal(key(tenantId, executionId), cursor, limit);
+    }
+
+    private ExecutionEventPage pageInternal(ExecutionKey key, String cursor, int limit) {
+        EventLedger.requirePageSize(limit);
+        long offset = cursor == null ? 0L : ExecutionEventCursor.decode(cursor);
+        List<ExecutionEvent> raw = store.get(key);
+        List<ExecutionEvent> snapshot = raw == null ? List.of() : List.copyOf(raw);
+        if (offset > snapshot.size()) {
+            throw new IllegalArgumentException("Execution-history cursor is beyond the current append position");
+        }
+        int start = Math.toIntExact(offset);
+        int end = Math.min(snapshot.size(), start + limit);
+        List<ExecutionEvent> events = List.copyOf(snapshot.subList(start, end));
+        boolean hasMore = end < snapshot.size();
+        return new ExecutionEventPage(events, hasMore ? ExecutionEventCursor.encode(end) : null);
+    }
+
+    @Override
     public List<ExecutionEvent> events(String executionId, ExecutionEventType type) {
         return eventsInternal(new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId)), true).stream()
                 .filter(event -> event.type() == type).collect(Collectors.toUnmodifiableList());
