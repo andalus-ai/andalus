@@ -24,13 +24,13 @@ public class DefaultExecutionRecoveryCoordinator implements ExecutionRecoveryCoo
             var checkpoint = latest.get();
             if (!executionId.equals(checkpoint.executionId())) {
                 return new RecoveryAssessment(executionId, false, RecoveryMode.ABORT, Optional.empty(),
-                        "Checkpoint store returned a checkpoint for a different execution");
+                        "Checkpoint store returned a checkpoint for a different execution", tenantId);
             }
             return new RecoveryAssessment(executionId, true, RecoveryMode.RESUME, latest,
-                    "Checkpoint " + checkpoint.checkpointId() + " available for resumption");
+                    "Checkpoint " + checkpoint.checkpointId() + " available for resumption", tenantId);
         }
         return new RecoveryAssessment(executionId, true, RecoveryMode.RESTART, Optional.empty(),
-                "No checkpoint found; clean restart recommended");
+                "No checkpoint found; clean restart recommended", tenantId);
     }
 
     @Override
@@ -39,6 +39,9 @@ public class DefaultExecutionRecoveryCoordinator implements ExecutionRecoveryCoo
         Objects.requireNonNull(assessment, "assessment cannot be null");
         if (!executionId.equals(assessment.executionId())) {
             throw new IllegalArgumentException("assessment executionId does not match requested execution");
+        }
+        if (!assessment.isTenantScoped() || !tenantId.equals(assessment.tenantId())) {
+            throw new IllegalArgumentException("Recovery assessment tenant does not match the authenticated tenant");
         }
         var current = tenantCheckpointStore().getLatest(tenantId, executionId);
         if (!sameCheckpoint(assessment.latestCheckpoint(), current)) {
