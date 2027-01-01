@@ -30,8 +30,10 @@ the shared `andalus_execution_events` table created by migration
 Existing constructors for `DefaultExecutionStateStore` and
 `DefaultAgentExecution` retain their previous behavior. The CDI-managed
 `AgentExecutionService` discovers the optional transaction bean and passes it
-through the execution factory. Tenantless/legacy state stores cannot be
-configured with this backend.
+through the execution factory for authenticated executions with a
+trusted, non-blank tenant ID. Anonymous executions deliberately retain the
+legacy/in-memory path even when the PostgreSQL lifecycle backend is enabled.
+Tenantless/legacy state stores cannot be configured with this backend.
 
 ## What is now committed atomically
 
