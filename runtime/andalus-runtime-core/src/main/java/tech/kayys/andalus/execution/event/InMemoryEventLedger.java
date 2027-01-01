@@ -47,22 +47,23 @@ public class InMemoryEventLedger implements EventLedger {
 
     @Override
     public List<ExecutionEvent> events(String executionId) {
-        return events(LEGACY_TENANT_ID, executionId);
+        return events(LEGACY_TENANT_ID, executionId).stream()
+                .sorted((a, b) -> Long.compare(a.sequence(), b.sequence()))
+                .collect(Collectors.toUnmodifiableList());
     }
 
     @Override
     public List<ExecutionEvent> events(String tenantId, String executionId) {
         ExecutionKey key = key(tenantId, executionId);
         List<ExecutionEvent> raw = store.get(key);
-        if (raw == null) return List.of();
-        return raw.stream()
-                .sorted((a, b) -> Long.compare(a.sequence(), b.sequence()))
-                .collect(Collectors.toUnmodifiableList());
+        return raw == null ? List.of() : List.copyOf(raw);
     }
 
     @Override
     public List<ExecutionEvent> events(String executionId, ExecutionEventType type) {
-        return events(LEGACY_TENANT_ID, executionId, type);
+        return events(executionId).stream()
+                .filter(event -> event.type() == type)
+                .collect(Collectors.toUnmodifiableList());
     }
 
     @Override
