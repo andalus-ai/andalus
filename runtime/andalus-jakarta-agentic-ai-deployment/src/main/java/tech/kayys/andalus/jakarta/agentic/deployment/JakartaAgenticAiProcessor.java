@@ -74,7 +74,8 @@ public class JakartaAgenticAiProcessor {
                     agent.className(),
                     agent.triggerMethodName(),
                     agent.triggerEventType(),
-                    agent.triggerMethod()));
+                    agent.triggerMethod(),
+                    agent.orderedExecutionMethods()));
         }
     }
 

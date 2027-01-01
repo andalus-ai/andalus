@@ -14,6 +14,7 @@ The extension currently provides:
 - Automatic synchronous `@WorkflowScoped` activation around each synthetic trigger invocation.
 - Augmentation-time validation of effective trigger/outcome cardinality, phase annotation exclusivity, trigger parameter count, invokable non-private instance methods, void-only terminal methods, and Decision/Action ordering consistency.
 - Inherited phase-method discovery with unannotated overrides suppressing inherited annotations, as required by the RC1 draft.
+- Build-time metadata preserves the intermixed Decision/Action execution sequence using `@Priority`, explicit `order`, and stable source-declaration fallback; execution remains a separate follow-up.
 - An internal `AgentDefinitionBuildItem` carrying the full Jandex trigger event type, including parameterized type arguments, for subsequent observer registration.
 
 This is still an incremental implementation. The trigger adapter currently supports trigger parameters without an explicit CDI `@Observes` annotation; explicit `@Observes` is rejected at augmentation to prevent duplicate dispatch until the adapter can safely transform the native observer. Lifecycle phase invocation, complete exception hierarchy resolution for unindexed external types, remaining method/parameter validation, LLM integration, async context propagation, and TCK compatibility are **not** implemented or claimed. The Jakarta Agentic AI 1.0.0-RC1 specification remains a draft; compatibility must be tracked against the exact pinned API version.
