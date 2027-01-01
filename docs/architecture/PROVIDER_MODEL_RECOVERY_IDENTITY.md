@@ -360,3 +360,28 @@ The Runtime Provider module now exposes an additive `AnthropicProvider.streamCha
 The method is synchronous/blocking, and the caller remains responsible for holding and closing the originating secret lease only after the stream call terminates. This is credential-consumption support, not tenant authorization, deployment revision resolution, provider binding, or proof that the primary ReAct execution path invokes this method. The legacy constructor and `Provider.streamChat` path remain unchanged. A loopback HTTP test covers header propagation, successful stream completion, buffer clearing, blank credentials and invalid request URI.
 
 **Not enabled:** no Runtime secret resolver, no automatic secret lease acquisition, no tenant/provider deployment binding, no Anthropic resume pinning. Existing application-scoped provider configuration remains the legacy path until a trusted Runtime boundary is implemented.
+
+
+## M1.25 — application-scoped inference plugin credential and stream audit (2027-01-01)
+
+A follow-up source inspection covered the concrete `GeminiProvider`, `MistralProvider` and `CerebrasProvider` implementations under `modules/provider`. These are separate `InferenceProvider` plugins; they are not the Framework `Provider` adapters in `runtime/andalus-runtime-provider`. The OpenAI/Anthropic per-invocation methods added to the latter module do not automatically cover these plugins.
+
+### Verified implementation shape
+
+| Adapter | Credential selection | Transport and stream behavior | Consequence |
+|---|---|---|---|
+| Gemini | `CompletionRequest.metadata.apiKey`, then `./config/providers/gemini.yaml`, then `GEMINI_API_KEY` / `GOOGLE_API_KEY`. | OpenAI-compatible HTTP endpoint; synchronous generation uses quota-retry helper; streaming dispatches with `sendAsync` and exposes a blocking iterator-backed `CompletionStream`. | Generic request metadata is accepted as a credential source; stream ownership/cancellation is not exposed by the current no-op close implementation. |
+| Mistral | `CompletionRequest.metadata.apiKey`, then `./config/providers/mistral.yaml`, then system property and `MISTRAL_API_KEY`. | HTTP chat-completions endpoint; generation joins `sendAsync`; streaming dispatches asynchronously and exposes an iterator-backed `CompletionStream`. | Same untrusted metadata channel and no demonstrated invocation-scoped credential/lease contract. |
+| Cerebras | `CompletionRequest.metadata.apiKey`, then `./config/providers/cerebras.yaml`, then system property and `CEREBRAS_API_KEY`. | HTTP chat-completions endpoint; generation joins `sendAsync`; streaming dispatches asynchronously and exposes an iterator-backed `CompletionStream`. | Same untrusted metadata channel; additionally reads the tracked provider YAML directly. |
+
+All three adapters are `@ApplicationScoped` CDI beans. Their `HttpClient` and `ObjectMapper` are shared adapter state; credential values selected by the inspected methods are local variables rather than an explicit immutable tenant deployment binding. Their stream implementations close the response body on the successful read path, but the inspected non-200 branches fail the emitter without explicitly closing the response body. Their returned `CompletionStream.close()` implementations are no-ops; the current source does not expose cancellation of the underlying HTTP future or stream subscription.
+
+### Boundary and implementation decision
+
+- Do not add more credential lookup precedence to these adapters. In particular, do not expand the use of `CompletionRequest.metadata` as a secret channel.
+- Do not assume the existing Framework `Provider.streamChatWithCredential(char[], ...)` pattern is directly reusable: these plugins implement a different `InferenceProvider` contract and return `CompletionStream` for asynchronous streaming.
+- A safe plugin-side invocation path must receive an explicit credential/binding without mutating the application-scoped bean, construct the request before clearing any transferred buffer, and keep the authoritative secret lease alive until the transport and stream have actually terminated.
+- That path also needs cancellation/close semantics for the HTTP future, response body, subscription and iterator, with exactly-once terminal cleanup on success, HTTP failure, parse/transport failure and caller cancellation.
+- Keep the legacy methods source-compatible during migration. Do not silently change the meaning of existing request metadata or remove YAML/environment configuration until a separately approved compatibility migration is designed.
+- No new plugin credential method is introduced by this audit. No secret SPI, Runtime binding, provider selection, or continuation behavior changes. Automatic tenant provider binding remains disabled; recovery remains fail-closed.
+

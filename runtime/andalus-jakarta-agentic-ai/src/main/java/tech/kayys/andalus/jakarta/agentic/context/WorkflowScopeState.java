@@ -22,6 +22,7 @@ final class WorkflowScopeState implements InjectableContext.ContextState {
     private final Map<Contextual<?>, Instance<?>> instances = new IdentityHashMap<>();
     private final List<Instance<?>> creationOrder = new ArrayList<>();
     private boolean destroyed;
+    private boolean destroying;
 
     WorkflowScopeState(Thread owner) {
         this.owner = Objects.requireNonNull(owner, "owner");
@@ -38,6 +39,9 @@ final class WorkflowScopeState implements InjectableContext.ContextState {
         }
         if (creationalContext == null) {
             return null;
+        }
+        if (destroying) {
+            throw new IllegalStateException("Cannot create a workflow-scoped bean while the workflow is being destroyed");
         }
 
         T instance = contextual.create(creationalContext);
@@ -56,47 +60,60 @@ final class WorkflowScopeState implements InjectableContext.ContextState {
         if (destroyed) {
             return;
         }
-        destroyed = true;
+        if (destroying) {
+            throw new IllegalStateException("Workflow scope destruction is already in progress");
+        }
+        destroying = true;
 
         RuntimeException runtimeFailure = null;
         Error fatalFailure = null;
-        for (int i = creationOrder.size() - 1; i >= 0; i--) {
-            try {
-                creationOrder.get(i).destroy();
-            } catch (RuntimeException exception) {
-                if (runtimeFailure == null) {
-                    runtimeFailure = new IllegalStateException(
-                            "One or more workflow-scoped beans failed to destroy");
-                }
-                runtimeFailure.addSuppressed(exception);
-            } catch (Error error) {
-                // VM-fatal conditions must not be delayed while attempting cleanup.
-                if (error instanceof VirtualMachineError || error instanceof ThreadDeath) {
-                    throw error;
-                }
-                if (fatalFailure == null) {
-                    fatalFailure = error;
-                } else {
-                    fatalFailure.addSuppressed(error);
+        try {
+            for (int i = creationOrder.size() - 1; i >= 0; i--) {
+                try {
+                    creationOrder.get(i).destroy();
+                } catch (RuntimeException exception) {
+                    if (runtimeFailure == null) {
+                        runtimeFailure = new IllegalStateException(
+                                "One or more workflow-scoped beans failed to destroy");
+                    }
+                    runtimeFailure.addSuppressed(exception);
+                } catch (Error error) {
+                    // VM-fatal conditions must not be delayed while attempting cleanup.
+                    if (error instanceof VirtualMachineError || error instanceof ThreadDeath) {
+                        throw error;
+                    }
+                    if (fatalFailure == null) {
+                        fatalFailure = error;
+                    } else {
+                        fatalFailure.addSuppressed(error);
+                    }
                 }
             }
-        }
-        instances.clear();
-        creationOrder.clear();
 
-        if (fatalFailure != null) {
-            if (runtimeFailure != null) {
-                fatalFailure.addSuppressed(runtimeFailure);
+            if (fatalFailure != null) {
+                if (runtimeFailure != null) {
+                    fatalFailure.addSuppressed(runtimeFailure);
+                }
+                throw fatalFailure;
             }
-            throw fatalFailure;
-        }
-        if (runtimeFailure != null) {
-            throw runtimeFailure;
+            if (runtimeFailure != null) {
+                throw runtimeFailure;
+            }
+        } finally {
+            // Keep the context valid for callbacks, but prevent new scoped
+            // instances from being created after teardown begins.
+            instances.clear();
+            creationOrder.clear();
+            destroying = false;
+            destroyed = true;
         }
     }
 
     void destroy(Contextual<?> contextual) {
         assertActive();
+        if (destroying) {
+            throw new IllegalStateException("Cannot destroy an individual bean while the workflow is being destroyed");
+        }
         Instance<?> instance = instances.remove(Objects.requireNonNull(contextual, "contextual"));
         if (instance != null) {
             creationOrder.remove(instance);

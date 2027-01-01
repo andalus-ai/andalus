@@ -903,3 +903,15 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Do not interpret this method as authorization or provider-deployment resolution, and do not route tenants by mutating shared provider fields.
 - Keep the limitation explicit: JDK HTTP headers require immutable strings, so temporary header strings cannot be explicitly zeroized.
 - Keep the adapter disabled from automatic ReAct dispatch until a trusted Runtime binding supplies tenant/principal, execution, exact provider deployment revision, secret reference/version and fresh authorization.
+
+
+## Inference plugin credential and stream guardrails
+
+- Treat the `modules/provider` Gemini, Mistral and Cerebras adapters as a separate `InferenceProvider` integration surface from `runtime/andalus-runtime-provider` Framework `Provider` adapters.
+- Do not expand `CompletionRequest.metadata.apiKey` as a credential mechanism. It is untrusted invocation metadata, not a tenant-authorized provider deployment binding.
+- Preserve existing plugin constructors, registration and legacy invocation behavior while designing an explicit invocation-scoped credential capability.
+- Do not mutate application-scoped provider bean fields or shared configuration maps to route tenant credentials.
+- For iterator-backed `CompletionStream` adapters, prove cancellation and response-body closure on normal completion, non-success HTTP status, transport/parse failure and caller close before claiming secret-lease lifecycle safety. A no-op `close()` is not cancellation.
+- Keep the secret lease alive until the underlying HTTP operation and stream terminate; clear transferred character buffers on every exit path, but do not confuse buffer clearing with lease closure.
+- Do not remove existing YAML/environment configuration or reinterpret request metadata without an explicit compatibility migration and tests.
+

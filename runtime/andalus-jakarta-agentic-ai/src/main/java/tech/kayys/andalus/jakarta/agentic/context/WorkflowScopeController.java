@@ -69,12 +69,37 @@ public final class WorkflowScopeController {
                 throw new IllegalStateException("Workflow scopes must be closed in LIFO order");
             }
 
-            stack.pop();
             closed = true;
-            if (stack.isEmpty()) {
-                STATES.remove();
+            Throwable failure = null;
+            try {
+                // Keep this workflow at the top of the active stack while @PreDestroy
+                // callbacks execute. They may resolve other beans from this context.
+                state.destroy();
+            } catch (RuntimeException | Error destructionFailure) {
+                failure = destructionFailure;
+            } finally {
+                // Always detach this activation, even when bean destruction fails.
+                boolean nestedActivationRemains = stack.peek() != state;
+                stack.remove(state);
+                if (stack.isEmpty()) {
+                    STATES.remove();
+                }
+                if (nestedActivationRemains) {
+                    IllegalStateException stackFailure = new IllegalStateException(
+                            "A nested workflow scope remained active after destruction callbacks completed");
+                    if (failure == null) {
+                        failure = stackFailure;
+                    } else {
+                        failure.addSuppressed(stackFailure);
+                    }
+                }
             }
-            state.destroy();
+            if (failure instanceof RuntimeException runtimeFailure) {
+                throw runtimeFailure;
+            }
+            if (failure instanceof Error error) {
+                throw error;
+            }
         }
     }
 }
