@@ -101,11 +101,6 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         states.compute(executionId, (id, current) -> {
             AgentExecutionState actual = current != null ? current : newInitialState(id);
             AgentExecutionState next = actual.withPhase(phase);
-            result[0] = next;
-            return next;
-        });
-
-        if (eventLedger != null) {
             ExecutionEventType eventType = mapPhaseToEvent(phase);
             if (eventType != null) {
                 recordEvent(ExecutionEvent.of(
@@ -116,7 +111,9 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                         metadata != null ? metadata : Map.of()
                 ));
             }
-        }
+            result[0] = next;
+            return next;
+        });
         return result[0];
     }
 
@@ -138,11 +135,13 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             }
 
             AgentExecutionState next = copyWithStatus(actual, newStatus);
+            // Commit the lifecycle fact before publishing the new local projection.
+            // If a durable ledger is unavailable, the compute operation leaves the
+            // previous state visible instead of reporting a transition that has no event.
+            recordStatusChange(executionId, expectedCurrent, newStatus);
             result[0] = next;
             return next;
         });
-
-        recordStatusChange(executionId, expectedCurrent, newStatus);
 
         return result[0];
     }
@@ -436,8 +435,6 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
 
     @Override
     public void complete(String executionId, AgentResponse response) {
-        final boolean[] transitioned = new boolean[1];
-
         states.compute(executionId, (id, current) -> {
             AgentExecutionState actual = current != null ? current : newInitialState(id);
 
@@ -449,9 +446,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             }
 
             ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.COMPLETED);
-            transitioned[0] = true;
-
-            return new AgentExecutionState(
+            AgentExecutionState next = new AgentExecutionState(
                     id,
                     ExecutionStatus.COMPLETED,
                     ExecutionPhase.COMPLETE,
@@ -469,23 +464,22 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                     actual.idempotencyKey(),
                     actual.executionSemantics()
             );
+            if (eventLedger != null) {
+                recordEvent(ExecutionEvent.of(
+                        executionId,
+                        eventSeq.getAndIncrement(),
+                        ExecutionEventType.EXECUTION_COMPLETED,
+                        ExecutionStatus.COMPLETED.name(),
+                        Map.of("success", response != null && response.success())
+                ));
+            }
+            return next;
         });
 
-        if (transitioned[0] && eventLedger != null) {
-            recordEvent(ExecutionEvent.of(
-                    executionId,
-                    eventSeq.getAndIncrement(),
-                    ExecutionEventType.EXECUTION_COMPLETED,
-                    ExecutionStatus.COMPLETED.name(),
-                    Map.of("success", response != null && response.success())
-            ));
-        }
     }
 
     @Override
     public void fail(String executionId, Throwable error) {
-        final boolean[] transitioned = new boolean[1];
-
         states.compute(executionId, (id, current) -> {
             AgentExecutionState actual = current != null ? current : newInitialState(id);
 
@@ -502,9 +496,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                 return actual; // idempotent duplicate failure callback
             }
             ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.FAILED);
-            transitioned[0] = true;
-
-            return new AgentExecutionState(
+            AgentExecutionState next = new AgentExecutionState(
                     id,
                     ExecutionStatus.FAILED,
                     ExecutionPhase.COMPLETE,
@@ -522,17 +514,18 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                     actual.idempotencyKey(),
                     actual.executionSemantics()
             );
+            if (eventLedger != null) {
+                recordEvent(ExecutionEvent.of(
+                        executionId,
+                        eventSeq.getAndIncrement(),
+                        ExecutionEventType.EXECUTION_FAILED,
+                        ExecutionStatus.FAILED.name(),
+                        Map.of("error", error != null ? error.getMessage() : "unknown")
+                ));
+            }
+            return next;
         });
 
-        if (transitioned[0] && eventLedger != null) {
-            recordEvent(ExecutionEvent.of(
-                    executionId,
-                    eventSeq.getAndIncrement(),
-                    ExecutionEventType.EXECUTION_FAILED,
-                    ExecutionStatus.FAILED.name(),
-                    Map.of("error", error != null ? error.getMessage() : "unknown")
-            ));
-        }
     }
 
     /**
