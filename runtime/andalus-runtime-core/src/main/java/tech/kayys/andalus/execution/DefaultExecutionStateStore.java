@@ -477,46 +477,46 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     public void complete(String executionId, AgentResponse response) {
         try {
             states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
+                AgentExecutionState actual = current != null ? current : newInitialState(id);
 
-            // Cancellation or an already committed completion wins over a late
-            // asynchronous success callback. Do not emit a second completion event.
-            if (actual.status() == ExecutionStatus.CANCELLED
-                    || actual.status() == ExecutionStatus.COMPLETED) {
-                return actual;
-            }
+                // Cancellation or an already committed completion wins over a late
+                // asynchronous success callback. Do not emit a second completion event.
+                if (actual.status() == ExecutionStatus.CANCELLED
+                        || actual.status() == ExecutionStatus.COMPLETED) {
+                    return actual;
+                }
 
-            ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.COMPLETED);
-            AgentExecutionState next = new AgentExecutionState(
-                    id,
-                    ExecutionStatus.COMPLETED,
-                    ExecutionPhase.COMPLETE,
-                    actual.attempt(),
-                    actual.iteration(),
-                    actual.checkpointId(),
-                    actual.lastEventId(),
-                    actual.modelId(),
-                    actual.inputTokens(),
-                    actual.outputTokens(),
-                    actual.startedAt(),
-                    Instant.now(),
-                    actual.deadline(),
-                    actual.lastHeartbeatAt(),
-                    actual.idempotencyKey(),
-                    actual.executionSemantics()
-            );
-            ExecutionEvent completedEvent = ExecutionEvent.of(
-                    executionId,
-                    eventSeq.getAndIncrement(),
-                    ExecutionEventType.EXECUTION_COMPLETED,
-                    ExecutionStatus.COMPLETED.name(),
-                    Map.of("success", response != null && response.success()));
-            if (lifecycleTransaction != null) {
-                commitLifecycleState(executionId, next, completedEvent);
-            } else if (eventLedger != null) {
-                recordEvent(completedEvent);
-            }
-            return next;
+                ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.COMPLETED);
+                AgentExecutionState next = new AgentExecutionState(
+                        id,
+                        ExecutionStatus.COMPLETED,
+                        ExecutionPhase.COMPLETE,
+                        actual.attempt(),
+                        actual.iteration(),
+                        actual.checkpointId(),
+                        actual.lastEventId(),
+                        actual.modelId(),
+                        actual.inputTokens(),
+                        actual.outputTokens(),
+                        actual.startedAt(),
+                        Instant.now(),
+                        actual.deadline(),
+                        actual.lastHeartbeatAt(),
+                        actual.idempotencyKey(),
+                        actual.executionSemantics()
+                );
+                ExecutionEvent completedEvent = ExecutionEvent.of(
+                        executionId,
+                        eventSeq.getAndIncrement(),
+                        ExecutionEventType.EXECUTION_COMPLETED,
+                        ExecutionStatus.COMPLETED.name(),
+                        Map.of("success", response != null && response.success()));
+                if (lifecycleTransaction != null) {
+                    commitLifecycleState(executionId, next, completedEvent);
+                } else if (eventLedger != null) {
+                    recordEvent(completedEvent);
+                }
+                return next;
             });
         } catch (java.util.ConcurrentModificationException staleVersion) {
             refreshLifecycleProjection(executionId);
@@ -529,51 +529,51 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     public void fail(String executionId, Throwable error) {
         try {
             states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
+                AgentExecutionState actual = current != null ? current : newInitialState(id);
 
-            // A terminal outcome wins. Late provider/tool callbacks must not
-            // replace cancellation or successful completion with failure.
-            if (actual.status() == ExecutionStatus.CANCELLED
-                    || actual.status() == ExecutionStatus.COMPLETED) {
-                return actual;
-            }
+                // A terminal outcome wins. Late provider/tool callbacks must not
+                // replace cancellation or successful completion with failure.
+                if (actual.status() == ExecutionStatus.CANCELLED
+                        || actual.status() == ExecutionStatus.COMPLETED) {
+                    return actual;
+                }
 
-            // Failure is a live lifecycle transition, not an unconditional
-            // state assignment. This keeps it consistent with transitionStatus.
-            if (actual.status() == ExecutionStatus.FAILED) {
-                return actual; // idempotent duplicate failure callback
-            }
-            ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.FAILED);
-            AgentExecutionState next = new AgentExecutionState(
-                    id,
-                    ExecutionStatus.FAILED,
-                    ExecutionPhase.COMPLETE,
-                    actual.attempt(),
-                    actual.iteration(),
-                    actual.checkpointId(),
-                    actual.lastEventId(),
-                    actual.modelId(),
-                    actual.inputTokens(),
-                    actual.outputTokens(),
-                    actual.startedAt(),
-                    Instant.now(),
-                    actual.deadline(),
-                    actual.lastHeartbeatAt(),
-                    actual.idempotencyKey(),
-                    actual.executionSemantics()
-            );
-            ExecutionEvent failedEvent = ExecutionEvent.of(
-                    executionId,
-                    eventSeq.getAndIncrement(),
-                    ExecutionEventType.EXECUTION_FAILED,
-                    ExecutionStatus.FAILED.name(),
-                    Map.of("error", error != null ? error.getMessage() : "unknown"));
-            if (lifecycleTransaction != null) {
-                commitLifecycleState(executionId, next, failedEvent);
-            } else if (eventLedger != null) {
-                recordEvent(failedEvent);
-            }
-            return next;
+                // Failure is a live lifecycle transition, not an unconditional
+                // state assignment. This keeps it consistent with transitionStatus.
+                if (actual.status() == ExecutionStatus.FAILED) {
+                    return actual; // idempotent duplicate failure callback
+                }
+                ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.FAILED);
+                AgentExecutionState next = new AgentExecutionState(
+                        id,
+                        ExecutionStatus.FAILED,
+                        ExecutionPhase.COMPLETE,
+                        actual.attempt(),
+                        actual.iteration(),
+                        actual.checkpointId(),
+                        actual.lastEventId(),
+                        actual.modelId(),
+                        actual.inputTokens(),
+                        actual.outputTokens(),
+                        actual.startedAt(),
+                        Instant.now(),
+                        actual.deadline(),
+                        actual.lastHeartbeatAt(),
+                        actual.idempotencyKey(),
+                        actual.executionSemantics()
+                );
+                ExecutionEvent failedEvent = ExecutionEvent.of(
+                        executionId,
+                        eventSeq.getAndIncrement(),
+                        ExecutionEventType.EXECUTION_FAILED,
+                        ExecutionStatus.FAILED.name(),
+                        Map.of("error", error != null ? error.getMessage() : "unknown"));
+                if (lifecycleTransaction != null) {
+                    commitLifecycleState(executionId, next, failedEvent);
+                } else if (eventLedger != null) {
+                    recordEvent(failedEvent);
+                }
+                return next;
             });
         } catch (java.util.ConcurrentModificationException staleVersion) {
             refreshLifecycleProjection(executionId);
