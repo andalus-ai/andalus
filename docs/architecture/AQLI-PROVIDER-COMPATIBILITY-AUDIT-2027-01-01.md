@@ -124,3 +124,29 @@ Do not merge these interfaces or treat backend registration as inference provide
 ## 9. Verification status
 
 This is a source and Git-tree audit. No Maven or Gradle build was run, no dependency artifact was resolved, and no provider integration test or CI result is claimed. The next change must close the artifact-level compatibility questions before any provider is enabled.
+
+## 10. Follow-up verification: current Aqli source tree (2027-01-02)
+
+A second inspection of the complete Aqli recursive Git tree and its Gradle settings narrows the unresolved service-interface finding:
+
+- The current Aqli main tree inspected for this follow-up does **not** contain a source file for `tech.kayys.aqli.spi.provider.LLMProvider`, a `framework/spi/aqli-spi-provider` module directory, or a `ProviderRegistry` source file under that package.
+- The current `settings.gradle.kts` does not include an `spi:aqli-spi-provider` Gradle project. It includes selected SPI projects, including `spi:aqli-spi-runner`, but not the provider SPI named by the cloud-provider descriptors.
+- Aqli's `framework/spi/README.md` still documents an `aqli-spi-provider` module. That documentation is not backed by the current recursive source tree. Treat it as stale or aspirational until a concrete module or published artifact is identified.
+- Aqli's current `aqli-sdk-core` Gradle build depends on `aqli-spi`, `aqli-spi-inference`, `aqli-spi-multimodal`, and `aqli-spi-plugin`; it does not declare `aqli-spi-provider`.
+- The current Aqli repository has no GitHub releases. This audit did not resolve any Maven snapshot artifact, so it cannot establish whether an older locally or privately published `0.1.0-SNAPSHOT` artifact contains the missing type.
+
+This strengthens the blocker but does not justify changing the service descriptors yet. A previously published snapshot or private Maven repository could contain an older binary contract. Artifact resolution is still required to prove what the Andalus build would consume.
+
+### Cloud provider descriptor/build mismatch
+
+The descriptors for Anthropic, Gemini and Cerebras name `tech.kayys.aqli.spi.provider.LLMProvider`, but the corresponding provider classes implement Andalus `tech.kayys.andalus.inference.InferenceProvider`.
+
+The inspected Gradle dependency declarations also do not supply a current source-backed Aqli provider SPI:
+
+- Anthropic declares no Aqli SDK/SPI dependency at all.
+- Gemini, Mistral and Cerebras declare Aqli `aqli-spi-plugin`, `aqli-spi`, and `aqli-spi-inference` project dependencies; none is the provider SPI named by the descriptors.
+- Mistral has no `LLMProvider` service descriptor.
+- The cloud provider modules use `tech.kayys.andalus` artifacts at `1.0.0-SNAPSHOT`, while the current Andalus root Maven version is `0.1.3-SNAPSHOT`. Their group and version declarations do not prove a resolvable artifact set.
+
+The descriptors are therefore unverified metadata, not evidence of a functioning Aqli provider integration. Do not add replacement descriptors or alter implementation interfaces until the supported provider-loading owner and exact artifact contract are established.
+
