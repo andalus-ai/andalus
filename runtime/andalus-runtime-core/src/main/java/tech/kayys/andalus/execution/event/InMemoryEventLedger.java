@@ -30,7 +30,9 @@ public class InMemoryEventLedger implements EventLedger {
 
     @Override
     public void record(ExecutionEvent event) {
-        record(LEGACY_TENANT_ID, event);
+        if (event == null) return;
+        requireExecutionId(event.executionId());
+        recordInternal(new ExecutionKey(LEGACY_TENANT_ID, event.executionId()), event);
     }
 
     @Override
@@ -38,43 +40,49 @@ public class InMemoryEventLedger implements EventLedger {
         requireTenantId(tenantId);
         if (event == null) return;
         requireExecutionId(event.executionId());
-        ExecutionKey key = new ExecutionKey(tenantId, event.executionId());
+        recordInternal(new ExecutionKey(tenantId, event.executionId()), event);
+    }
+
+    private void recordInternal(ExecutionKey key, ExecutionEvent event) {
         store.computeIfAbsent(key, ignored -> new CopyOnWriteArrayList<>()).add(event);
         updateMetrics(key, event);
         LOGGER.fine(() -> String.format("[%s/%s] EVENT %-35s actor=%-20s seq=%d",
-                tenantId, event.executionId(), event.type(), event.actor(), event.sequence()));
+                key.tenantId(), key.executionId(), event.type(), event.actor(), event.sequence()));
     }
 
     @Override
     public List<ExecutionEvent> events(String executionId) {
-        return events(LEGACY_TENANT_ID, executionId);
+        return eventsInternal(new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId)));
     }
 
     @Override
     public List<ExecutionEvent> events(String tenantId, String executionId) {
-        ExecutionKey key = key(tenantId, executionId);
+        return eventsInternal(key(tenantId, executionId));
+    }
+
+    private List<ExecutionEvent> eventsInternal(ExecutionKey key) {
         List<ExecutionEvent> raw = store.get(key);
         if (raw == null) return List.of();
-        return raw.stream()
-                .sorted((a, b) -> Long.compare(a.sequence(), b.sequence()))
+        return raw.stream().sorted((a, b) -> Long.compare(a.sequence(), b.sequence()))
                 .collect(Collectors.toUnmodifiableList());
     }
 
     @Override
     public List<ExecutionEvent> events(String executionId, ExecutionEventType type) {
-        return events(LEGACY_TENANT_ID, executionId, type);
+        return eventsInternal(new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId))).stream()
+                .filter(event -> event.type() == type).collect(Collectors.toUnmodifiableList());
     }
 
     @Override
     public List<ExecutionEvent> events(String tenantId, String executionId, ExecutionEventType type) {
-        return events(tenantId, executionId).stream()
-                .filter(event -> event.type() == type)
-                .collect(Collectors.toUnmodifiableList());
+        return eventsInternal(key(tenantId, executionId)).stream()
+                .filter(event -> event.type() == type).collect(Collectors.toUnmodifiableList());
     }
 
     @Override
     public Optional<ExecutionMetrics> metrics(String executionId) {
-        return metrics(LEGACY_TENANT_ID, executionId);
+        return Optional.ofNullable(metricsStore.get(
+                new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId))));
     }
 
     @Override
@@ -84,12 +92,15 @@ public class InMemoryEventLedger implements EventLedger {
 
     @Override
     public void purge(String executionId) {
-        purge(LEGACY_TENANT_ID, executionId);
+        purgeInternal(new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId)));
     }
 
     @Override
     public void purge(String tenantId, String executionId) {
-        ExecutionKey key = key(tenantId, executionId);
+        purgeInternal(key(tenantId, executionId));
+    }
+
+    private void purgeInternal(ExecutionKey key) {
         store.remove(key);
         metricsStore.remove(key);
     }
@@ -108,8 +119,7 @@ public class InMemoryEventLedger implements EventLedger {
             case EXECUTION_FAILED -> { metrics.markCompleted(); metrics.recordError(); }
             case MODEL_REQUESTED -> metrics.recordModelCall();
             case MODEL_RESPONSE_RECEIVED -> metrics.recordTokens(
-                    number(event.payload().get("inputTokens")),
-                    number(event.payload().get("outputTokens")));
+                    number(event.payload().get("inputTokens")), number(event.payload().get("outputTokens")));
             case TOOL_EXECUTED -> metrics.recordToolCall();
             case TOOL_CACHE_HIT, CACHE_HIT -> metrics.recordCacheHit();
             case CACHE_MISS -> metrics.recordCacheMiss();
@@ -128,15 +138,22 @@ public class InMemoryEventLedger implements EventLedger {
 
     private static ExecutionKey key(String tenantId, String executionId) {
         requireTenantId(tenantId);
-        requireExecutionId(executionId);
-        return new ExecutionKey(tenantId, executionId);
+        return new ExecutionKey(tenantId, requireExecutionId(executionId));
     }
 
     private static void requireTenantId(String tenantId) {
-        if (tenantId == null || tenantId.isBlank()) throw new IllegalArgumentException("tenantId cannot be blank");
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId cannot be blank");
+        }
+        if (LEGACY_TENANT_ID.equals(tenantId)) {
+            throw new IllegalArgumentException("tenantId is reserved for the legacy ledger namespace");
+        }
     }
 
-    private static void requireExecutionId(String executionId) {
-        if (executionId == null || executionId.isBlank()) throw new IllegalArgumentException("executionId cannot be blank");
+    private static String requireExecutionId(String executionId) {
+        if (executionId == null || executionId.isBlank()) {
+            throw new IllegalArgumentException("executionId cannot be blank");
+        }
+        return executionId;
     }
 }
