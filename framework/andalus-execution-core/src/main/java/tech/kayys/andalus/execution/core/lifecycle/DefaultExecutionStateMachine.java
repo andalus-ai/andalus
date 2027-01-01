@@ -4,6 +4,7 @@ import tech.kayys.andalus.execution.lifecycle.*;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Thread-safe execution state machine with transition rule validation.
@@ -98,6 +99,7 @@ public class DefaultExecutionStateMachine implements ExecutionStateMachine {
     public TransitionResult transition(String tenantId, String executionId, ExecutionTransition transition) {
         TenantExecutionKey key = tenantKey(tenantId, executionId);
         Objects.requireNonNull(transition, "transition cannot be null");
+        AtomicBoolean transitioned = new AtomicBoolean(false);
         ExecutionState next = tenantStateMap.compute(key, (ignored, current) -> {
             ExecutionState fromState = current == null ? ExecutionState.CREATED : current;
             if (fromState != transition.from() || !isValidTransition(fromState, transition.to())) {
@@ -106,9 +108,10 @@ public class DefaultExecutionStateMachine implements ExecutionStateMachine {
             List<ExecutionTransition> history = tenantHistoryMap.computeIfAbsent(key, unused ->
                     Collections.synchronizedList(new ArrayList<>()));
             history.add(transition);
+            transitioned.set(true);
             return transition.to();
         });
-        return next == transition.to()
+        return transitioned.get()
                 ? TransitionResult.success(transition.to())
                 : TransitionResult.failure(next,
                         "Invalid transition from " + transition.from() + " to " + transition.to());
