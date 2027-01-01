@@ -45,8 +45,13 @@ public class PostgresEventLedger implements EventLedger {
             ON CONFLICT (tenant_id, execution_id, event_id) DO NOTHING
             """;
     private static final String SELECT_ONE = """
-            SELECT event_id, execution_id, event_sequence, occurred_at_epoch_second, occurred_at_nano,
-                   event_type, actor, payload::text, correlation_id
+            SELECT event_sequence = ?
+                   AND occurred_at_epoch_second = ?
+                   AND occurred_at_nano = ?
+                   AND event_type = ?
+                   AND actor IS NOT DISTINCT FROM ?
+                   AND payload = ?::jsonb
+                   AND correlation_id IS NOT DISTINCT FROM ?
             FROM andalus_execution_events
             WHERE tenant_id = ? AND execution_id = ? AND event_id = ?
             """;
@@ -186,11 +191,25 @@ public class PostgresEventLedger implements EventLedger {
     public void purge(String tenantId, String executionId) {
         requireTenantId(tenantId);
         requireExecutionId(executionId);
-        try (Connection connection = dataSource.getConnection();
-             PreparedStatement statement = connection.prepareStatement(DELETE)) {
-            statement.setString(1, tenantId);
-            statement.setString(2, executionId);
-            statement.executeUpdate();
+        try (Connection connection = dataSource.getConnection()) {
+            boolean previousAutoCommit = beginOwnedTransaction(connection);
+            try {
+                try (PreparedStatement lock = connection.prepareStatement(LOCK_EXECUTION)) {
+                    lock.setString(1, tenantLockKey(tenantId, executionId));
+                    lock.execute();
+                }
+                try (PreparedStatement statement = connection.prepareStatement(DELETE)) {
+                    statement.setString(1, tenantId);
+                    statement.setString(2, executionId);
+                    statement.executeUpdate();
+                }
+                connection.commit();
+            } catch (RuntimeException | SQLException exception) {
+                rollbackQuietly(connection, exception);
+                throw exception;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
+            }
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to purge execution events", exception);
         }
@@ -242,11 +261,18 @@ public class PostgresEventLedger implements EventLedger {
     private boolean isIdenticalReplay(Connection connection, String tenantId, ExecutionEvent event)
             throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(SELECT_ONE)) {
-            statement.setString(1, tenantId);
-            statement.setString(2, event.executionId());
-            statement.setString(3, event.eventId());
+            statement.setLong(1, event.sequence());
+            statement.setLong(2, event.timestamp().getEpochSecond());
+            statement.setInt(3, event.timestamp().getNano());
+            statement.setString(4, event.type().name());
+            statement.setString(5, event.actor());
+            statement.setString(6, encodePayload(event.payload()));
+            statement.setString(7, event.correlationId());
+            statement.setString(8, tenantId);
+            statement.setString(9, event.executionId());
+            statement.setString(10, event.eventId());
             try (ResultSet result = statement.executeQuery()) {
-                return result.next() && event.equals(readEvent(result));
+                return result.next() && result.getBoolean(1);
             }
         }
     }
