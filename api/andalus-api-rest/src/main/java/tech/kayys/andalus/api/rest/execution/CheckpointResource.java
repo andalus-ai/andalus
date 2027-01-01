@@ -134,7 +134,7 @@ public class CheckpointResource {
     @GET
     @Path("/{checkpointId}/verify")
     public Response verifyCheckpoint(@PathParam("checkpointId") String checkpointId) {
-        Optional<ExecutionCheckpoint> cpOpt = checkpointStore.get(checkpointId);
+        Optional<ExecutionCheckpoint> cpOpt = checkpointStore.get(tenantId(), checkpointId);
         if (cpOpt.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "Checkpoint not found: " + checkpointId))
