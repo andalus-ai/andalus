@@ -28,14 +28,16 @@ public final class SimpleGraphExecutionContext implements GraphExecutionContext 
     private final UUID executionId;
     private final SimpleVariableStore variableStore;
     private final AgentCallerContext agentCallerContext;
+    private final AgentRequest originalRequest;
 
     private SimpleGraphExecutionContext(UUID executionId, Map<String, Object> vars,
-                                        AgentCallerContext callerContext) {
+                                        AgentCallerContext callerContext, AgentRequest originalRequest) {
         this.executionId = executionId;
         this.variableStore = new SimpleVariableStore(vars);
         this.agentCallerContext = callerContext != null
                 ? callerContext
                 : AgentCallerContext.anonymous(null);
+        this.originalRequest = originalRequest;
     }
 
     /**
@@ -67,7 +69,7 @@ public final class SimpleGraphExecutionContext implements GraphExecutionContext 
         if (request != null && request.content() != null) {
             vars.put(PROMPT_KEY.name(), request.content());
         }
-        return new SimpleGraphExecutionContext(id, vars, callerContext);
+        return new SimpleGraphExecutionContext(id, vars, callerContext, request);
     }
 
     /**
@@ -87,6 +89,11 @@ public final class SimpleGraphExecutionContext implements GraphExecutionContext 
     /** Full trusted caller identity; never sourced from graph variables. */
     public AgentCallerContext agentCallerContext() {
         return agentCallerContext;
+    }
+
+    /** Original request envelope; identity fields are not trusted by runtime adapters. */
+    public Optional<AgentRequest> originalRequest() {
+        return Optional.ofNullable(originalRequest);
     }
 
     private static AgentCallerContext toAgentCallerContext(ExecutionCallerContext callerContext) {
@@ -131,7 +138,7 @@ public final class SimpleGraphExecutionContext implements GraphExecutionContext 
     public GraphExecutionContext createChild(Map<String, Object> childVariables) {
         Map<String, Object> merged = new ConcurrentHashMap<>(variableStore.rawMap());
         if (childVariables != null) merged.putAll(childVariables);
-        return new SimpleGraphExecutionContext(UUID.randomUUID(), merged, agentCallerContext);
+        return new SimpleGraphExecutionContext(UUID.randomUUID(), merged, agentCallerContext, originalRequest);
     }
 
     // =========================================================================
