@@ -155,6 +155,18 @@ class AgentDefinitionValidatorTest {
     }
 
     @Test
+    void rejectsPrivateLifecycleMethodsThatCannotBeInvokedThroughCdiInvokers() throws IOException {
+        Index index = Index.of(PrivateLifecycleMethodAgent.class);
+
+        IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> AgentDefinitionValidator.discover(index));
+
+        assertTrue(failure.getMessage().contains("lifecycle methods must not be private"));
+        assertTrue(failure.getMessage().contains("perform"));
+    }
+
+    @Test
     void acceptsJdkThrowableSubtypeForExceptionHandler() throws IOException {
         Index index = Index.of(JdkExceptionHandlerAgent.class);
 
@@ -378,6 +390,17 @@ class AgentDefinitionValidatorTest {
         @OnException
         String recover(RuntimeException failure) {
             return "recovered";
+        }
+    }
+
+    @Agent
+    static class PrivateLifecycleMethodAgent {
+        @Trigger
+        void onEvent(String event) {
+        }
+
+        @Action
+        private void perform() {
         }
     }
 

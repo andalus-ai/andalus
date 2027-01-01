@@ -275,6 +275,10 @@ final class AgentDefinitionValidator {
             errors.add(location + ": lifecycle methods must be instance methods");
         }
 
+        if (Modifier.isPrivate(method.flags())) {
+            errors.add(location + ": lifecycle methods must not be private; CDI method invokers cannot target private methods");
+        }
+
         if (phases.contains(TRIGGER) && method.parametersCount() != 1) {
             errors.add(location + ": @Trigger must declare exactly one event parameter");
         }

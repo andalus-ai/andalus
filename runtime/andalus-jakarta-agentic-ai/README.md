@@ -12,7 +12,7 @@ The extension currently provides:
 - Synthetic CDI observers for unannotated `@Trigger` event parameters, generated through Quarkus ArC's observer-registration phase.
 - Trigger invocation through ArC-generated method invokers, preserving CDI bean lookup and interception.
 - Automatic synchronous `@WorkflowScoped` activation around each synthetic trigger invocation.
-- Augmentation-time validation of effective trigger/outcome cardinality, phase annotation exclusivity, trigger parameter count, instance-method requirements, void-only terminal methods, and Decision/Action ordering consistency.
+- Augmentation-time validation of effective trigger/outcome cardinality, phase annotation exclusivity, trigger parameter count, invokable non-private instance methods, void-only terminal methods, and Decision/Action ordering consistency.
 - Inherited phase-method discovery with unannotated overrides suppressing inherited annotations, as required by the RC1 draft.
 - An internal `AgentDefinitionBuildItem` carrying the full Jandex trigger event type, including parameterized type arguments, for subsequent observer registration.
 
