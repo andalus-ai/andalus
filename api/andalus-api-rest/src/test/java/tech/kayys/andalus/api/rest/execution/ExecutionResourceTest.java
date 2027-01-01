@@ -1,10 +1,12 @@
 package tech.kayys.andalus.api.rest.execution;
 
 import io.quarkus.security.identity.SecurityIdentity;
+import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,11 +26,16 @@ class ExecutionResourceTest {
     }
 
     @Test
-    void legacyStateMachineCannotServeTenantScopedRestEndpoints() {
-        assertThrows(UnsupportedOperationException.class, () -> resource.getState("exec-1"));
-        assertThrows(UnsupportedOperationException.class,
-                () -> resource.transition("exec-1", new ExecutionResource.TransitionRequest("ADMITTED", "test")));
-        assertThrows(UnsupportedOperationException.class, () -> resource.getHistory("exec-1"));
+    void executionStateAndHistoryAreIsolatedByTenant() {
+        Response transitioned = resource.transition(
+                "exec-1", new ExecutionResource.TransitionRequest("ADMITTED", "tenant-a transition"));
+        assertEquals(Response.Status.OK.getStatusCode(), transitioned.getStatus());
+        assertEquals("ADMITTED", ((Map<?, ?>) resource.getState("exec-1").getEntity()).get("state"));
+        assertEquals(1, ((Map<?, ?>) resource.getHistory("exec-1").getEntity()).get("totalTransitions"));
+
+        resource.securityIdentity = tenantIdentity("tenant-b");
+        assertEquals("CREATED", ((Map<?, ?>) resource.getState("exec-1").getEntity()).get("state"));
+        assertEquals(0, ((Map<?, ?>) resource.getHistory("exec-1").getEntity()).get("totalTransitions"));
     }
 
     @Test
