@@ -8,7 +8,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import tech.kayys.andalus.agent.AgentRequest;
-
 /**
  * Minimal {@link GraphExecutionContext} adapter built from an {@link AgentRequest}.
  *
@@ -16,7 +15,10 @@ import tech.kayys.andalus.agent.AgentRequest;
  * top-level runtime request into the graph-execution context expected by
  * {@link ExecutionEngine}. Only the execution ID and variable map are populated;
  * graph-level concepts (nodes, graphs) return {@code null} since they are never
- * accessed on the linear agent execution path.
+ * accessed on the linear agent execution path.</p>
+ *
+ * <p>Trusted caller identity is held separately from graph variables. It must
+ * never be reconstructed from prompt or variable-store content.</p>
  */
 public final class SimpleGraphExecutionContext implements GraphExecutionContext {
 
@@ -25,12 +27,15 @@ public final class SimpleGraphExecutionContext implements GraphExecutionContext 
 
     private final UUID executionId;
     private final SimpleVariableStore variableStore;
-    private final ExecutionCallerContext callerContext;
+    private final AgentCallerContext agentCallerContext;
 
-    private SimpleGraphExecutionContext(UUID executionId, Map<String, Object> vars, ExecutionCallerContext callerContext) {
-        this.executionId   = executionId;
+    private SimpleGraphExecutionContext(UUID executionId, Map<String, Object> vars,
+                                        AgentCallerContext callerContext) {
+        this.executionId = executionId;
         this.variableStore = new SimpleVariableStore(vars);
-        this.callerContext = callerContext != null ? callerContext : ExecutionCallerContext.anonymous();
+        this.agentCallerContext = callerContext != null
+                ? callerContext
+                : AgentCallerContext.anonymous(null);
     }
 
     /**
@@ -38,11 +43,25 @@ public final class SimpleGraphExecutionContext implements GraphExecutionContext 
      * The request content is stored under {@link #PROMPT_KEY}.
      */
     public static SimpleGraphExecutionContext fromRequest(AgentRequest request) {
-        return fromRequest(request, ExecutionCallerContext.anonymous());
+        return fromRequestWithAgentCaller(request, AgentCallerContext.anonymous(null));
     }
 
-    /** Creates a request context with identity supplied by a trusted application boundary. */
-    public static SimpleGraphExecutionContext fromRequest(AgentRequest request, ExecutionCallerContext callerContext) {
+    /**
+     * Backwards-compatible factory for the original tenant/user/roles caller
+     * snapshot. New transport adapters should use
+     * {@link #fromRequestWithAgentCaller(AgentRequest, AgentCallerContext)}.
+     */
+    public static SimpleGraphExecutionContext fromRequest(
+            AgentRequest request, ExecutionCallerContext callerContext) {
+        return fromRequestWithAgentCaller(request, toAgentCallerContext(callerContext));
+    }
+
+    /**
+     * Creates a request context with the complete trusted caller snapshot,
+     * including principal type, principal ID, roles, permissions and attributes.
+     */
+    public static SimpleGraphExecutionContext fromRequestWithAgentCaller(
+            AgentRequest request, AgentCallerContext callerContext) {
         UUID id = UUID.randomUUID();
         Map<String, Object> vars = new ConcurrentHashMap<>();
         if (request != null && request.content() != null) {
@@ -51,9 +70,31 @@ public final class SimpleGraphExecutionContext implements GraphExecutionContext 
         return new SimpleGraphExecutionContext(id, vars, callerContext);
     }
 
-    /** Caller identity supplied by the trusted application boundary. */
+    /**
+     * Legacy caller view retained for existing integrations. This projection
+     * intentionally exposes only tenant, user and roles; use
+     * {@link #agentCallerContext()} when forwarding execution identity.
+     */
+    @Deprecated
     public ExecutionCallerContext callerContext() {
-        return callerContext;
+        if (agentCallerContext.principalType() == AgentCallerContext.PrincipalType.USER) {
+            return new ExecutionCallerContext(agentCallerContext.tenantId(),
+                    agentCallerContext.userId(), agentCallerContext.roles());
+        }
+        return new ExecutionCallerContext(agentCallerContext.tenantId(), null, Set.of());
+    }
+
+    /** Full trusted caller identity; never sourced from graph variables. */
+    public AgentCallerContext agentCallerContext() {
+        return agentCallerContext;
+    }
+
+    private static AgentCallerContext toAgentCallerContext(ExecutionCallerContext callerContext) {
+        if (callerContext == null || callerContext.userId() == null) {
+            return AgentCallerContext.anonymous(callerContext != null ? callerContext.tenantId() : null);
+        }
+        return AgentCallerContext.user(callerContext.tenantId(), callerContext.userId(),
+                callerContext.roles(), Set.of());
     }
 
     /** Convenience accessor for the stored prompt, if any. */
@@ -90,7 +131,7 @@ public final class SimpleGraphExecutionContext implements GraphExecutionContext 
     public GraphExecutionContext createChild(Map<String, Object> childVariables) {
         Map<String, Object> merged = new ConcurrentHashMap<>(variableStore.rawMap());
         if (childVariables != null) merged.putAll(childVariables);
-        return new SimpleGraphExecutionContext(UUID.randomUUID(), merged, callerContext);
+        return new SimpleGraphExecutionContext(UUID.randomUUID(), merged, agentCallerContext);
     }
 
     // =========================================================================
