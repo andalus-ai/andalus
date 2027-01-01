@@ -916,8 +916,8 @@ Do not mark a finding complete because code was changed or a PR merged. Update r
 **Evidence (2027-01-01)**
 
 - Tenant-scoped recovery assessment and planning use tenant-scoped checkpoint lookup.
-- RecoveryPlan now carries the tenant coordinate for plans created through the tenant-scoped coordinator. The legacy six-argument constructor remains source-compatible and creates an unscoped plan.
-- Tenant-scoped recovery execution rejects a legacy unscoped plan and a plan whose tenant does not match the authenticated caller before invoking the recovery manager.
+- RecoveryAssessment and RecoveryPlan now carry the tenant coordinate for values created through the tenant-scoped coordinator. Their legacy constructors remain source-compatible and create unscoped values.
+- Tenant-scoped planning rejects an unscoped or cross-tenant assessment, including when checkpoint IDs and sequence numbers collide across tenants. Tenant-scoped execution rejects a legacy unscoped plan and a plan whose tenant does not match the authenticated caller before invoking the recovery manager.
 - RecoveryManager has an additive tenant-scoped recovery method whose default fails closed. DefaultRecoveryManager intentionally does not bridge it to execution-ID-only persistence APIs.
 
 **Remaining blockers**
