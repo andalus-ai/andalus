@@ -309,3 +309,45 @@ This is a provider-side consumption primitive only. It does not resolve a tenant
 Before wiring Runtime resolution, the next implementation must establish a trusted per-invocation lease contract and ensure the provider stream's completion/cancellation controls lease closure. Endpoint and model selection also remain constructor-fixed in this provider; an immutable deployment binding must supply those values without mutating the shared instance.
 
 No fallback to environment credentials, request metadata, or a latest deployment is introduced by this change. Continuation restoration remains disabled / fail-closed.
+
+
+## M1.23 Secret SPI suitability for provider invocation binding (2027-01-01)
+
+A source audit of the two existing Framework secret contracts confirms that neither can be wired directly into the ReAct provider path as the complete tenant-authorized provider secret boundary.
+
+### Harness lease contract
+
+The Harness API provides:
+
+- `SecretProvider.acquire(SecretRef, SecretAccessRequest)` returning `SecretLease`;
+- `SecretLease.ref()`, `reveal()`, `expiresAt()`, and explicit `close()`;
+- `SecretRef(name, scope)`; and
+- `SecretAccessRequest(executionId, purpose)`.
+
+This is the closer lifecycle primitive because it has expiry and explicit release. However, the request itself carries no tenant, principal/subject, provider deployment ID/revision, provider ID, or secret version. `SecretRef` carries only a name and scope. `SecretLease.reveal()` returns an immutable `String`, so it does not provide a caller-owned mutable buffer or an explicit one-shot/consumption contract. These types alone do not prove that the provider caller was freshly authorized for the exact tenant deployment.
+
+### Execution API direct-value contract
+
+The separate Execution API exposes `SecretProvider.resolveSecret(SecretId, SandboxContext)` returning `Optional<String>`. `SandboxContext` carries tenant ID, execution ID, agent ID and generic attributes, but no authenticated principal/subject or provider deployment coordinate. The direct return value has no lease expiry, close, revocation or bounded-lifetime contract. `SecretPolicy` can evaluate a `SecretReference` against this context, but its existence does not establish a durable provider deployment authority or a fresh authorization decision at each provider dispatch.
+
+Do not conflate these APIs or infer that the presence of a tenant ID in `SandboxContext` completes principal-level authorization. A generic attributes map is not a trusted substitute for typed identity claims.
+
+### Primary ReAct path check
+
+The inspected `AgentExecutionService` currently receives a trusted `AgentCallerContext`, creates an `AgentToolExecutionContext`, discovers Framework `Provider` beans, and passes them into `DefaultAgentExecution`. The inspected service and execution constructor/wiring do not inject either secret-provider contract. The active ReAct provider call is therefore not currently governed by either secret SPI.
+
+This is a bounded source finding for the inspected primary ReAct path, not a claim that no other module or external host has secret-provider implementations or consumers.
+
+### Decision and next implementation gate
+
+Do not add an adapter that simply converts `SecretLease.reveal()` into the OpenAI `char[]` method and calls that secure. Before provider wiring, Runtime needs one trusted invocation authorization/resolution boundary that binds:
+
+- trusted tenant and principal/subject from `AgentCallerContext`;
+- execution ID and selected logical provider/model;
+- exact immutable provider deployment ID/revision and non-secret configuration digest;
+- secret reference plus exact secret version/rotation policy; and
+- an authorization decision/revocation check performed for this dispatch.
+
+The selected secret transport must then provide a bounded lease whose lifetime is held until the provider stream has actually terminated. If the existing Harness lease remains the underlying mechanism, introduce only a narrow Runtime-owned adapter that supplies the missing trusted authorization context and does not broaden the portable Framework SPI. Do not place tenant/principal data in generic attributes or provider invocation metadata.
+
+No runtime behavior or secret API is changed by this audit. No provider binding is enabled. Continuation restoration remains disabled / fail-closed.
