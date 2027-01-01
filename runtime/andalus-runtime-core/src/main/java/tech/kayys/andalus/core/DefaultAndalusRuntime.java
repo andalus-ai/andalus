@@ -105,33 +105,57 @@ public class DefaultAndalusRuntime extends BaseResource implements AndalusRuntim
     public AgentResponse executeSync(
             AgentDefinition agent, AgentRequest request,
             tech.kayys.andalus.execution.ExecutionCallerContext callerContext) {
+        GraphExecutionContext context = SimpleGraphExecutionContext.fromRequest(request, callerContext);
+        return executeWithContext(agent, context);
+    }
+
+    /**
+     * Executes with the complete trusted caller snapshot, preserving service/system
+     * principal identity, principal ID, roles, permissions and attributes.
+     * Do not derive caller identity from request variables or prompt content.
+     */
+    public AgentResponse executeSyncWithCaller(
+            AgentDefinition agent, AgentRequest request,
+            tech.kayys.andalus.execution.AgentCallerContext callerContext) {
+        GraphExecutionContext context =
+                SimpleGraphExecutionContext.fromRequestWithAgentCaller(request, callerContext);
+        return executeWithContext(agent, context);
+    }
+
+    /** Asynchronous counterpart to {@link #executeSyncWithCaller}. */
+    public CompletableFuture<AgentResponse> executeAsyncWithCaller(
+            AgentDefinition agent, AgentRequest request,
+            tech.kayys.andalus.execution.AgentCallerContext callerContext) {
+        return CompletableFuture.supplyAsync(
+                () -> executeSyncWithCaller(agent, request, callerContext), RUNTIME_POOL);
+    }
+
+    private AgentResponse executeWithContext(AgentDefinition agent, GraphExecutionContext context) {
         try {
-            GraphExecutionContext context = SimpleGraphExecutionContext.fromRequest(request, callerContext);
-            ExecutionResult result   = executionEngine.executeAgent(agent, context);
+            ExecutionResult result = executionEngine.executeAgent(agent, context);
 
             // Map ExecutionResult → AgentResponse, carrying the real content.
-            if (result.getResult() instanceof AgentResponse r) {
-                return r;
+            if (result.getResult() instanceof AgentResponse response) {
+                return response;
             }
 
             // Fallback mapping for non-AgentResponse result objects.
             String content = result.getResult() != null
-                ? result.getResult().toString()
-                : (result.getErrorMessage().orElse("No response from agent."));
+                    ? result.getResult().toString()
+                    : result.getErrorMessage().orElse("No response from agent.");
 
             return AgentResponse.builder()
-                .id(result.getExecutionId() != null ? result.getExecutionId().toString() : "")
-                .success(result.isSuccess())
-                .content(content)
-                .error(result.getErrorMessage().orElse(null))
-                .build();
-
+                    .id(result.getExecutionId() != null ? result.getExecutionId().toString() : "")
+                    .success(result.isSuccess())
+                    .content(content)
+                    .error(result.getErrorMessage().orElse(null))
+                    .build();
         } catch (Exception e) {
             LOG.log(Level.SEVERE, "Runtime execution failed", e);
             return AgentResponse.builder()
-                .success(false)
-                .error("Runtime error: " + e.getMessage())
-                .build();
+                    .success(false)
+                    .error("Runtime error: " + e.getMessage())
+                    .build();
         }
     }
 }
