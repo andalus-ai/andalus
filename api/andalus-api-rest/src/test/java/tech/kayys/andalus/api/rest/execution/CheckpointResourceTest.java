@@ -1,9 +1,9 @@
 package tech.kayys.andalus.api.rest.execution;
 
 import io.quarkus.security.identity.SecurityIdentity;
+import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import tech.kayys.andalus.execution.checkpoint.CheckpointStore;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -23,16 +23,31 @@ class CheckpointResourceTest {
     }
 
     @Test
-    void legacyStoreCannotBeUsedThroughTenantScopedRestEndpoints() {
+    void checkpointIdsAndExecutionHistoryAreIsolatedByTenant() {
         var request = new CheckpointResource.SaveCheckpointRequest(
-                "cp-001", "exec-100", "att-001", 1L, null, "payload",
+                "cp-001", "exec-100", "att-001", 1L, null, "tenant-a-payload",
                 List.of(), List.of(), Map.of());
 
-        assertThrows(UnsupportedOperationException.class, () -> resource.saveCheckpoint(request));
-        assertThrows(UnsupportedOperationException.class, () -> resource.getCheckpoint("cp-001"));
-        assertThrows(UnsupportedOperationException.class, () -> resource.verifyCheckpoint("cp-001"));
-        assertThrows(UnsupportedOperationException.class, () -> resource.listByExecution("exec-100"));
-        assertThrows(UnsupportedOperationException.class, () -> resource.getLatest("exec-100"));
+        Response savedA = resource.saveCheckpoint(request);
+        assertEquals(Response.Status.CREATED.getStatusCode(), savedA.getStatus());
+        assertEquals(Response.Status.OK.getStatusCode(), resource.getCheckpoint("cp-001").getStatus());
+        assertEquals(1, ((Map<?, ?>) resource.listByExecution("exec-100").getEntity()).get("total"));
+
+        resource.securityIdentity = tenantIdentity("tenant-b");
+        assertEquals(Response.Status.NOT_FOUND.getStatusCode(), resource.getCheckpoint("cp-001").getStatus());
+        assertEquals(0, ((Map<?, ?>) resource.listByExecution("exec-100").getEntity()).get("total"));
+
+        var tenantBRequest = new CheckpointResource.SaveCheckpointRequest(
+                "cp-001", "exec-100", "att-001", 1L, null, "tenant-b-payload",
+                List.of(), List.of(), Map.of());
+        Response savedB = resource.saveCheckpoint(tenantBRequest);
+        assertEquals(Response.Status.CREATED.getStatusCode(), savedB.getStatus());
+        assertEquals(Response.Status.OK.getStatusCode(), resource.getCheckpoint("cp-001").getStatus());
+        assertEquals(1, ((Map<?, ?>) resource.listByExecution("exec-100").getEntity()).get("total"));
+
+        resource.securityIdentity = tenantIdentity("tenant-a");
+        assertEquals(Response.Status.OK.getStatusCode(), resource.getCheckpoint("cp-001").getStatus());
+        assertEquals(1, ((Map<?, ?>) resource.listByExecution("exec-100").getEntity()).get("total"));
     }
 
     @Test
