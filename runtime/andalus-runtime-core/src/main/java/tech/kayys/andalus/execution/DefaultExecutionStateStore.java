@@ -94,7 +94,11 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             if (durable.isPresent()) {
                 lifecycleVersions.put(executionId, durable.get().version());
                 states.put(executionId, durable.get().state());
-                attemptIds.put(executionId, checkpoint.attemptId());
+                if (checkpoint.attempt() == durable.get().state().attempt()) {
+                    attemptIds.put(executionId, checkpoint.attemptId());
+                } else {
+                    attemptIds.remove(executionId);
+                }
                 return durable.get().state();
             }
             lifecycleVersions.putIfAbsent(executionId, 0L);
