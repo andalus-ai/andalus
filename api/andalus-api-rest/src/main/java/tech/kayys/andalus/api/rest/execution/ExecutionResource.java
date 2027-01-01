@@ -209,6 +209,9 @@ public class ExecutionResource {
                             "error", invalidCursorOrScope.getMessage() != null
                                     ? invalidCursorOrScope.getMessage() : "Invalid history request"))
                     .build();
+        } catch (UnsupportedOperationException unavailableLedger) {
+            return lifecycleUnavailable("EXECUTION_HISTORY_UNAVAILABLE",
+                    "The configured event ledger does not support bounded tenant-scoped history");
         } catch (IllegalStateException storageFailure) {
             return lifecycleUnavailable("EXECUTION_HISTORY_UNAVAILABLE",
                     "Execution history could not be read from the configured event ledger");
