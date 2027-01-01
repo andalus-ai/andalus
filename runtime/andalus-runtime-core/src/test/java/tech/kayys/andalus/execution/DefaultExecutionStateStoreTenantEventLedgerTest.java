@@ -28,7 +28,8 @@ class DefaultExecutionStateStoreTenantEventLedgerTest {
     @Test
     void default_constructor_keeps_legacy_lifecycle_events_visible_to_legacy_readers() {
         InMemoryEventLedger ledger = new InMemoryEventLedger();
-        DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(null, ledger);
+        DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(
+                null, ledger, new InMemoryExecutionCheckpointStore(), "tenant-a");
 
         stateStore.transitionStatus("legacy-execution", ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
 
@@ -54,11 +55,11 @@ class DefaultExecutionStateStoreTenantEventLedgerTest {
         java.util.concurrent.atomic.AtomicBoolean failWrites = new java.util.concurrent.atomic.AtomicBoolean();
         InMemoryEventLedger ledger = new InMemoryEventLedger() {
             @Override
-            public void record(tech.kayys.andalus.execution.event.ExecutionEvent event) {
+            public void record(String tenantId, tech.kayys.andalus.execution.event.ExecutionEvent event) {
                 if (failWrites.get()) {
                     throw new IllegalStateException("event ledger unavailable");
                 }
-                super.record(event);
+                super.record(tenantId, event);
             }
         };
         DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(null, ledger);
