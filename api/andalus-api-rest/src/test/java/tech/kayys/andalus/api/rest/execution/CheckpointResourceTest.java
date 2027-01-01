@@ -1,9 +1,11 @@
 package tech.kayys.andalus.api.rest.execution;
 
-import jakarta.ws.rs.core.Response;
+import io.quarkus.security.identity.SecurityIdentity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tech.kayys.andalus.execution.checkpoint.CheckpointStore;
 
+import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 
@@ -12,59 +14,42 @@ import static org.junit.jupiter.api.Assertions.*;
 class CheckpointResourceTest {
 
     private CheckpointResource resource;
-    private ExecutionProducer producer;
 
     @BeforeEach
     void setUp() {
-        producer = new ExecutionProducer();
         resource = new CheckpointResource();
-        resource.checkpointStore = producer.produceCheckpointStore();
+        resource.securityIdentity = tenantIdentity("tenant-a");
+        resource.checkpointStore = new ExecutionProducer().produceCheckpointStore();
     }
 
     @Test
-    void savesQueriesAndVerifiesCheckpointIntegrity() {
-        CheckpointResource.SaveCheckpointRequest req = new CheckpointResource.SaveCheckpointRequest(
-                "cp-001",
-                "exec-100",
-                "att-001",
-                1L,
-                null,
-                "{\"step\": 1, \"memory\": \"ok\"}",
-                List.of("state:var1"),
-                List.of("art-001"),
-                Map.of("env", "prod")
-        );
+    void legacyStoreCannotBeUsedThroughTenantScopedRestEndpoints() {
+        var request = new CheckpointResource.SaveCheckpointRequest(
+                "cp-001", "exec-100", "att-001", 1L, null, "payload",
+                List.of(), List.of(), Map.of());
 
-        Response saveResp = resource.saveCheckpoint(req);
-        assertEquals(201, saveResp.getStatus());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> saveMap = (Map<String, Object>) saveResp.getEntity();
-        assertEquals("cp-001", saveMap.get("checkpointId"));
-        assertNotNull(saveMap.get("checksum"));
+        assertThrows(UnsupportedOperationException.class, () -> resource.saveCheckpoint(request));
+        assertThrows(UnsupportedOperationException.class, () -> resource.getCheckpoint("cp-001"));
+        assertThrows(UnsupportedOperationException.class, () -> resource.verifyCheckpoint("cp-001"));
+        assertThrows(UnsupportedOperationException.class, () -> resource.listByExecution("exec-100"));
+        assertThrows(UnsupportedOperationException.class, () -> resource.getLatest("exec-100"));
+    }
 
-        // Query by id
-        Response getResp = resource.getCheckpoint("cp-001");
-        assertEquals(200, getResp.getStatus());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> getMap = (Map<String, Object>) getResp.getEntity();
-        assertEquals("exec-100", getMap.get("executionId"));
+    @Test
+    void missingTenantClaimIsRejectedBeforeStoreAccess() {
+        resource.securityIdentity = tenantIdentity(null);
+        assertThrows(jakarta.ws.rs.ForbiddenException.class, () -> resource.getCheckpoint("cp-001"));
+    }
 
-        // Verify checksum
-        Response verifyResp = resource.verifyCheckpoint("cp-001");
-        assertEquals(200, verifyResp.getStatus());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> verifyMap = (Map<String, Object>) verifyResp.getEntity();
-        assertTrue((Boolean) verifyMap.get("valid"));
-
-        // List by execution
-        Response listResp = resource.listByExecution("exec-100");
-        assertEquals(200, listResp.getStatus());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> listMap = (Map<String, Object>) listResp.getEntity();
-        assertEquals(1, listMap.get("total"));
-
-        // Get latest
-        Response latestResp = resource.getLatest("exec-100");
-        assertEquals(200, latestResp.getStatus());
+    private static SecurityIdentity tenantIdentity(String tenantId) {
+        return (SecurityIdentity) Proxy.newProxyInstance(
+                SecurityIdentity.class.getClassLoader(),
+                new Class<?>[]{SecurityIdentity.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isAnonymous" -> false;
+                    case "getAttribute" -> "tenantId".equals(args[0]) ? tenantId : null;
+                    case "getPrincipal" -> (java.security.Principal) () -> "test-user";
+                    default -> null;
+                });
     }
 }

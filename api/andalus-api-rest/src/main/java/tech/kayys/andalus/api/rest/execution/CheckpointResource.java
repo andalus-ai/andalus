@@ -1,6 +1,10 @@
 package tech.kayys.andalus.api.rest.execution;
 
 import jakarta.inject.Inject;
+import io.quarkus.security.Authenticated;
+import io.quarkus.security.identity.SecurityIdentity;
+import jakarta.ws.rs.ForbiddenException;
+import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -17,13 +21,35 @@ import java.util.*;
 /**
  * REST Endpoint for saving, querying, and verifying execution checkpoints.
  */
+@Authenticated
 @Path("/api/v1/checkpoints")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class CheckpointResource {
 
     @Inject
+    SecurityIdentity securityIdentity;
+
+    @Inject
     CheckpointStore checkpointStore;
+
+    private String tenantId() {
+        if (securityIdentity == null || securityIdentity.isAnonymous()) {
+            throw new ForbiddenException("Authenticated tenant identity is required");
+        }
+        Object value = securityIdentity.getAttribute("tenantId");
+        if (!(value instanceof String tenantId) || tenantId.isBlank()) {
+            throw new ForbiddenException("Authenticated tenant identity is required");
+        }
+        return tenantId.trim();
+    }
+
+    @ServerExceptionMapper
+    public Response tenantScopeUnavailable(UnsupportedOperationException exception) {
+        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                .entity(Map.of("error", "Tenant-scoped execution storage is not available"))
+                .build();
+    }
 
     @POST
     public Response saveCheckpoint(SaveCheckpointRequest request) {
@@ -68,7 +94,7 @@ public class CheckpointResource {
                 request.metadata() != null ? request.metadata() : Map.of()
         );
 
-        checkpointStore.save(checkpoint);
+        checkpointStore.save(tenantId(), checkpoint);
 
         return Response.status(Response.Status.CREATED).entity(Map.of(
                 "checkpointId", cpId,
@@ -82,7 +108,7 @@ public class CheckpointResource {
     @GET
     @Path("/{checkpointId}")
     public Response getCheckpoint(@PathParam("checkpointId") String checkpointId) {
-        Optional<ExecutionCheckpoint> cpOpt = checkpointStore.get(checkpointId);
+        Optional<ExecutionCheckpoint> cpOpt = checkpointStore.get(tenantId(), checkpointId);
         if (cpOpt.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "Checkpoint not found: " + checkpointId))
@@ -108,7 +134,7 @@ public class CheckpointResource {
     @GET
     @Path("/{checkpointId}/verify")
     public Response verifyCheckpoint(@PathParam("checkpointId") String checkpointId) {
-        Optional<ExecutionCheckpoint> cpOpt = checkpointStore.get(checkpointId);
+        Optional<ExecutionCheckpoint> cpOpt = checkpointStore.get(tenantId(), checkpointId);
         if (cpOpt.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "Checkpoint not found: " + checkpointId))
@@ -129,7 +155,7 @@ public class CheckpointResource {
     @GET
     @Path("/execution/{executionId}")
     public Response listByExecution(@PathParam("executionId") String executionId) {
-        List<ExecutionCheckpoint> list = checkpointStore.list(executionId);
+        List<ExecutionCheckpoint> list = checkpointStore.list(tenantId(), executionId);
         List<Map<String, Object>> summaries = list.stream()
                 .map(cp -> {
                     Map<String, Object> map = new LinkedHashMap<>();
@@ -153,7 +179,7 @@ public class CheckpointResource {
     @GET
     @Path("/execution/{executionId}/latest")
     public Response getLatest(@PathParam("executionId") String executionId) {
-        Optional<ExecutionCheckpoint> latestOpt = checkpointStore.getLatest(executionId);
+        Optional<ExecutionCheckpoint> latestOpt = checkpointStore.getLatest(tenantId(), executionId);
         if (latestOpt.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND)
                     .entity(Map.of("error", "No checkpoints found for execution: " + executionId))
