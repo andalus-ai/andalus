@@ -42,7 +42,7 @@ public class PostgresEventLedger implements EventLedger {
             INSERT INTO andalus_execution_events
                 (tenant_id, execution_id, event_id, event_sequence, occurred_at,
                  event_type, actor, payload, correlation_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
             ON CONFLICT (tenant_id, execution_id, event_id) DO NOTHING
             """;
     private static final String SELECT_ONE = """
