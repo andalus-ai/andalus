@@ -1,11 +1,8 @@
 package tech.kayys.andalus.execution;
 
 import org.junit.jupiter.api.Test;
-import tech.kayys.andalus.agent.AgentContext;
-import tech.kayys.andalus.agent.AgentResponse;
 
 import java.lang.reflect.Proxy;
-import java.util.concurrent.CompletionStage;
 
 import static org.junit.jupiter.api.Assertions.*;
 
