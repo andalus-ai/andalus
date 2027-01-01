@@ -475,7 +475,8 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
 
     @Override
     public void complete(String executionId, AgentResponse response) {
-        states.compute(executionId, (id, current) -> {
+        try {
+            states.compute(executionId, (id, current) -> {
             AgentExecutionState actual = current != null ? current : newInitialState(id);
 
             // Cancellation or an already committed completion wins over a late
@@ -516,13 +517,18 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                 recordEvent(completedEvent);
             }
             return next;
-        });
+            });
+        } catch (java.util.ConcurrentModificationException staleVersion) {
+            refreshLifecycleProjection(executionId);
+            throw staleVersion;
+        }
 
     }
 
     @Override
     public void fail(String executionId, Throwable error) {
-        states.compute(executionId, (id, current) -> {
+        try {
+            states.compute(executionId, (id, current) -> {
             AgentExecutionState actual = current != null ? current : newInitialState(id);
 
             // A terminal outcome wins. Late provider/tool callbacks must not
@@ -568,7 +574,11 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                 recordEvent(failedEvent);
             }
             return next;
-        });
+            });
+        } catch (java.util.ConcurrentModificationException staleVersion) {
+            refreshLifecycleProjection(executionId);
+            throw staleVersion;
+        }
 
     }
 
