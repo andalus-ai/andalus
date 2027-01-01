@@ -1,5 +1,7 @@
 package tech.kayys.andalus.api.rest.security;
 
+import io.quarkus.security.Authenticated;
+import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -19,12 +21,19 @@ import tech.kayys.andalus.security.propagation.SecurityContextSnapshot;
 import tech.kayys.andalus.security.tenant.TenantContext;
 
 import java.time.Duration;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * REST Endpoint for managing Andalus Security Delegations.
+ * REST endpoint for creating attenuated Andalus security delegations.
+ *
+ * <p>Caller and tenant headers are retained for wire compatibility only. They
+ * are deliberately ignored: authority is derived from the authenticated
+ * Quarkus SecurityIdentity.</p>
  */
 @Path("/api/v1/security")
 @Produces(MediaType.APPLICATION_JSON)
@@ -34,14 +43,21 @@ public class SecurityDelegationResource {
     @Inject
     DelegationService delegationService;
 
+    @Inject
+    SecurityIdentity securityIdentity;
+
     /**
      * Creates an attenuated child delegation.
+     *
+     * @param ignoredTenantHeader untrusted legacy header; never used for identity
+     * @param ignoredCallerHeader untrusted legacy header; never used for identity
      */
     @POST
+    @Authenticated
     @Path("/delegations")
     public Response createDelegation(
-            @HeaderParam("X-Tenant-Id") String tenantId,
-            @HeaderParam("X-Caller-Id") String callerId,
+            @HeaderParam("X-Tenant-Id") String ignoredTenantHeader,
+            @HeaderParam("X-Caller-Id") String ignoredCallerHeader,
             CreateDelegationRequest request) {
 
         if (request == null || request.audience() == null || request.audience().isBlank()) {
@@ -51,25 +67,24 @@ public class SecurityDelegationResource {
         }
 
         try {
-            // Build root caller snapshot
-            String principalId = callerId != null ? callerId : "system";
-            Principal principal = Principal.agent(principalId, principalId);
-            TenantContext tenant = tenantId != null ? TenantContext.of(tenantId) : TenantContext.empty();
-            SecurityContextSnapshot parent = new SecurityContextSnapshot(principal, tenant, Optional.empty(), Map.of());
+            SecurityContextSnapshot parent = trustedParent();
+            DelegationConstraints constraints = new DelegationConstraints(
+                    request.allowedCapabilities(),
+                    request.allowedActions(),
+                    request.maxHops());
 
-            // Build delegation constraints
-            List<String> caps = request.allowedCapabilities() != null ? request.allowedCapabilities() : List.of("*");
-            List<String> acts = request.allowedActions() != null ? request.allowedActions() : List.of("*");
-            int hops = request.maxHops() > 0 ? request.maxHops() : 3;
-            DelegationConstraints constraints = new DelegationConstraints(caps, acts, hops);
+            long ttlSeconds = request.lifetimeSeconds() > 0 ? request.lifetimeSeconds() : 3600;
+            if (ttlSeconds > 3600) {
+                return Response.status(Response.Status.BAD_REQUEST)
+                        .entity(Map.of("error", "lifetimeSeconds must not exceed 3600"))
+                        .build();
+            }
 
-            long ttl = request.lifetimeSeconds() > 0 ? request.lifetimeSeconds() : 3600;
             DelegationRequest delegationRequest = new DelegationRequest(
-                    DelegationAudience.of(request.audience()),
+                    DelegationAudience.of(request.audience().trim()),
                     constraints,
-                    Duration.ofSeconds(ttl),
-                    Map.of()
-            );
+                    Duration.ofSeconds(ttlSeconds),
+                    Map.of());
 
             DelegationContext result = delegationService.delegate(parent, delegationRequest)
                     .toCompletableFuture()
@@ -83,15 +98,65 @@ public class SecurityDelegationResource {
                     result.constraints().maxHops(),
                     result.issuedAt().toString(),
                     result.expiresAt().toString(),
-                    result.parent().map(p -> p.value()).orElse(null)
-            );
+                    result.parent().map(value -> value.value()).orElse(null));
 
             return Response.status(Response.Status.CREATED).entity(response).build();
-        } catch (Exception e) {
+        } catch (SecurityException error) {
             return Response.status(Response.Status.FORBIDDEN)
-                    .entity(Map.of("error", "Delegation failed: " + e.getMessage()))
+                    .entity(Map.of("error", "Delegation denied"))
+                    .build();
+        } catch (Exception error) {
+            return Response.status(Response.Status.FORBIDDEN)
+                    .entity(Map.of("error", "Delegation denied"))
                     .build();
         }
+    }
+
+    private SecurityContextSnapshot trustedParent() {
+        SecurityIdentity identity = securityIdentity;
+        if (identity == null || identity.isAnonymous() || identity.getPrincipal() == null) {
+            throw new SecurityException("An authenticated caller is required");
+        }
+
+        String principalId = identity.getPrincipal().getName();
+        if (principalId == null || principalId.isBlank()) {
+            throw new SecurityException("Authenticated principal is missing a stable name");
+        }
+
+        Object tenantClaim = identity.getAttribute("tenantId");
+        if (!(tenantClaim instanceof String tenantId) || tenantId.isBlank()) {
+            throw new SecurityException("Authenticated caller has no trusted tenant");
+        }
+
+        Set<String> roles = identity.getRoles() == null ? Set.of() : Set.copyOf(identity.getRoles());
+        Set<String> permissions = concreteClaims(identity.getAttribute("permissions"));
+        Principal principal = Principal.user(principalId, roles);
+
+        return new SecurityContextSnapshot(
+                principal,
+                TenantContext.of(tenantId),
+                Optional.empty(),
+                Map.of("permissions", permissions));
+    }
+
+    private Set<String> concreteClaims(Object value) {
+        if (value == null) {
+            return Set.of();
+        }
+        if (!(value instanceof Collection<?> claims)) {
+            throw new SecurityException("Authenticated permissions claim must be a collection");
+        }
+
+        Set<String> result = new LinkedHashSet<>();
+        for (Object claim : claims) {
+            if (!(claim instanceof String permission)
+                    || permission.isBlank()
+                    || "*".equals(permission.trim())) {
+                throw new SecurityException("Authenticated permissions must be concrete non-blank values");
+            }
+            result.add(permission.trim());
+        }
+        return Set.copyOf(result);
     }
 
     @GET
