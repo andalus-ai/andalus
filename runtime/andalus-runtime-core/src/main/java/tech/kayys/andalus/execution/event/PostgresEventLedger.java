@@ -69,6 +69,14 @@ public class PostgresEventLedger implements EventLedger {
             WHERE tenant_id = ? AND execution_id = ? AND event_type = ?
             ORDER BY event_order ASC
             """;
+    private static final String SELECT_PAGE = """
+            SELECT event_id, execution_id, event_sequence, occurred_at_epoch_second, occurred_at_nano,
+                   event_type, actor, payload::text, correlation_id, event_order
+            FROM andalus_execution_events
+            WHERE tenant_id = ? AND execution_id = ? AND event_order > ?
+            ORDER BY event_order ASC
+            LIMIT ?
+            """;
     private static final String COUNT = "SELECT COUNT(*) FROM andalus_execution_events";
     private static final String DELETE = """
             DELETE FROM andalus_execution_events WHERE tenant_id = ? AND execution_id = ?
@@ -155,6 +163,43 @@ public class PostgresEventLedger implements EventLedger {
     @Override
     public List<ExecutionEvent> events(String tenantId, String executionId) {
         return queryEvents(SELECT_EVENTS, tenantId, executionId, null);
+    }
+
+    @Override
+    public ExecutionEventPage page(String tenantId, String executionId, String cursor, int limit) {
+        requireTenantId(tenantId);
+        requireExecutionId(executionId);
+        EventLedger.requirePageSize(limit);
+        long afterOrder = cursor == null ? 0L : ExecutionEventCursor.decode(cursor);
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(SELECT_PAGE)) {
+            statement.setString(1, tenantId);
+            statement.setString(2, executionId);
+            statement.setLong(3, afterOrder);
+            statement.setInt(4, limit + 1);
+            try (ResultSet result = statement.executeQuery()) {
+                List<ExecutionEvent> events = new ArrayList<>(limit);
+                long lastOrder = afterOrder;
+                boolean hasMore = false;
+                while (result.next()) {
+                    if (events.size() == limit) {
+                        hasMore = true;
+                        break;
+                    }
+                    events.add(readEvent(result));
+                    lastOrder = result.getLong(10);
+                }
+                return new ExecutionEventPage(events,
+                        hasMore ? ExecutionEventCursor.encode(lastOrder) : null);
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to read execution event page", exception);
+        }
+    }
+
+    @Override
+    public boolean durable() {
+        return true;
     }
 
     @Override
