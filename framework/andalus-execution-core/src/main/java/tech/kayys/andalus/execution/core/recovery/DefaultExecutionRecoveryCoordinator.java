@@ -45,7 +45,7 @@ public class DefaultExecutionRecoveryCoordinator implements ExecutionRecoveryCoo
             throw new IllegalStateException("Recovery assessment is stale; reassess before planning");
         }
         if (!assessment.recoverable() || assessment.recommendedMode() == RecoveryMode.ABORT) {
-            return new RecoveryPlan(executionId, RecoveryMode.ABORT, Optional.empty(), Map.of(), Map.of(), Instant.now());
+            return new RecoveryPlan(executionId, RecoveryMode.ABORT, Optional.empty(), Map.of(), Map.of(), Instant.now(), tenantId);
         }
         if (assessment.recommendedMode() == RecoveryMode.RESUME && assessment.latestCheckpoint().isEmpty()) {
             throw new IllegalArgumentException("RESUME recovery requires a checkpoint");
@@ -55,7 +55,7 @@ public class DefaultExecutionRecoveryCoordinator implements ExecutionRecoveryCoo
         }
         return new RecoveryPlan(executionId, assessment.recommendedMode(),
                 assessment.latestCheckpoint().map(tech.kayys.andalus.execution.checkpoint.ExecutionCheckpoint::checkpointId),
-                Map.of("workspaceLease", "required"), Map.of("fencingToken", "required"), Instant.now());
+                Map.of("workspaceLease", "required"), Map.of("fencingToken", "required"), Instant.now(), tenantId);
     }
 
     private tech.kayys.andalus.execution.checkpoint.CheckpointStore tenantCheckpointStore() {
@@ -79,6 +79,15 @@ public class DefaultExecutionRecoveryCoordinator implements ExecutionRecoveryCoo
         if (tenantId == null || tenantId.isBlank() || executionId == null || executionId.isBlank()) {
             throw new IllegalArgumentException("tenantId and executionId must not be blank");
         }
+    }
+
+    @Override
+    public RecoveryResult execute(String tenantId, RecoveryPlan plan) {
+        requireTenantAndExecution(tenantId, Objects.requireNonNull(plan, "plan cannot be null").executionId());
+        if (!plan.isTenantScoped() || !tenantId.equals(plan.tenantId())) {
+            throw new IllegalArgumentException("Recovery plan tenant does not match the authenticated tenant");
+        }
+        return recoveryManager.recover(tenantId, plan);
     }
 
     @Override
