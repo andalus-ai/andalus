@@ -106,7 +106,7 @@ class PostgresEventLedgerTest {
 
     @Test
     void reconstructsMetricsFromPersistedEventsAndPurgesOnlySelectedTenant() {
-        firstNode.record("tenant-a", event("shared", 1, ExecutionEventType.MODEL_RESPONSE_RECEIVED,
+        firstNode.record("tenant-a", ExecutionEvent.of("shared", 1, ExecutionEventType.MODEL_RESPONSE_RECEIVED,
                 "model", Map.of("inputTokens", 12, "outputTokens", 8)));
         secondNode.record("tenant-b", event("shared", 1, ExecutionEventType.TOOL_EXECUTED));
 
