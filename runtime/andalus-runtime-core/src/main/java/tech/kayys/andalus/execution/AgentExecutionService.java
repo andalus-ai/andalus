@@ -5,6 +5,9 @@ import java.util.List;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Optional;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -43,6 +46,14 @@ public class AgentExecutionService {
 
     private static final Logger LOG = Logger.getLogger(AgentExecutionService.class.getName());
     private static final String WORKSPACE_ROOT = "andalus.workspace.root";
+
+    /**
+     * Process-local index of live execution objects. Weak references avoid turning
+     * this control-plane lookup into an unbounded owner of completed executions.
+     * Durable status/history remains the responsibility of the checkpoint/event stores.
+     */
+    private final ConcurrentMap<ExecutionKey, WeakReference<AgentExecution>> executions =
+            new ConcurrentHashMap<>();
 
     @Inject
     CheckpointStore checkpointStore;
@@ -158,7 +169,7 @@ public class AgentExecutionService {
         AgentToolExecutionContext toolContext = createToolExecutionContext(
                 identity, agent, trustedCaller, effectiveBudget);
 
-        return new DefaultAgentExecution(
+        AgentExecution execution = new DefaultAgentExecution(
             identity.executionId(),
             agent,
             agentContext,
@@ -178,7 +189,42 @@ public class AgentExecutionService {
             resolveOrchestrationMetrics(),
             hostDefinitionRevision
         );
+        registerExecution(trustedCaller.tenantId(), execution);
+        return execution;
     }
+
+    /**
+     * Finds an execution created by this runtime instance under the exact tenant
+     * partition. This is intentionally an in-process control-plane lookup, not a
+     * durable or cross-replica execution catalogue.
+     */
+    public Optional<AgentExecution> findExecution(String tenantId, String executionId) {
+        if (tenantId == null || tenantId.isBlank() || executionId == null || executionId.isBlank()) {
+            return Optional.empty();
+        }
+        ExecutionKey key = new ExecutionKey(tenantId.trim(), executionId.trim());
+        WeakReference<AgentExecution> reference = executions.get(key);
+        if (reference == null) {
+            return Optional.empty();
+        }
+        AgentExecution execution = reference.get();
+        if (execution == null) {
+            executions.remove(key, reference);
+            return Optional.empty();
+        }
+        return Optional.of(execution);
+    }
+
+    private void registerExecution(String tenantId, AgentExecution execution) {
+        if (tenantId == null || tenantId.isBlank()) {
+            // Anonymous/tenantless executions are deliberately not addressable
+            // through authenticated tenant-scoped REST lifecycle endpoints.
+            return;
+        }
+        executions.put(new ExecutionKey(tenantId.trim(), execution.id()), new WeakReference<>(execution));
+    }
+
+    private record ExecutionKey(String tenantId, String executionId) {}
 
     static void validateHostDefinitionRevision(
             AgentDefinition agent,
