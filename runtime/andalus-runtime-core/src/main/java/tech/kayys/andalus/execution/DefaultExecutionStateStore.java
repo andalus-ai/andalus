@@ -25,6 +25,8 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     private final EventLedger eventLedger;
     private final ExecutionCheckpointStore executionCheckpointStore;
     private final String tenantId;
+    private final ExecutionLifecycleTransaction lifecycleTransaction;
+    private final Map<String, Long> lifecycleVersions = new ConcurrentHashMap<>();
     private final Map<String, AgentExecutionState> states = new ConcurrentHashMap<>();
     private final AtomicLong eventSeq = new AtomicLong();
     /** Stable attempt identity shared by checkpoints in the current attempt. */
@@ -40,20 +42,38 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             EventLedger eventLedger,
             ExecutionCheckpointStore executionCheckpointStore) {
         this(checkpointStore, eventLedger, executionCheckpointStore,
-                ExecutionCheckpointStore.LEGACY_TENANT_ID);
+                ExecutionCheckpointStore.LEGACY_TENANT_ID, null);
     }
 
     public DefaultExecutionStateStore(
             CheckpointStore checkpointStore, EventLedger eventLedger,
             ExecutionCheckpointStore executionCheckpointStore, String tenantId) {
+        this(checkpointStore, eventLedger, executionCheckpointStore, tenantId, null);
+    }
+
+    /**
+     * Creates a tenant-scoped state store backed by an optional atomic lifecycle
+     * transaction. Existing constructors retain their legacy/in-memory behavior.
+     * The transaction must never be attached to the legacy tenant namespace.
+     */
+    public DefaultExecutionStateStore(
+            CheckpointStore checkpointStore, EventLedger eventLedger,
+            ExecutionCheckpointStore executionCheckpointStore, String tenantId,
+            ExecutionLifecycleTransaction lifecycleTransaction) {
         if (tenantId == null || tenantId.isBlank()) {
             throw new IllegalArgumentException("tenantId cannot be blank");
+        }
+        if (lifecycleTransaction != null
+                && (ExecutionCheckpointStore.LEGACY_TENANT_ID.equals(tenantId)
+                || EventLedger.LEGACY_TENANT_ID.equals(tenantId))) {
+            throw new IllegalArgumentException("Atomic lifecycle persistence requires a trusted, non-legacy tenantId");
         }
         this.checkpointStore = checkpointStore;
         this.eventLedger = eventLedger;
         this.executionCheckpointStore = executionCheckpointStore != null
                 ? executionCheckpointStore : new InMemoryExecutionCheckpointStore();
         this.tenantId = tenantId;
+        this.lifecycleTransaction = lifecycleTransaction;
     }
 
     @Override
@@ -69,6 +89,20 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     AgentExecutionState restore(ExecutionCheckpoint checkpoint) {
         java.util.Objects.requireNonNull(checkpoint, "checkpoint");
         String executionId = checkpoint.executionId();
+        if (lifecycleTransaction != null) {
+            java.util.Optional<ExecutionLifecycleRecord> durable = lifecycleTransaction.load(tenantId, executionId);
+            if (durable.isPresent()) {
+                lifecycleVersions.put(executionId, durable.get().version());
+                states.put(executionId, durable.get().state());
+                if (checkpoint.attempt() == durable.get().state().attempt()) {
+                    attemptIds.put(executionId, checkpoint.attemptId());
+                } else {
+                    attemptIds.remove(executionId);
+                }
+                return durable.get().state();
+            }
+            lifecycleVersions.putIfAbsent(executionId, 0L);
+        }
         AgentExecutionState restored = states.compute(executionId, (id, current) -> {
             AgentExecutionState existing = current != null ? current : newInitialState(id);
             ExecutionStateSnapshot snapshot = ExecutionStateSnapshot.fromMetadata(checkpoint.metadata())
@@ -127,21 +161,26 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
 
         final AgentExecutionState[] result = new AgentExecutionState[1];
 
-        states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
+        try {
+            states.compute(executionId, (id, current) -> {
+                AgentExecutionState actual = current != null ? current : newInitialState(id);
 
-            if (actual.status() != expectedCurrent) {
-                throw new InvalidExecutionTransitionException(id, actual.status(), newStatus);
-            }
+                if (actual.status() != expectedCurrent) {
+                    throw new InvalidExecutionTransitionException(id, actual.status(), newStatus);
+                }
 
-            AgentExecutionState next = copyWithStatus(actual, newStatus);
-            // Commit the lifecycle fact before publishing the new local projection.
-            // If a durable ledger is unavailable, the compute operation leaves the
-            // previous state visible instead of reporting a transition that has no event.
-            recordStatusChange(executionId, expectedCurrent, newStatus);
-            result[0] = next;
-            return next;
-        });
+                AgentExecutionState next = copyWithStatus(actual, newStatus);
+                // Commit the lifecycle fact before publishing the new local projection.
+                // If durable persistence fails, the compute operation leaves the
+                // previous state visible instead of reporting an uncommitted transition.
+                commitStatusChange(executionId, expectedCurrent, newStatus, next);
+                result[0] = next;
+                return next;
+            });
+        } catch (java.util.ConcurrentModificationException staleVersion) {
+            refreshLifecycleProjection(executionId);
+            throw staleVersion;
+        }
 
         return result[0];
     }
@@ -331,6 +370,11 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
     public ExecutionCheckpoint pauseAndCheckpoint(
             String executionId, AgentContext context, Map<String, Object> metadata) {
         java.util.Objects.requireNonNull(context, "context");
+        if (lifecycleTransaction != null) {
+            throw new UnsupportedOperationException(
+                    "pauseAndCheckpoint is unavailable with atomic lifecycle persistence until checkpoint writes "
+                            + "participate in the same transaction");
+        }
         final ExecutionCheckpoint[] committed = new ExecutionCheckpoint[1];
         final ExecutionStatus[] previousStatus = new ExecutionStatus[1];
 
@@ -435,96 +479,110 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
 
     @Override
     public void complete(String executionId, AgentResponse response) {
-        states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
+        try {
+            states.compute(executionId, (id, current) -> {
+                AgentExecutionState actual = current != null ? current : newInitialState(id);
 
-            // Cancellation or an already committed completion wins over a late
-            // asynchronous success callback. Do not emit a second completion event.
-            if (actual.status() == ExecutionStatus.CANCELLED
-                    || actual.status() == ExecutionStatus.COMPLETED) {
-                return actual;
-            }
+                // Cancellation or an already committed completion wins over a late
+                // asynchronous success callback. Do not emit a second completion event.
+                if (actual.status() == ExecutionStatus.CANCELLED
+                        || actual.status() == ExecutionStatus.COMPLETED) {
+                    return actual;
+                }
 
-            ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.COMPLETED);
-            AgentExecutionState next = new AgentExecutionState(
-                    id,
-                    ExecutionStatus.COMPLETED,
-                    ExecutionPhase.COMPLETE,
-                    actual.attempt(),
-                    actual.iteration(),
-                    actual.checkpointId(),
-                    actual.lastEventId(),
-                    actual.modelId(),
-                    actual.inputTokens(),
-                    actual.outputTokens(),
-                    actual.startedAt(),
-                    Instant.now(),
-                    actual.deadline(),
-                    actual.lastHeartbeatAt(),
-                    actual.idempotencyKey(),
-                    actual.executionSemantics()
-            );
-            if (eventLedger != null) {
-                recordEvent(ExecutionEvent.of(
+                ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.COMPLETED);
+                AgentExecutionState next = new AgentExecutionState(
+                        id,
+                        ExecutionStatus.COMPLETED,
+                        ExecutionPhase.COMPLETE,
+                        actual.attempt(),
+                        actual.iteration(),
+                        actual.checkpointId(),
+                        actual.lastEventId(),
+                        actual.modelId(),
+                        actual.inputTokens(),
+                        actual.outputTokens(),
+                        actual.startedAt(),
+                        Instant.now(),
+                        actual.deadline(),
+                        actual.lastHeartbeatAt(),
+                        actual.idempotencyKey(),
+                        actual.executionSemantics()
+                );
+                ExecutionEvent completedEvent = ExecutionEvent.of(
                         executionId,
                         eventSeq.getAndIncrement(),
                         ExecutionEventType.EXECUTION_COMPLETED,
                         ExecutionStatus.COMPLETED.name(),
-                        Map.of("success", response != null && response.success())
-                ));
-            }
-            return next;
-        });
+                        Map.of("success", response != null && response.success()));
+                if (lifecycleTransaction != null) {
+                    commitLifecycleState(executionId, next, completedEvent);
+                } else if (eventLedger != null) {
+                    recordEvent(completedEvent);
+                }
+                return next;
+            });
+        } catch (java.util.ConcurrentModificationException staleVersion) {
+            refreshLifecycleProjection(executionId);
+            throw staleVersion;
+        }
 
     }
 
     @Override
     public void fail(String executionId, Throwable error) {
-        states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
+        try {
+            states.compute(executionId, (id, current) -> {
+                AgentExecutionState actual = current != null ? current : newInitialState(id);
 
-            // A terminal outcome wins. Late provider/tool callbacks must not
-            // replace cancellation or successful completion with failure.
-            if (actual.status() == ExecutionStatus.CANCELLED
-                    || actual.status() == ExecutionStatus.COMPLETED) {
-                return actual;
-            }
+                // A terminal outcome wins. Late provider/tool callbacks must not
+                // replace cancellation or successful completion with failure.
+                if (actual.status() == ExecutionStatus.CANCELLED
+                        || actual.status() == ExecutionStatus.COMPLETED) {
+                    return actual;
+                }
 
-            // Failure is a live lifecycle transition, not an unconditional
-            // state assignment. This keeps it consistent with transitionStatus.
-            if (actual.status() == ExecutionStatus.FAILED) {
-                return actual; // idempotent duplicate failure callback
-            }
-            ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.FAILED);
-            AgentExecutionState next = new AgentExecutionState(
-                    id,
-                    ExecutionStatus.FAILED,
-                    ExecutionPhase.COMPLETE,
-                    actual.attempt(),
-                    actual.iteration(),
-                    actual.checkpointId(),
-                    actual.lastEventId(),
-                    actual.modelId(),
-                    actual.inputTokens(),
-                    actual.outputTokens(),
-                    actual.startedAt(),
-                    Instant.now(),
-                    actual.deadline(),
-                    actual.lastHeartbeatAt(),
-                    actual.idempotencyKey(),
-                    actual.executionSemantics()
-            );
-            if (eventLedger != null) {
-                recordEvent(ExecutionEvent.of(
+                // Failure is a live lifecycle transition, not an unconditional
+                // state assignment. This keeps it consistent with transitionStatus.
+                if (actual.status() == ExecutionStatus.FAILED) {
+                    return actual; // idempotent duplicate failure callback
+                }
+                ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.FAILED);
+                AgentExecutionState next = new AgentExecutionState(
+                        id,
+                        ExecutionStatus.FAILED,
+                        ExecutionPhase.COMPLETE,
+                        actual.attempt(),
+                        actual.iteration(),
+                        actual.checkpointId(),
+                        actual.lastEventId(),
+                        actual.modelId(),
+                        actual.inputTokens(),
+                        actual.outputTokens(),
+                        actual.startedAt(),
+                        Instant.now(),
+                        actual.deadline(),
+                        actual.lastHeartbeatAt(),
+                        actual.idempotencyKey(),
+                        actual.executionSemantics()
+                );
+                ExecutionEvent failedEvent = ExecutionEvent.of(
                         executionId,
                         eventSeq.getAndIncrement(),
                         ExecutionEventType.EXECUTION_FAILED,
                         ExecutionStatus.FAILED.name(),
-                        Map.of("error", error != null ? error.getMessage() : "unknown")
-                ));
-            }
-            return next;
-        });
+                        Map.of("error", error != null ? error.getMessage() : "unknown"));
+                if (lifecycleTransaction != null) {
+                    commitLifecycleState(executionId, next, failedEvent);
+                } else if (eventLedger != null) {
+                    recordEvent(failedEvent);
+                }
+                return next;
+            });
+        } catch (java.util.ConcurrentModificationException staleVersion) {
+            refreshLifecycleProjection(executionId);
+            throw staleVersion;
+        }
 
     }
 
@@ -534,6 +592,14 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
      * documented defaults; they are not inferred from unrelated metadata.
      */
     private AgentExecutionState newInitialState(String executionId) {
+        if (lifecycleTransaction != null) {
+            java.util.Optional<ExecutionLifecycleRecord> durable = lifecycleTransaction.load(tenantId, executionId);
+            if (durable.isPresent()) {
+                lifecycleVersions.put(executionId, durable.get().version());
+                return durable.get().state();
+            }
+            lifecycleVersions.putIfAbsent(executionId, 0L);
+        }
         return executionCheckpointStore.load(tenantId, executionId)
                 .map(checkpoint -> {
                     Instant restoredAt = checkpoint.createdAt();
@@ -603,12 +669,49 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         );
     }
 
+    private void commitStatusChange(
+            String executionId, ExecutionStatus from, ExecutionStatus to, AgentExecutionState nextState) {
+        if (from == to) {
+            return;
+        }
+        ExecutionEventType eventType = statusEventType(from, to);
+        if (eventType == null) {
+            if (lifecycleTransaction != null) {
+                throw new UnsupportedOperationException(
+                        "No durable lifecycle event mapping exists for status " + to);
+            }
+            return;
+        }
+        ExecutionEvent event = ExecutionEvent.of(
+                executionId,
+                eventSeq.getAndIncrement(),
+                eventType,
+                to.name(),
+                Map.of("from", from != null ? from.name() : "null", "to", to.name()));
+        if (lifecycleTransaction != null) {
+            commitLifecycleState(executionId, nextState, event);
+        } else {
+            recordEvent(event);
+        }
+    }
+
     private void recordStatusChange(String executionId, ExecutionStatus from, ExecutionStatus to) {
         if (eventLedger == null || from == to) {
             return;
         }
+        ExecutionEventType eventType = statusEventType(from, to);
+        if (eventType != null) {
+            recordEvent(ExecutionEvent.of(
+                    executionId,
+                    eventSeq.getAndIncrement(),
+                    eventType,
+                    to.name(),
+                    Map.of("from", from != null ? from.name() : "null", "to", to.name())));
+        }
+    }
 
-        ExecutionEventType eventType = switch (to) {
+    private ExecutionEventType statusEventType(ExecutionStatus from, ExecutionStatus to) {
+        return switch (to) {
             case RUNNING -> (from == ExecutionStatus.PAUSED)
                     ? ExecutionEventType.EXECUTION_RESUMED
                     : ExecutionEventType.EXECUTION_STARTED;
@@ -618,18 +721,37 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             case CANCELLED -> ExecutionEventType.EXECUTION_CANCELLED;
             default -> null;
         };
-
-        if (eventType != null) {
-            recordEvent(ExecutionEvent.of(
-                    executionId,
-                    eventSeq.getAndIncrement(),
-                    eventType,
-                    to.name(),
-                    Map.of("from", from != null ? from.name() : "null", "to", to.name())
-            ));
-        }
     }
 
+    private void refreshLifecycleProjection(String executionId) {
+        if (lifecycleTransaction == null) {
+            return;
+        }
+        lifecycleTransaction.load(tenantId, executionId).ifPresentOrElse(record -> {
+            lifecycleVersions.put(executionId, record.version());
+            states.put(executionId, record.state());
+        }, () -> {
+            lifecycleVersions.put(executionId, 0L);
+            states.remove(executionId);
+        });
+    }
+
+    private void commitLifecycleState(String executionId, AgentExecutionState nextState, ExecutionEvent event) {
+        long expectedVersion = lifecycleVersions.computeIfAbsent(executionId, id ->
+                lifecycleTransaction.load(tenantId, id).map(ExecutionLifecycleRecord::version).orElse(0L));
+        ExecutionEvent sequencedEvent = new ExecutionEvent(
+                event.eventId(),
+                event.executionId(),
+                expectedVersion,
+                event.timestamp(),
+                event.type(),
+                event.actor(),
+                event.payload(),
+                event.correlationId());
+        ExecutionLifecycleRecord committed = lifecycleTransaction.commit(
+                tenantId, expectedVersion, nextState, sequencedEvent);
+        lifecycleVersions.put(executionId, committed.version());
+    }
 
     /**
      * Preserve the legacy tenantless API for compatibility constructors.

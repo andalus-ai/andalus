@@ -120,6 +120,10 @@ public class AgentExecutionService {
     @Inject
     Instance<ExecutionCheckpointStore> executionCheckpointStoreInstances;
 
+    /** Optional atomic tenant-scoped lifecycle persistence backend. */
+    @Inject
+    Instance<ExecutionLifecycleTransaction> executionLifecycleTransactionInstances;
+
     // ------------------------------------------------------------------
     // Factory
     // ------------------------------------------------------------------
@@ -189,7 +193,9 @@ public class AgentExecutionService {
             resolveEventLedger(),
             toolContext,
             resolveOrchestrationMetrics(),
-            hostDefinitionRevision
+            hostDefinitionRevision,
+            trustedCaller.tenantId() != null && !trustedCaller.tenantId().isBlank()
+                    ? resolveExecutionLifecycleTransaction() : null
         );
         registerExecution(trustedCaller.tenantId(), execution);
         return execution;
@@ -571,5 +577,13 @@ public class AgentExecutionService {
             return null;
         }
         return executionCheckpointStoreInstances.get();
+    }
+
+    private ExecutionLifecycleTransaction resolveExecutionLifecycleTransaction() {
+        if (executionLifecycleTransactionInstances == null
+                || executionLifecycleTransactionInstances.isUnsatisfied()) {
+            return null;
+        }
+        return executionLifecycleTransactionInstances.get();
     }
 }
