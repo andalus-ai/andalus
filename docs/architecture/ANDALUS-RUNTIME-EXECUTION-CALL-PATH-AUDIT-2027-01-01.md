@@ -2,8 +2,8 @@
 
 ## Scope and evidence
 
-This is a source-level call-path audit of the current `main` tree at commit
-`1334039b503afc8f3a8d415be6465dd5769f2944`. It traces the primary REST agent
+This is a source-level call-path audit refreshed against `main` at commit
+`40cfa65ca56e696a3f211877539c50e192d13516` (before the additive request-envelope fix in the accompanying change). It traces the primary REST agent
 invocation, execution construction, agent loop, tool context, checkpoint
 selection, lifecycle management, and the adjacent graph/workflow paths.
 
@@ -164,34 +164,37 @@ and recovery assessment from actual execution continuation. Do not advertise
 pause/resume/recovery or human approval as generally available until the
 restoration and exactly-once semantics are implemented and integration-tested.
 
-## 5. Alternate graph execution path loses caller fidelity
+## 5. Graph execution caller and request-envelope propagation
 
-Observed in `runtime/andalus-runtime-core/.../DefaultExecutionEngine.java`:
+The current source already resolves the earlier caller-identity concern:
 
-- `executeAgent` extracts an `AgentRequest` from
-  `GraphExecutionContext`; the current helper retains the prompt but does not
-  carry session ID, tenant ID, user ID, principal type, or permissions.
-- It obtains an `ExecutionCallerContext` from
-  `SimpleGraphExecutionContext` when available, otherwise anonymous.
-- It calls the legacy `AgentExecutionService.create(..., tenantId, userId,
-  roles)` overload, which reconstructs a user/anonymous caller and has no
-  permissions or principal-type parameter.
+- `DefaultAndalusRuntime.executeSyncWithCaller` creates the graph adapter with
+  `SimpleGraphExecutionContext.fromRequestWithAgentCaller`.
+- `SimpleGraphExecutionContext` keeps the immutable `AgentCallerContext`
+  separately from graph variables.
+- `DefaultExecutionEngine.executeAgent` forwards that exact caller snapshot
+  to `AgentExecutionService.create(..., AgentCallerContext)`; it does not
+  reconstruct authorization from request fields or use the legacy roles-only
+  overload for this path.
 
-This differs from the primary REST path, which uses
-`AgentCallerContext` and preserves concrete permission claims.
+The remaining gap at the reviewed baseline was request-envelope loss:
+`SimpleGraphExecutionContext` retained only the prompt variable, and
+`DefaultExecutionEngine.extractRequest` rebuilt a prompt-only
+`AgentRequest`. Session ID, request ID, input type, metadata, artifacts,
+parameters and timestamp were therefore not propagated into the runtime
+execution.
 
-**Risk:** graph-originated agent execution can lose request/session context and
-authorization claims before tool policy is evaluated. The exact effect depends
-on how graph contexts are constructed by their callers; this audit does not
-assume all graph contexts are authenticated.
+**Additive correction in the accompanying change:** retain the original
+`AgentRequest` in `SimpleGraphExecutionContext` and reconstruct the request
+using the current prompt variable while preserving its non-identity envelope.
+Tenant and user fields are populated from the trusted `AgentCallerContext`,
+never copied from the request. Child graph contexts retain the original
+envelope while maintaining their own variable-store copy.
 
-**Recommended correction:** add an additive `AgentCallerContext`-aware graph
-context path and use the trusted caller overload directly. Preserve the legacy
-constructor and overload for compatibility, but do not route authenticated
-graph execution through the roles-only conversion. Extend tests to prove tenant,
-principal type, user, roles, permissions, session ID, and cancellation survive
-the graph-to-runtime boundary.
-
+This does not claim that request metadata or parameters are authorization
+claims; authorization remains exclusively in the trusted caller snapshot.
+Regression coverage verifies envelope retention and separation from trusted
+caller identity.
 ## 6. Agent object lifecycle
 
 The primary runtime path builds a new ReAct agent per execution, which avoids
@@ -239,12 +242,11 @@ than forcing all workflow semantics into the agent execution record.
 4. Ensure recovery assessment reads the same checkpoint owner and uses a
    persisted execution-to-definition revision reference.
 
-### P0 — close graph caller-context loss
+### P0 — preserve graph caller and request context
 
-1. Carry `AgentCallerContext` through graph execution context.
-2. Carry session and request context without trusting caller-supplied metadata.
-3. Call the `AgentCallerContext` overload of `AgentExecutionService.create`.
-4. Add tests for user/service/anonymous principals and permissions propagation.
+- Trusted caller propagation is already implemented through `AgentCallerContext` and the corresponding `AgentExecutionService.create` overload.
+- The accompanying additive change preserves the original request envelope while overriding tenant/user fields from the trusted caller.
+- Broader tests for user/service/anonymous principals, permissions, cancellation, and end-to-end graph invocation remain required.
 
 ### P1 — make durability mode operationally explicit
 
