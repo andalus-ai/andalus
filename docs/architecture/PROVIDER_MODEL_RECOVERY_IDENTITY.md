@@ -432,3 +432,18 @@ The former product/runtime name **Gollek** is legacy. **Aqli** is the canonical 
 ### Validation boundary
 
 This slice is a path/parent-coordinate migration only. Java source contents, public Aqli package names, artifact IDs, service descriptor contents and existing functionality are preserved. No files or modules are removed; tracked source files are moved to paths matching their existing declarations. Maven tests and CI are not claimed by this change. The plugin must remain disabled until its current Aqli SDK/SPI dependency graph and stream lifecycle are verified in a supported build.
+
+
+## M1.28 — CLI/TUI Aqli path and configuration naming (2027-01-01)
+
+The CLI/TUI source tree had already migrated declarations and runtime commands to Aqli names, but several source filenames/directories still contained the former Gollek name. The tracked provider configuration was also named `config/providers/gollek.yaml`, while `AqliBootstrapService` already resolves `config/providers/aqli.yaml`.
+
+This slice aligns those paths without changing Java source contents:
+- CLI root, proxy and TUI application source files now use their existing Aqli class names in filenames.
+- CLI SDK adapter and bootstrap service/config/health/installer/process-manager files now use their existing Aqli class names in filenames.
+- The three TUI provider/model manager files now use their existing Aqli class names in filenames.
+- The provider configuration file is renamed to `config/providers/aqli.yaml`, matching the existing bootstrap lookup path.
+
+The rename preserves file contents, class declarations, package names, configuration values and runtime behavior. No CLI/TUI modules or source files are removed. The old public Java class names were not present in these files—the declarations already use Aqli—so this is a path correction rather than a public API rename. Tests are renamed by path to match their existing Aqli test class names.
+
+Remaining Gollek-named provider SDK package/service contracts in A2UI and third-party provider adapters are intentionally not changed here. They require a separate dependency-owner and compatibility audit; a service descriptor filename is a JVM linkage contract and must not be guessed.
