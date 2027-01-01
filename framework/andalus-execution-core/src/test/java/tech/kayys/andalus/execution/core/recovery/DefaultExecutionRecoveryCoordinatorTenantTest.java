@@ -30,14 +30,29 @@ class DefaultExecutionRecoveryCoordinatorTenantTest {
     }
 
     @Test
-    void tenantScopedRecoveryExecutionRemainsFailClosed() {
+    void tenantScopedPlansRetainTenantAndCannotBeReplayedAcrossTenants() {
         InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
         DefaultExecutionRecoveryCoordinator coordinator = new DefaultExecutionRecoveryCoordinator(
                 new DefaultRecoveryManager(store));
-        RecoveryPlan plan = new RecoveryPlan("exec-1", RecoveryMode.RESTART, java.util.Optional.empty(),
+        RecoveryAssessment assessment = coordinator.assess("tenant-a", "exec-1");
+        RecoveryPlan plan = coordinator.plan("tenant-a", "exec-1", assessment);
+
+        assertTrue(plan.isTenantScoped());
+        assertEquals("tenant-a", plan.tenantId());
+        assertThrows(IllegalArgumentException.class, () -> coordinator.execute("tenant-b", plan));
+        assertThrows(UnsupportedOperationException.class, () -> coordinator.execute("tenant-a", plan));
+    }
+
+    @Test
+    void legacyUnscopedPlansCannotEnterTenantScopedRecovery() {
+        InMemoryExecutionCheckpointStore store = new InMemoryExecutionCheckpointStore();
+        DefaultExecutionRecoveryCoordinator coordinator = new DefaultExecutionRecoveryCoordinator(
+                new DefaultRecoveryManager(store));
+        RecoveryPlan legacyPlan = new RecoveryPlan("exec-1", RecoveryMode.RESTART, java.util.Optional.empty(),
                 Map.of(), Map.of(), Instant.now());
 
-        assertThrows(UnsupportedOperationException.class, () -> coordinator.execute("tenant-a", plan));
+        assertFalse(legacyPlan.isTenantScoped());
+        assertThrows(IllegalArgumentException.class, () -> coordinator.execute("tenant-a", legacyPlan));
     }
 
     private static ExecutionCheckpoint checkpoint(String checkpointId, String executionId) {
