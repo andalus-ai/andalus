@@ -11,7 +11,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -40,26 +39,26 @@ public class PostgresEventLedger implements EventLedger {
             """;
     private static final String INSERT = """
             INSERT INTO andalus_execution_events
-                (tenant_id, execution_id, event_id, event_sequence, occurred_at,
+                (tenant_id, execution_id, event_id, event_sequence, occurred_at_epoch_second, occurred_at_nano,
                  event_type, actor, payload, correlation_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
             ON CONFLICT (tenant_id, execution_id, event_id) DO NOTHING
             """;
     private static final String SELECT_ONE = """
-            SELECT event_id, execution_id, event_sequence, occurred_at,
+            SELECT event_id, execution_id, event_sequence, occurred_at_epoch_second, occurred_at_nano,
                    event_type, actor, payload::text, correlation_id
             FROM andalus_execution_events
             WHERE tenant_id = ? AND execution_id = ? AND event_id = ?
             """;
     private static final String SELECT_EVENTS = """
-            SELECT event_id, execution_id, event_sequence, occurred_at,
+            SELECT event_id, execution_id, event_sequence, occurred_at_epoch_second, occurred_at_nano,
                    event_type, actor, payload::text, correlation_id
             FROM andalus_execution_events
             WHERE tenant_id = ? AND execution_id = ?
             ORDER BY event_order ASC
             """;
     private static final String SELECT_TYPED_EVENTS = """
-            SELECT event_id, execution_id, event_sequence, occurred_at,
+            SELECT event_id, execution_id, event_sequence, occurred_at_epoch_second, occurred_at_nano,
                    event_type, actor, payload::text, correlation_id
             FROM andalus_execution_events
             WHERE tenant_id = ? AND execution_id = ? AND event_type = ?
@@ -119,11 +118,12 @@ public class PostgresEventLedger implements EventLedger {
                     statement.setString(2, event.executionId());
                     statement.setString(3, event.eventId());
                     statement.setLong(4, event.sequence());
-                    statement.setTimestamp(5, Timestamp.from(event.timestamp()));
-                    statement.setString(6, event.type().name());
-                    statement.setString(7, event.actor());
-                    statement.setString(8, payload);
-                    statement.setString(9, event.correlationId());
+                    statement.setLong(5, event.timestamp().getEpochSecond());
+                    statement.setInt(6, event.timestamp().getNano());
+                    statement.setString(7, event.type().name());
+                    statement.setString(8, event.actor());
+                    statement.setString(9, payload);
+                    statement.setString(10, event.correlationId());
                     inserted = statement.executeUpdate();
                 }
                 if (inserted == 0 && !isIdenticalReplay(connection, tenantId, event)) {
@@ -231,8 +231,9 @@ public class PostgresEventLedger implements EventLedger {
             Map<String, Object> payload = objectMapper.readValue(result.getString(7), PAYLOAD_TYPE);
             return new ExecutionEvent(
                     result.getString(1), result.getString(2), result.getLong(3),
-                    result.getTimestamp(4).toInstant(), ExecutionEventType.valueOf(result.getString(5)),
-                    result.getString(6), payload != null ? Map.copyOf(payload) : Map.of(), result.getString(8));
+                    java.time.Instant.ofEpochSecond(result.getLong(4), result.getInt(5)),
+                    ExecutionEventType.valueOf(result.getString(6)), result.getString(7),
+                    payload != null ? Map.copyOf(payload) : Map.of(), result.getString(9));
         } catch (Exception exception) {
             throw new IllegalStateException("Unable to decode persisted execution event", exception);
         }
