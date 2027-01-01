@@ -410,3 +410,25 @@ Do not implement lifecycle changes in the three source-only provider directories
 ### Validation boundary
 
 This is a static POM/tree correction. It does not prove the Gollek/Aqli module compiles: it remains outside the provider aggregator and has known stale SPI implementations plus external Aqli snapshot dependencies. No Maven build or tests are claimed.
+
+
+## M1.27 — Aqli canonical naming and provider module path alignment (2027-01-01)
+
+The former product/runtime name **Gollek** is legacy. **Aqli** is the canonical name for the inference runtime and its Andalus integrations; new module paths, Java source paths, public type names, service registrations and documentation must use Aqli.
+
+### Verified and corrected in this migration slice
+
+- Renamed the existing provider module directory from `modules/provider/andalus-plugin-gollek` to `modules/provider/andalus-plugin-aqli`. Its Maven artifact was already `andalus-plugin-aqli`.
+- Aligned Java source paths and filenames with their existing Aqli package and public type names (`AqliProvider`, `AqliStrategy`, `GrpcAqliStrategy`, `EmbeddedAqliStrategy`, `RestAqliStrategy`, `AqliSubprocessProvider`). The existing `AqliInferenceProvider` and its service descriptor are preserved.
+- Renamed the separate runtime adapter directory to `runtime/andalus-backend-aqli`; its artifact was already `andalus-backend-aqli`. Aligned adapter and test source paths with their existing `tech.kayys.andalus.agent.backend.aqli` package and Aqli type names.
+- Corrected that adapter POM's parent version from the stale `0.0.1` to the repository root parent `0.1.3-SNAPSHOT`.
+
+### Deliberately unchanged
+
+- The Aqli provider plugin remains disabled in `modules/provider/pom.xml`. Its source/SDK compatibility has not been proven; renaming paths does not establish that the old SPI implementations compile or are safe to re-enable.
+- The Aqli backend adapter remains outside the root Maven reactor. Its external Aqli SDK dependency is still a separate build prerequisite; this migration does not make the main reactor depend on an unpublished SDK snapshot.
+- Other historical Gollek-named surfaces (including CLI/bootstrap code, the provider config filename, A2UI SDK service type, and legacy skill-runtime package paths) are not silently renamed here. Their actual consumers and compatibility contracts must be inventoried before changing them. They must not be used as naming precedent for new Aqli work.
+
+### Validation boundary
+
+This slice is a path/parent-coordinate migration only. Java source contents, public Aqli package names, artifact IDs, service descriptor contents and existing functionality are preserved. No files or modules are removed; tracked source files are moved to paths matching their existing declarations. Maven tests and CI are not claimed by this change. The plugin must remain disabled until its current Aqli SDK/SPI dependency graph and stream lifecycle are verified in a supported build.

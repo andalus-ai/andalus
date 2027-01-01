@@ -915,3 +915,11 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Keep the secret lease alive until the underlying HTTP operation and stream terminate; clear transferred character buffers on every exit path, but do not confuse buffer clearing with lease closure.
 - Do not remove existing YAML/environment configuration or reinterpret request metadata without an explicit compatibility migration and tests.
 
+
+
+## Aqli canonical naming
+
+- Aqli is the canonical inference runtime and integration name. Do not introduce new Gollek-named modules, packages, classes, service descriptors, configuration files, commands, docs or APIs for Aqli.
+- Treat existing Gollek-named Aqli surfaces as legacy migration targets. Preserve compatibility until their consumers and external contracts are inventoried; do not remove or rename public identifiers blindly.
+- Keep the Aqli provider plugin disabled in the Maven aggregator until its current SPI/SDK implementation compiles and passes focused tests. A directory rename is not proof of compatibility.
+- Keep the standalone Aqli backend adapter outside the root reactor until its external SDK dependency and build prerequisites are reproducible.
