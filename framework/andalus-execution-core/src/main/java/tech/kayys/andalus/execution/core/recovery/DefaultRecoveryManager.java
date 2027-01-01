@@ -82,6 +82,10 @@ public class DefaultRecoveryManager implements RecoveryManager {
         this.checkpointRestorer = Objects.requireNonNull(checkpointRestorer, "checkpointRestorer cannot be null");
     }
 
+    CheckpointStore checkpointStore() {
+        return checkpointStore;
+    }
+
     @Override
     public RecoveryAssessment assess(String executionId) {
         requireExecutionId(executionId);

@@ -884,3 +884,12 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Before a provider adapter acquires a secret, Runtime must bind the trusted caller, execution, selected provider/model, exact immutable deployment revision, secret reference/version and fresh authorization decision. Keep this identity typed and execution-scoped.
 - Hold the secret lease until the provider transport has terminated; release it exactly once on completion, synchronous dispatch failure, asynchronous failure, timeout, cancellation, interruption and pause. A buffer-clearing provider method does not itself close or authorize a lease.
 - Keep this integration Runtime/host-owned. Do not add secret lease or tenant authorization dependencies to the portable Framework Provider SPI.
+
+
+## Anthropic invocation credential adapter guardrails
+
+- Preserve the existing `AnthropicProvider` constructor and legacy `Provider.streamChat` behavior; invocation-scoped credential consumption is an additive entry point.
+- The caller transfers ownership of the supplied `char[]`; provider code clears it in `finally`. The caller still owns secret-lease lifetime and must close it only after the blocking stream terminates.
+- Do not interpret this method as authorization or provider-deployment resolution, and do not route tenants by mutating shared provider fields.
+- Keep the limitation explicit: JDK HTTP headers require immutable strings, so temporary header strings cannot be explicitly zeroized.
+- Keep the adapter disabled from automatic ReAct dispatch until a trusted Runtime binding supplies tenant/principal, execution, exact provider deployment revision, secret reference/version and fresh authorization.

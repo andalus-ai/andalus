@@ -1,5 +1,7 @@
 package tech.kayys.andalus.jakarta.agentic.deployment;
 
+import java.util.List;
+
 import org.jboss.jandex.MethodInfo;
 import org.jboss.jandex.Type;
 
@@ -18,12 +20,13 @@ public final class AgentDefinitionBuildItem extends MultiBuildItem {
     private final String triggerMethodName;
     private final Type triggerEventType;
     private final MethodInfo triggerMethod;
+    private final List<MethodInfo> orderedExecutionMethods;
 
     public AgentDefinitionBuildItem(
             String agentClassName,
             String triggerMethodName,
             Type triggerEventType) {
-        this(agentClassName, triggerMethodName, triggerEventType, null);
+        this(agentClassName, triggerMethodName, triggerEventType, null, List.of());
     }
 
     public AgentDefinitionBuildItem(
@@ -31,10 +34,16 @@ public final class AgentDefinitionBuildItem extends MultiBuildItem {
             String triggerMethodName,
             Type triggerEventType,
             MethodInfo triggerMethod) {
+        this(agentClassName, triggerMethodName, triggerEventType, triggerMethod, List.of());
+    }
+
+    public AgentDefinitionBuildItem(String agentClassName, String triggerMethodName, Type triggerEventType,
+            MethodInfo triggerMethod, List<MethodInfo> orderedExecutionMethods) {
         this.agentClassName = agentClassName;
         this.triggerMethodName = triggerMethodName;
         this.triggerEventType = triggerEventType;
         this.triggerMethod = triggerMethod;
+        this.orderedExecutionMethods = List.copyOf(orderedExecutionMethods);
     }
 
     public String getAgentClassName() {
@@ -56,6 +65,11 @@ public final class AgentDefinitionBuildItem extends MultiBuildItem {
      */
     public MethodInfo getTriggerMethod() {
         return triggerMethod;
+    }
+
+    /** Returns the effective Decision/Action methods in specification order. */
+    public List<MethodInfo> getOrderedExecutionMethods() {
+        return orderedExecutionMethods;
     }
 
     /**

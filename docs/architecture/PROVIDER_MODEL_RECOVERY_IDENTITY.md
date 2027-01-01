@@ -351,3 +351,12 @@ Do not add an adapter that simply converts `SecretLease.reveal()` into the OpenA
 The selected secret transport must then provide a bounded lease whose lifetime is held until the provider stream has actually terminated. If the existing Harness lease remains the underlying mechanism, introduce only a narrow Runtime-owned adapter that supplies the missing trusted authorization context and does not broaden the portable Framework SPI. Do not place tenant/principal data in generic attributes or provider invocation metadata.
 
 No runtime behavior or secret API is changed by this audit. No provider binding is enabled. Continuation restoration remains disabled / fail-closed.
+
+
+## M1.24 — Anthropic invocation-scoped credential consumption
+
+The Runtime Provider module now exposes an additive `AnthropicProvider.streamChatWithCredential(char[], ...)` path, matching the existing OpenAI per-invocation credential pattern. It builds the request with the supplied invocation credential rather than mutating the provider instance's configured credential. The caller-owned character buffer is cleared in a `finally` block, including request construction, transport and callback failures. The JDK HTTP header API still requires an immutable `String`, so temporary header material cannot be guaranteed zeroized.
+
+The method is synchronous/blocking, and the caller remains responsible for holding and closing the originating secret lease only after the stream call terminates. This is credential-consumption support, not tenant authorization, deployment revision resolution, provider binding, or proof that the primary ReAct execution path invokes this method. The legacy constructor and `Provider.streamChat` path remain unchanged. A loopback HTTP test covers header propagation, successful stream completion, buffer clearing, blank credentials and invalid request URI.
+
+**Not enabled:** no Runtime secret resolver, no automatic secret lease acquisition, no tenant/provider deployment binding, no Anthropic resume pinning. Existing application-scoped provider configuration remains the legacy path until a trusted Runtime boundary is implemented.
