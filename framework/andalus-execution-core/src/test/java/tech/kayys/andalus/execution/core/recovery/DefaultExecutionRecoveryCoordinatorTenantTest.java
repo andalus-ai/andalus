@@ -3,6 +3,7 @@ package tech.kayys.andalus.execution.core.recovery;
 import org.junit.jupiter.api.Test;
 import tech.kayys.andalus.execution.attempt.AttemptId;
 import tech.kayys.andalus.execution.checkpoint.*;
+import tech.kayys.andalus.execution.core.checkpoint.InMemoryExecutionCheckpointStore;
 import tech.kayys.andalus.execution.recovery.*;
 
 import java.time.Instant;
