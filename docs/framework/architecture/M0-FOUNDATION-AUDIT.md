@@ -636,7 +636,7 @@ This is a distributed CDI composition surface, not yet evidence of one central r
 
 ### 13.3 Startup and discovery evidence
 
-The Runtime repository tree contains ServiceLoader descriptors for backend providers (Gamelan and Gollek), as well as node/tool/provider descriptors in feature modules. This establishes classpath-level provider discovery surfaces for those specific SPIs. It does not establish that Framework `Plugin` JAR loading is enabled in the deployed Runtime:
+The Runtime repository tree contains ServiceLoader descriptors for backend providers (Gamelan and Aqli), as well as node/tool/provider descriptors in feature modules. This establishes classpath-level provider discovery surfaces for those specific SPIs. It does not establish that Framework `Plugin` JAR loading is enabled in the deployed Runtime:
 
 - Backend providers are discovered through the static `BackendRegistry` path used by `BackendProducer`.
 - Tool-related ServiceLoader descriptors include several distinct provider interfaces (for example `tech.kayys.andalus.tool.ToolProvider`, `tech.kayys.andalus.tools.spi.Tool` and Gamelan `ExecutorPlugin`). These are not interchangeable contracts.
@@ -1028,7 +1028,7 @@ None of these classes implements the governed `tech.kayys.andalus.tool.Tool` con
 
 The module also packages a ServiceLoader descriptor:
 
-`META-INF/services/tech.kayys.andalus.sdk.gollek.tools.ToolsFactory`
+`META-INF/services/tech.kayys.andalus.sdk.aqli.tools.ToolsFactory`
 
 Its sole provider entry is `tech.kayys.andalus.tools.impl.ToolsFactoryImpl`. A recursive tree of the complete Andalus repository contains no `ToolsFactoryImpl.java` or corresponding class source. A recursive tree of the current Gamelan repository also contains no matching `ToolsFactoryImpl` or `ToolsFactory` source path. This does not rule out an implementation supplied by some other binary dependency, but the current source tree does not establish that provider's existence or behavior. The exact SPI artifact/provider must be resolved from the effective runtime classpath before relying on this ServiceLoader registration.
 
@@ -1072,12 +1072,12 @@ Next implementation should be a small explicit catalog foundation:
 Section 22 left the ToolsFactory descriptor unresolved pending inspection of the effective build composition. The current CI workflow now provides enough evidence to identify the mismatch in the checked-in configuration:
 
 - The active root reactor includes `runtime/andalus-builtin-tools`, which depends on `andalus-tool-runtime`.
-- `andalus-tool-runtime` declares dependencies on the current Framework `andalus-tool` API, runtime SPI, Gamelan plugin SPI, and Gamelan executor SDK. It does not declare an AQLI/Gollek tools SDK dependency.
+- `andalus-tool-runtime` declares dependencies on the current Framework `andalus-tool` API, runtime SPI, Gamelan plugin SPI, and Gamelan executor SDK. It does not declare an AQLI/Aqli tools SDK dependency.
 - The active Andalus CI workflow checks out Gamelan and publishes exactly `gamelan-engine-spi`, `gamelan-plugin-spi`, and `gamelan-sdk-executor-core` to Maven Local. The inspected `gamelan-sdk-executor-core` Gradle build declares only engine SPI, plugin SPI, Mutiny, SLF4J, and CDI API dependencies.
 - The active built-in module itself declares only `andalus-tool-runtime` and Jackson dependencies.
-- The built-in module's service descriptor names `tech.kayys.andalus.tools.impl.ToolsFactoryImpl` as a provider for `tech.kayys.andalus.sdk.gollek.tools.ToolsFactory`. Neither the provider nor that service contract is present in the checked-in Andalus or Gamelan source trees inspected for this audit.
+- The built-in module's service descriptor names `tech.kayys.andalus.tools.impl.ToolsFactoryImpl` as a provider for `tech.kayys.andalus.sdk.aqli.tools.ToolsFactory`. Neither the provider nor that service contract is present in the checked-in Andalus or Gamelan source trees inspected for this audit.
 
-This is stronger than the prior source-only uncertainty: the active CI bootstrap does not publish a Gamelan tools SDK or any other declared dependency that explains the Gollek ToolsFactory service contract. The descriptor is therefore stale relative to the supported active module composition, unless an undeclared external/transitive artifact happens to inject the exact class. No such dependency is declared or established by the current build configuration.
+This is stronger than the prior source-only uncertainty: the active CI bootstrap does not publish a Gamelan tools SDK or any other declared dependency that explains the Aqli ToolsFactory service contract. The descriptor is therefore stale relative to the supported active module composition, unless an undeclared external/transitive artifact happens to inject the exact class. No such dependency is declared or established by the current build configuration.
 
 ### Decision
 
@@ -1088,7 +1088,7 @@ The supported built-in registration path remains the current governed `tech.kayy
 ### Verification and limits
 
 - Inspected `runtime/andalus-builtin-tools/pom.xml`: its only direct dependencies are `andalus-tool-runtime` and Jackson.
-- Inspected `runtime/andalus-tool-runtime/pom.xml`: no AQLI/Gollek tools SDK is declared.
+- Inspected `runtime/andalus-tool-runtime/pom.xml`: no AQLI/Aqli tools SDK is declared.
 - Inspected the active `.github/workflows/ci.yml`: it publishes the three named Gamelan modules to Maven Local before the Maven build.
 - Inspected `gamelan-sdk-executor-core/build.gradle.kts`: its declared API dependencies are engine SPI, plugin SPI, Mutiny, SLF4J, and CDI API.
 - Inspected the service descriptor and recursive Andalus/Gamelan source trees: no matching provider implementation was found.

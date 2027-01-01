@@ -131,7 +131,7 @@ The repository tree snapshot contains 128 paths whose names end in `pom.xml`; th
 - The Framework aggregator declares 57 default child modules and one `wayang-mcp-compat` profile-only module. The latter is explicitly a Wayang compatibility bridge, not a portable default Framework module.
 - `framework/andalus-command` and the `framework/a2ui` aggregator/children are present in the repository but are not declared in the Framework aggregator. Their build/publication status remains unresolved; do not include them in the BOM based only on their presence.
 - `modules/tool` currently comments out its child module declarations because those children depend on a removed tool execution API. Its 11 existing child POMs are therefore not active root-reactor modules; the commented tool-execution entry has no POM in the current tree. Several child POMs still declare parent `andalus-tool-parent:1.0.0-SNAPSHOT`, while the current aggregator inherits root version `0.0.1`; reactivation requires a coordinated parent/version and SPI repair.
-- `modules/provider` activates only `andalus-plugin-openai`; the Gollek provider POM exists outside the aggregator, and other provider module declarations remain commented due to stale SPI implementations.
+- `modules/provider` activates only `andalus-plugin-openai`; the Aqli provider POM exists outside the aggregator, and other provider module declarations remain commented due to stale SPI implementations.
 - `modules/vector` activates eight children; the Tablestore module is explicitly commented out rather than a missing declared module. The `andalus-vector-core` child currently overrides its group ID to `io.smallrye.reactive`, unlike most Andalus modules. This needs ownership/coordinate review before BOM inclusion.
 - `modules/graph` activates the in-memory and Neo4j children, but its aggregator declares a dependency on `tech.kayys.andalus:andalus-graph-core:1.0.0-SNAPSHOT`; no matching producer POM was found in the repository tree. Resolve whether this is an external/historical artifact or a stale coordinate.
 - `modules/rag` is a root-reactor POM with no child module declarations; the Framework also has a distinct `andalus-rag` module. Their ownership relationship should be checked before publishing either as a curated artifact.
@@ -196,8 +196,8 @@ The 29 non-reactor POMs are not automatically obsolete. They include intentional
 
 - API/CLI/examples: api/andalus-grpc-contract-generation-proof, cli/agent-cli, examples/agent-examples.
 - Framework: framework/a2ui and its two children, framework/andalus-audit, framework/andalus-command, framework/andalus-guardrails.
-- Feature modules: modules/andalus-hermes, modules/provider/andalus-plugin-gollek, and all 11 existing modules/tool child POMs.
-- Runtime: runtime/andalus-agent-runner, runtime/andalus-backend-gollek, runtime/andalus-guardrails-runtime, runtime/andalus-runtime, runtime/andalus-runtime-kafka, runtime/andalus-runtime-security, and runtime/andalus-skill-runtime.
+- Feature modules: modules/andalus-hermes, modules/provider/andalus-plugin-aqli, and all 11 existing modules/tool child POMs.
+- Runtime: runtime/andalus-agent-runner, runtime/andalus-backend-aqli, runtime/andalus-guardrails-runtime, runtime/andalus-runtime, runtime/andalus-runtime-kafka, runtime/andalus-runtime-security, and runtime/andalus-skill-runtime.
 
 This classification is the evidence needed for publication policy: the BOM should only include artifacts with an explicit support/publication decision, not every POM found in the repository. For each non-reactor module, decide whether it is intentionally external/profile-only, temporarily disabled pending a repair, a compatibility bridge, or an abandoned artifact. Do not delete any of them as part of this pass.
 

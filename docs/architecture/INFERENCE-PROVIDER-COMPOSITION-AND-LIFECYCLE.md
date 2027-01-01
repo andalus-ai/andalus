@@ -18,7 +18,7 @@ This audit traces the current bridge between legacy Andalus inference providers 
 
 The Framework Quarkus bridge's `AndalusInferenceRuntimeProducer` creates one `DefaultInferenceRuntime` from CDI-discovered `InferenceProvider` beans. Provider IDs are resolved from advertised model metadata; the bridge does not infer a vendor ID from class or model names.
 
-The Runtime repository also contains a ServiceLoader descriptor for the Gollek/Aqli implementation of `tech.kayys.andalus.inference.InferenceProvider`. The CDI producer itself consumes CDI beans; the presence of a ServiceLoader descriptor does not establish that a ServiceLoader instance is registered as a CDI bean or enters this producer. The provider's discovery and lifecycle wiring therefore still needs an explicit host integration.
+The Runtime repository also contains a ServiceLoader descriptor for the Aqli/Aqli implementation of `tech.kayys.andalus.inference.InferenceProvider`. The CDI producer itself consumes CDI beans; the presence of a ServiceLoader descriptor does not establish that a ServiceLoader instance is registered as a CDI bean or enters this producer. The provider's discovery and lifecycle wiring therefore still needs an explicit host integration.
 
 ## N1.8 changes
 

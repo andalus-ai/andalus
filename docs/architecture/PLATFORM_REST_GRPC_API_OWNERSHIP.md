@@ -131,20 +131,20 @@ The recorded Runtime CI failure in `AndalusGrpcService` is consistent with unres
 
 The original Wayang repository provides a concrete historical source for the platform/command facade shape. At parent commit `6e13700e67f23636aef7745d436da0c9b509ba83` (the parent of reorganization commit `e477a494f671bb9b652af603ff105d466600db30`), the repository contained the following in `api/wayang-client`:
 
-- `WayangPlatformApi`, a transport-neutral client facade over `WayangGollekSdk` and `WayangWireApi`. It grouped status, readiness, product surfaces/policies/profiles, SDK boundaries, code-agent extension discovery and readiness-profile registry/validation operations.
+- `WayangPlatformApi`, a transport-neutral client facade over `WayangAqliSdk` and `WayangWireApi`. It grouped status, readiness, product surfaces/policies/profiles, SDK boundaries, code-agent extension discovery and readiness-profile registry/validation operations.
 - `WayangPlatformEnvelopes` and `WayangPlatformStatus`, plus `ProductSurface`, `ProductSurfacePolicy` and `ProductProfile` value/catalog types. The facade owned JSON envelope construction/serialization rather than making REST or gRPC each define the payload.
-- `WayangGollekSdk` default operations for platform readiness, readiness-profile discovery/validation, product-profile lookup and SDK-boundary catalog/validation. These methods delegated to SDK-owned readiness/catalog components.
+- `WayangAqliSdk` default operations for platform readiness, readiness-profile discovery/validation, product-profile lookup and SDK-boundary catalog/validation. These methods delegated to SDK-owned readiness/catalog components.
 - `WayangCommandApi` and `WorkbenchCommandQuery`/envelope types. The command facade delegated `workbench(query)` and `commandDiscovery(query)` to the configured SDK and exposed shared discovery/index/workbench envelopes.
 
 This is evidence that the earlier design separated SDK semantics and JSON projection from transport adapters. It is not evidence that every historical Wayang behavior should be copied into Andalus: product-surface catalogs and workbench commands still require an explicit owner in the consuming application, while Runtime readiness/status must be backed by current Runtime contributors.
 
 ### Reorganization caveat
 
-The Wayang current-main snapshot is not a safe dependency or build reference for these types. The 2026-07-19 reorganization commit removed the historical `api/wayang-client/.../WayangPlatformApi.java` (298 lines). In the current recursive tree, `core/wayang-client/.../WayangClient.java` still constructs and returns `WayangPlatformApi`, but no `WayangPlatformApi.java` declaration is present. The current REST and gRPC adapter sources also import `tech.kayys.wayang.gollek.sdk.*`, while the current client SDK sources inspected are declared under `tech.kayys.wayang.client`. This indicates unresolved source/package drift in the current Wayang snapshot; it must not be treated as a complete, compilable source of truth without further repair/history inspection.
+The Wayang current-main snapshot is not a safe dependency or build reference for these types. The 2026-07-19 reorganization commit removed the historical `api/wayang-client/.../WayangPlatformApi.java` (298 lines). In the current recursive tree, `core/wayang-client/.../WayangClient.java` still constructs and returns `WayangPlatformApi`, but no `WayangPlatformApi.java` declaration is present. The current REST and gRPC adapter sources also import `tech.kayys.wayang.aqli.sdk.*`, while the current client SDK sources inspected are declared under `tech.kayys.wayang.client`. This indicates unresolved source/package drift in the current Wayang snapshot; it must not be treated as a complete, compilable source of truth without further repair/history inspection.
 
 The migration evidence therefore supports recovering the *boundary pattern* (SDK-owned semantic operations + one shared envelope mapper + thin REST/gRPC adapters), not restoring an old Wayang artifact or mechanically copying the former API. For Andalus, implement only the operations whose semantic owners and current data sources are established. Preserve the existing Andalus wire identities and keep product/command catalogs host-owned unless a real neutral registry is demonstrated.
 
-**Historical source references:** [Wayang reorganization commit](https://github.com/n90d1n9/wayang/commit/e477a494f671bb9b652af603ff105d466600db30), [pre-reorganization Wayang SDK facade](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/client/WayangPlatformApi.java), [pre-reorganization SDK contract](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/client/WayangGollekSdk.java).
+**Historical source references:** [Wayang reorganization commit](https://github.com/n90d1n9/wayang/commit/e477a494f671bb9b652af603ff105d466600db30), [pre-reorganization Wayang SDK facade](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/client/WayangPlatformApi.java), [pre-reorganization SDK contract](https://github.com/n90d1n9/wayang/blob/6e13700e67f23636aef7745d436da0c9b509ba83/api/wayang-client/src/main/java/tech/kayys/wayang/client/WayangAqliSdk.java).
 
 
 ### Artifact publication and producer audit (2026-12-17)
@@ -484,7 +484,7 @@ The pre-reorganization source snapshot in `n90d1n9/wayang` at commit
 `6e13700e67f23636aef7745d436da0c9b509ba83` contains the original
 `api/wayang-client` implementation. This recovers the facade's responsibilities
 and data shapes, but it does not make the historical module a suitable dependency
-for current Andalus. Its POM is tied to the old Wayang parent and old Gollek
+for current Andalus. Its POM is tied to the old Wayang parent and old Aqli
 artifacts, and the implementation mixes transport-neutral contracts with local
 SDK composition and product-specific defaults.
 
@@ -492,16 +492,16 @@ SDK composition and product-specific defaults.
 
 | Historical type | What its implementation actually did | Migration decision |
 |---|---|---|
-| `WayangPlatformApi` | Delegated status, readiness, product surfaces/policies/profiles, SDK boundaries and readiness-profile operations to `WayangGollekSdk`; built shared ordered JSON envelopes using `WayangPlatformEnvelopes`. | Preserve envelope semantics where externally consumed, but move orchestration to current application services. Keep product surfaces/profiles host-owned. |
-| `WayangPlatformStatus` | Product-branded status record with component states for Gollek, Gamelan, Agent Core, RAG and MCP, active skill count and notes. | Do not reintroduce this component model as neutral Runtime status. It is a Wayang product projection, not a portable platform-health contract. |
+| `WayangPlatformApi` | Delegated status, readiness, product surfaces/policies/profiles, SDK boundaries and readiness-profile operations to `WayangAqliSdk`; built shared ordered JSON envelopes using `WayangPlatformEnvelopes`. | Preserve envelope semantics where externally consumed, but move orchestration to current application services. Keep product surfaces/profiles host-owned. |
+| `WayangPlatformStatus` | Product-branded status record with component states for Aqli, Gamelan, Agent Core, RAG and MCP, active skill count and notes. | Do not reintroduce this component model as neutral Runtime status. It is a Wayang product projection, not a portable platform-health contract. |
 | `WayangPlatformEnvelopes` | Centralized stable JSON keys and ordered projections for status, readiness, product catalog, profiles and SDK boundaries. | Treat historical JSON fixtures as compatibility evidence. Verify current REST and CLI goldens before reuse; keep transport wire types separate. |
-| `WayangCommandApi` | Delegated `workbench(query)` and `discover(query)` to the configured `WayangGollekSdk`; built discovery/index/workbench envelopes. | It was a facade, not a command registry or provider SPI. Do not recreate it as a CDI service without a real registry owner. |
+| `WayangCommandApi` | Delegated `workbench(query)` and `discover(query)` to the configured `WayangAqliSdk`; built discovery/index/workbench envelopes. | It was a facade, not a command registry or provider SPI. Do not recreate it as a CDI service without a real registry owner. |
 | `WayangCommandDiscoveryService` | Filtered a supplied `WayangWorkbenchModel` / command list using `WorkbenchCommandIndex`. | The filter/index utility is reusable in principle, but does not own command registration, tenant scope, authorization or persistence. |
 | `WorkbenchCommandQuery` | Filtered by surface, profile, category, command ID and contract JSON Schema ID. Profile-to-surface resolution consulted the static product catalog and rejected mismatches. | Preserve validation only where current hosts support these fields. Resolve surface/profile metadata through a host-scoped catalog, not a global product assumption. |
 | `WorkbenchCommand` / `WorkbenchCommandDiscovery` | Immutable command metadata, local-only flag, contract metadata, matched commands, total count and category/contract facets. | Historical value shapes are not evidence of a live current command inventory. Define identity/version/tenant/authorization semantics before publishing a new SPI. |
 | `WayangWorkbenchModel` | Combined status, product surfaces, palette, commands and next actions. | Do not copy its fallback behavior: it synthesizes command records from palette strings and supplies an unknown status when no provider is configured. Current APIs must distinguish missing provider from a valid empty result. |
 | `WorkbenchCatalog` | Exposed static shared/local command lists and filtering helpers. | Do not treat a static global catalog as a multi-tenant host registry; it has no demonstrated authorization or tenant boundary. |
-| `WayangGollekSdk` | Composition facade supplying product defaults, readiness assessment/profile registry, SDK-boundary metadata, command discovery and workbench projection alongside agent/inference SDK operations. | This was the semantic composition point behind the old facade. Its mixed responsibilities are not a reason to recreate one large Andalus SDK facade. |
+| `WayangAqliSdk` | Composition facade supplying product defaults, readiness assessment/profile registry, SDK-boundary metadata, command discovery and workbench projection alongside agent/inference SDK operations. | This was the semantic composition point behind the old facade. Its mixed responsibilities are not a reason to recreate one large Andalus SDK facade. |
 
 Historical files inspected include `WayangPlatformApi`,
 `WayangPlatformContract`, `WayangPlatformEnvelopes`,
@@ -509,7 +509,7 @@ Historical files inspected include `WayangPlatformApi`,
 `WayangCommandDiscoveryService`, `WorkbenchCommandQuery`,
 `WorkbenchCommand`, `WorkbenchCommandDiscovery`,
 `WorkbenchCommandIndex`, `WorkbenchCommandEnvelopes`,
-`WayangWorkbenchModel`, `WayangGollekSdk`,
+`WayangWorkbenchModel`, `WayangAqliSdk`,
 `WayangPlatformReadiness`, `WayangProductCatalog` and
 `WorkbenchCatalog`.
 
@@ -533,7 +533,7 @@ Historical files inspected include `WayangPlatformApi`,
 3. Define application services in the owning Runtime/host layer. Do not make Framework depend on Runtime Core and do not put REST/gRPC types in those services.
 4. Adapt REST, gRPC and CLI together. Preserve route names, protobuf service/RPC/message/field identity, JSON envelope keys, CLI command names and established error semantics. Keep format conversion at adapter edges.
 5. Add parity and negative-state tests for empty versus missing registry, unknown surface/profile/category/command, cross-surface mismatch, tenant isolation, authorization denial, source failure, and equivalent REST/gRPC results.
-6. Only then decide artifact compatibility. If an external consumer requires the old facade, publish a deliberately scoped compatibility module backed by new application services. Do not restore the old Wayang SDK or its transitive Gollek runtime closure.
+6. Only then decide artifact compatibility. If an external consumer requires the old facade, publish a deliberately scoped compatibility module backed by new application services. Do not restore the old Wayang SDK or its transitive Aqli runtime closure.
 
 **Validation:** historical source inspection at the pinned pre-reorganization commit and current Andalus source/documentation review. This is a documentation/contract-recovery change; it does not claim current production implementation or CI success.
 

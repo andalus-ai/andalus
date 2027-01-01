@@ -372,8 +372,8 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 ## Runtime provider registration path guardrails
 
 - Read `docs/architecture/RUNTIME-PROVIDER-REGISTRATION-AUDIT.md` before changing provider discovery or lifecycle.
-- Keep the CDI agent-execution Provider path, TUI ProviderFactory, BackendProvider ServiceLoader, legacy InferenceProvider ServiceLoader, Gollek LLMProvider ServiceLoader, and generic Plugin SPI distinct until each consumer and contract is traced.
-- The first provider inventory is Runtime-owned and scoped to CDI agent-execution inference providers. Do not create a universal registry that mixes workflow backends, tools, embedding, sandbox, node providers, Gollek integrations or TUI providers.
+- Keep the CDI agent-execution Provider path, TUI ProviderFactory, BackendProvider ServiceLoader, legacy InferenceProvider ServiceLoader, Aqli LLMProvider ServiceLoader, and generic Plugin SPI distinct until each consumer and contract is traced.
+- The first provider inventory is Runtime-owned and scoped to CDI agent-execution inference providers. Do not create a universal registry that mixes workflow backends, tools, embedding, sandbox, node providers, Aqli integrations or TUI providers.
 - Do not treat a ServiceLoader declaration, plugin manifest, CDI bean, model catalog descriptor or provider health observation as proof of dispatch readiness.
 - Do not bind provider contributions to DefaultPluginWrapper until extension start/stop semantics are corrected and tested. A wrapper must not report ACTIVE without successful extension startup or STOPPED after swallowed shutdown failures.
 - Keep Java source paths aligned with declared packages and ServiceLoader implementation class names. The AQLI, Anthropic, Gemini and Cerebras source paths have been corrected; still require Maven compilation and packaged-JAR ServiceLoader verification.
@@ -919,8 +919,8 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 
 ## Aqli canonical naming
 
-- Aqli is the canonical inference runtime and integration name. Do not introduce new Gollek-named modules, packages, classes, service descriptors, configuration files, commands, docs or APIs for Aqli.
-- Treat existing Gollek-named Aqli surfaces as legacy migration targets. Preserve compatibility until their consumers and external contracts are inventoried; do not remove or rename public identifiers blindly.
+- Aqli is the canonical inference runtime and integration name. Do not introduce new Aqli-named modules, packages, classes, service descriptors, configuration files, commands, docs or APIs for Aqli.
+- Treat existing Aqli-named Aqli surfaces as legacy migration targets. Preserve compatibility until their consumers and external contracts are inventoried; do not remove or rename public identifiers blindly.
 - Keep the Aqli provider plugin disabled in the Maven aggregator until its current SPI/SDK implementation compiles and passes focused tests. A directory rename is not proof of compatibility.
 - Keep the standalone Aqli backend adapter outside the root reactor until its external SDK dependency and build prerequisites are reproducible.
 

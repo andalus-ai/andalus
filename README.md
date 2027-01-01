@@ -28,7 +28,7 @@ See [Platform Neutrality Audit](docs/architecture/PLATFORM-NEUTRALITY-AUDIT.md) 
 
 See [Framework Provider SPI Source Audit](docs/architecture/FRAMEWORK-PROVIDER-SPI-AUDIT.md) for the source-backed ownership decision across inference invocation, provider health, plugin lifecycle, model catalogs and provider inventory.
 
-See [Runtime Provider Registration Path Audit](docs/architecture/RUNTIME-PROVIDER-REGISTRATION-AUDIT.md) for the inventory of CDI, ServiceLoader, TUI factory, Gollek and plugin lifecycle paths and the recommended Runtime-owned composition boundary.
+See [Runtime Provider Registration Path Audit](docs/architecture/RUNTIME-PROVIDER-REGISTRATION-AUDIT.md) for the inventory of CDI, ServiceLoader, TUI factory, Aqli and plugin lifecycle paths and the recommended Runtime-owned composition boundary.
 
 See [Plugin Lifecycle Implementation](docs/architecture/PLUGIN-LIFECYCLE-IMPLEMENTATION.md) for extension initialization, rollback, reverse shutdown, retryable cleanup and Framework/Runtime ownership.
 
