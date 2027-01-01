@@ -26,27 +26,28 @@ class ExecutionResourceTest {
     }
 
     @Test
-    void executionStateAndHistoryAreIsolatedByTenant() {
-        Response transitioned = resource.transition(
-                "exec-1", new ExecutionResource.TransitionRequest("ADMITTED", "tenant-a transition"));
-        assertEquals(Response.Status.OK.getStatusCode(), transitioned.getStatus());
-        assertEquals("ADMITTED", ((Map<?, ?>) resource.getState("exec-1").getEntity()).get("state"));
-        assertEquals(1, ((Map<?, ?>) resource.getHistory("exec-1").getEntity()).get("totalTransitions"));
+    void detachedLifecycleProjectionFailsClosedInsteadOfClaimingRuntimeState() {
+        assertLifecycleAuthorityUnavailable(resource.getState("exec-1"));
+        assertLifecycleAuthorityUnavailable(resource.getHistory("exec-1"));
+        assertLifecycleAuthorityUnavailable(resource.transition(
+                "exec-1", new ExecutionResource.TransitionRequest("COMPLETED", "untrusted client transition")));
 
-        Response repeated = resource.transition(
-                "exec-1", new ExecutionResource.TransitionRequest("ADMITTED", "duplicate transition"));
-        assertEquals(Response.Status.CONFLICT.getStatusCode(), repeated.getStatus());
-
-        resource.securityIdentity = tenantIdentity("tenant-b");
-        assertEquals("CREATED", ((Map<?, ?>) resource.getState("exec-1").getEntity()).get("state"));
-        assertEquals(0, ((Map<?, ?>) resource.getHistory("exec-1").getEntity()).get("totalTransitions"));
+        // A client request must not mutate the standalone state-machine bean.
+        assertEquals(tech.kayys.andalus.execution.lifecycle.ExecutionState.CREATED,
+                resource.stateMachine.state("tenant-a", "exec-1"));
     }
 
     @Test
-    void legacyRecoveryCoordinatorCannotServeTenantScopedRestEndpoints() {
-        assertThrows(UnsupportedOperationException.class, () -> resource.assessRecovery("exec-1"));
-        assertThrows(UnsupportedOperationException.class, () -> resource.planRecovery("exec-1"));
-        assertThrows(UnsupportedOperationException.class, () -> resource.executeRecovery("exec-1"));
+    void recoveryEndpointsFailClosedUntilTheyShareTheRuntimeCheckpointAuthority() {
+        assertLifecycleAuthorityUnavailable(resource.assessRecovery("exec-1"));
+        assertLifecycleAuthorityUnavailable(resource.planRecovery("exec-1"));
+        assertLifecycleAuthorityUnavailable(resource.executeRecovery("exec-1"));
+    }
+
+    private static void assertLifecycleAuthorityUnavailable(Response response) {
+        assertEquals(Response.Status.SERVICE_UNAVAILABLE.getStatusCode(), response.getStatus());
+        Map<?, ?> body = (Map<?, ?>) response.getEntity();
+        assertEquals("EXECUTION_LIFECYCLE_AUTHORITY_UNAVAILABLE", body.get("code"));
     }
 
     @Test
