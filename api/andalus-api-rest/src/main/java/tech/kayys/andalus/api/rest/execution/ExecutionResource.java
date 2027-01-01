@@ -11,6 +11,11 @@ import jakarta.ws.rs.core.Response;
 import tech.kayys.andalus.execution.AgentExecution;
 import tech.kayys.andalus.execution.AgentExecutionService;
 import tech.kayys.andalus.execution.ExecutionStatus;
+import tech.kayys.andalus.execution.event.EventLedger;
+import tech.kayys.andalus.execution.event.ExecutionEvent;
+import tech.kayys.andalus.execution.event.ExecutionEventPage;
+
+import java.util.List;
 
 import java.util.Map;
 
@@ -29,6 +34,9 @@ public class ExecutionResource {
 
     @Inject
     AgentExecutionService agentExecutionService;
+
+    @Inject
+    EventLedger eventLedger;
 
     private String tenantId() {
         if (securityIdentity == null || securityIdentity.isAnonymous()) {
@@ -169,16 +177,42 @@ public class ExecutionResource {
      */
     @GET
     @Path("/{executionId}/history")
-    public Response getHistory(@PathParam("executionId") String executionId) {
+    public Response getHistory(
+            @PathParam("executionId") String executionId,
+            @QueryParam("cursor") String cursor,
+            @QueryParam("limit") @DefaultValue("50") int limit) {
         if (executionId == null || executionId.isBlank()) {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity(Map.of("error", "executionId cannot be blank"))
                     .build();
         }
+        if (limit < 1 || limit > EventLedger.MAX_PAGE_SIZE) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("code", "INVALID_HISTORY_PAGE_SIZE",
+                            "error", "limit must be between 1 and " + EventLedger.MAX_PAGE_SIZE))
+                    .build();
+        }
 
-        tenantId();
-        return lifecycleUnavailable("EXECUTION_HISTORY_UNAVAILABLE",
-                "Transition history is not yet retained by the runtime execution registry or a durable event projection");
+        String tenant = tenantId();
+        try {
+            ExecutionEventPage page = eventLedger.page(tenant, executionId.trim(), cursor, limit);
+            return Response.ok(new HistoryResponse(
+                    executionId.trim(),
+                    page.events(),
+                    page.nextCursor(),
+                    page.hasMore(),
+                    eventLedger.durable() ? "DURABLE" : "PROCESS_LOCAL"
+            )).build();
+        } catch (IllegalArgumentException invalidCursorOrScope) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("code", "INVALID_HISTORY_CURSOR",
+                            "error", invalidCursorOrScope.getMessage() != null
+                                    ? invalidCursorOrScope.getMessage() : "Invalid history request"))
+                    .build();
+        } catch (IllegalStateException storageFailure) {
+            return lifecycleUnavailable("EXECUTION_HISTORY_UNAVAILABLE",
+                    "Execution history could not be read from the configured event ledger");
+        }
     }
 
     /**
@@ -230,4 +264,11 @@ public class ExecutionResource {
     }
 
     public record TransitionRequest(String to, String cause) {}
+
+    public record HistoryResponse(
+            String executionId,
+            List<ExecutionEvent> events,
+            String nextCursor,
+            boolean hasMore,
+            String durability) {}
 }
