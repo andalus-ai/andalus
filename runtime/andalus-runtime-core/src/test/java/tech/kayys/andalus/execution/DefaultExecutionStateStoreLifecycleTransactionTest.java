@@ -36,6 +36,20 @@ class DefaultExecutionStateStoreLifecycleTransactionTest {
     }
 
     @Test
+    void failureOutcomeUsesTheAtomicLifecycleTransaction() {
+        InMemoryLifecycleTransaction transaction = new InMemoryLifecycleTransaction();
+        DefaultExecutionStateStore store = store(transaction);
+        store.transitionStatus("execution-failed", ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
+
+        store.fail("execution-failed", new IllegalStateException("provider failed"));
+
+        ExecutionLifecycleRecord failed = transaction.load("tenant-a", "execution-failed").orElseThrow();
+        assertEquals(2L, failed.version());
+        assertEquals(ExecutionStatus.FAILED, failed.state().status());
+        assertEquals(ExecutionEventType.EXECUTION_FAILED, transaction.events.getLast().type());
+    }
+
+    @Test
     void failedDurableCommitDoesNotPublishTheProposedState() {
         InMemoryLifecycleTransaction transaction = new InMemoryLifecycleTransaction();
         DefaultExecutionStateStore store = store(transaction);
