@@ -4,57 +4,85 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Durable, append-only event ledger for the Execution Kernel.
+ * Append-only event ledger for the Execution Kernel.
  *
- * <p>Distinct from callbacks (ephemeral), checkpoints (resume points),
- * cache (reusable work), and artifacts (produced outputs). The ledger answers
- * the single question: <b>"What happened during this execution?"</b></p>
- *
- * <p>Implementations may store events in-memory (for tests/dev), to a
- * relational or time-series DB, or to a distributed stream (Kafka, etc.)
- * without changing the SPI contract.</p>
+ * <p>Tenant-aware methods are the preferred contract for runtime execution.
+ * Legacy tenantless methods remain for source compatibility and must not be
+ * exposed through tenant-scoped queries.</p>
  */
 public interface EventLedger {
 
-    /**
-     * Appends a new event to the ledger and updates the associated metrics.
-     *
-     * @param event The event to record. Must not be null.
-     */
+    /** Reserved namespace for callers that still use the legacy API. */
+    String LEGACY_TENANT_ID = "__andalus_legacy__";
+
+    /** Appends an event in the isolated legacy namespace. */
     void record(ExecutionEvent event);
 
-    /**
-     * Returns all events recorded for the given execution, ordered by sequence.
-     *
-     * @param executionId The execution to query.
-     * @return Ordered, immutable list of events; empty if none found.
-     */
+    /** Returns legacy-namespace events for an execution, ordered by sequence. */
     List<ExecutionEvent> events(String executionId);
 
-    /**
-     * Returns all events of a specific type for the given execution.
-     *
-     * @param executionId The execution to query.
-     * @param type        The event type to filter on.
-     */
+    /** Returns legacy-namespace events of a specific type. */
     List<ExecutionEvent> events(String executionId, ExecutionEventType type);
 
-    /**
-     * Returns the live metrics snapshot for the given execution.
-     * Metrics are updated atomically as events are recorded.
-     */
+    /** Returns legacy-namespace metrics. */
     Optional<ExecutionMetrics> metrics(String executionId);
 
-    /**
-     * Purges all events and metrics for the given execution.
-     * Useful for test isolation or after long-term archival.
-     *
-     * @param executionId The execution to purge.
-     */
+    /** Purges legacy-namespace data for an execution. */
     void purge(String executionId);
 
-    /**
-     * Returns the total number of events stored across all executions.
-     */
+    /** Returns the total event count across all namespaces. */
     long totalEventCount();
+
+    /**
+     * Appends an event under an explicitly trusted tenant.
+     *
+     * <p>The default is intentionally fail-closed: an implementation that has
+     * not implemented tenant isolation must not silently fall back to the
+     * legacy namespace.</p>
+     */
+    default void record(String tenantId, ExecutionEvent event) {
+        requireTenantId(tenantId);
+        if (LEGACY_TENANT_ID.equals(tenantId)) {
+            record(event);
+            return;
+        }
+        throw new UnsupportedOperationException("Tenant-scoped event writes are not supported");
+    }
+
+    /** Tenant-isolated events, ordered by implementation-defined append order. */
+    default List<ExecutionEvent> events(String tenantId, String executionId) {
+        requireTenantId(tenantId);
+        if (LEGACY_TENANT_ID.equals(tenantId)) return events(executionId);
+        throw new UnsupportedOperationException("Tenant-scoped event reads are not supported");
+    }
+
+    /** Tenant-isolated events filtered by type. */
+    default List<ExecutionEvent> events(String tenantId, String executionId, ExecutionEventType type) {
+        requireTenantId(tenantId);
+        if (LEGACY_TENANT_ID.equals(tenantId)) return events(executionId, type);
+        throw new UnsupportedOperationException("Tenant-scoped event reads are not supported");
+    }
+
+    /** Tenant-isolated metrics. */
+    default Optional<ExecutionMetrics> metrics(String tenantId, String executionId) {
+        requireTenantId(tenantId);
+        if (LEGACY_TENANT_ID.equals(tenantId)) return metrics(executionId);
+        throw new UnsupportedOperationException("Tenant-scoped event metrics are not supported");
+    }
+
+    /** Purges only the specified tenant's execution data. */
+    default void purge(String tenantId, String executionId) {
+        requireTenantId(tenantId);
+        if (LEGACY_TENANT_ID.equals(tenantId)) {
+            purge(executionId);
+            return;
+        }
+        throw new UnsupportedOperationException("Tenant-scoped event purge is not supported");
+    }
+
+    private static void requireTenantId(String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("tenantId cannot be blank");
+        }
+    }
 }
