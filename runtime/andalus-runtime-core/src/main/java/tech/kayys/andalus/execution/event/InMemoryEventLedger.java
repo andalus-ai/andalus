@@ -20,6 +20,7 @@ import java.util.stream.Collectors;
  * it is intended for development and tests, not crash-safe audit history.</p>
  */
 @ApplicationScoped
+@UnlessBuildProperty(name = "andalus.execution.event-ledger", stringValue = "postgres")
 public class InMemoryEventLedger implements EventLedger {
 
     private static final Logger LOGGER = Logger.getLogger(InMemoryEventLedger.class.getName());
@@ -53,30 +54,33 @@ public class InMemoryEventLedger implements EventLedger {
 
     @Override
     public List<ExecutionEvent> events(String executionId) {
-        return eventsInternal(new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId)));
+        return eventsInternal(new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId)), true);
     }
 
     @Override
     public List<ExecutionEvent> events(String tenantId, String executionId) {
-        return eventsInternal(key(tenantId, executionId));
+        return eventsInternal(key(tenantId, executionId), false);
     }
 
-    private List<ExecutionEvent> eventsInternal(ExecutionKey key) {
+    private List<ExecutionEvent> eventsInternal(ExecutionKey key, boolean legacySequenceOrdering) {
         List<ExecutionEvent> raw = store.get(key);
         if (raw == null) return List.of();
-        return raw.stream().sorted((a, b) -> Long.compare(a.sequence(), b.sequence()))
-                .collect(Collectors.toUnmodifiableList());
+        var events = raw.stream();
+        if (legacySequenceOrdering) {
+            events = events.sorted((a, b) -> Long.compare(a.sequence(), b.sequence()));
+        }
+        return events.collect(Collectors.toUnmodifiableList());
     }
 
     @Override
     public List<ExecutionEvent> events(String executionId, ExecutionEventType type) {
-        return eventsInternal(new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId))).stream()
+        return eventsInternal(new ExecutionKey(LEGACY_TENANT_ID, requireExecutionId(executionId)), true).stream()
                 .filter(event -> event.type() == type).collect(Collectors.toUnmodifiableList());
     }
 
     @Override
     public List<ExecutionEvent> events(String tenantId, String executionId, ExecutionEventType type) {
-        return eventsInternal(key(tenantId, executionId)).stream()
+        return eventsInternal(key(tenantId, executionId), false).stream()
                 .filter(event -> event.type() == type).collect(Collectors.toUnmodifiableList());
     }
 
