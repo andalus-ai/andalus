@@ -48,6 +48,7 @@ class DefaultExecutionStateStoreTenantEventLedgerTest {
         assertEquals("first", ledger.events("tenant-a", "execution-1").getFirst().actor());
         assertEquals("second", ledger.events("tenant-a", "execution-1").get(1).actor());
     }
+
     @Test
     void event_append_failure_does_not_publish_lifecycle_state() {
         java.util.concurrent.atomic.AtomicBoolean failWrites = new java.util.concurrent.atomic.AtomicBoolean();

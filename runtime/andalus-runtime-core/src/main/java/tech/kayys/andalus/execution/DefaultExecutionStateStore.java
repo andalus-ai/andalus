@@ -446,16 +446,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             }
 
             ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.COMPLETED);
-            if (eventLedger != null) {
-                recordEvent(ExecutionEvent.of(
-                        executionId,
-                        eventSeq.getAndIncrement(),
-                        ExecutionEventType.EXECUTION_COMPLETED,
-                        ExecutionStatus.COMPLETED.name(),
-                        Map.of("success", response != null && response.success())
-                ));
-            }
-            return new AgentExecutionState(
+            AgentExecutionState next = new AgentExecutionState(
                     id,
                     ExecutionStatus.COMPLETED,
                     ExecutionPhase.COMPLETE,
@@ -473,6 +464,16 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                     actual.idempotencyKey(),
                     actual.executionSemantics()
             );
+            if (eventLedger != null) {
+                recordEvent(ExecutionEvent.of(
+                        executionId,
+                        eventSeq.getAndIncrement(),
+                        ExecutionEventType.EXECUTION_COMPLETED,
+                        ExecutionStatus.COMPLETED.name(),
+                        Map.of("success", response != null && response.success())
+                ));
+            }
+            return next;
         });
 
     }
@@ -495,16 +496,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                 return actual; // idempotent duplicate failure callback
             }
             ExecutionLifecycleRules.requireTransition(id, actual.status(), ExecutionStatus.FAILED);
-            if (eventLedger != null) {
-                recordEvent(ExecutionEvent.of(
-                        executionId,
-                        eventSeq.getAndIncrement(),
-                        ExecutionEventType.EXECUTION_FAILED,
-                        ExecutionStatus.FAILED.name(),
-                        Map.of("error", error != null ? error.getMessage() : "unknown")
-                ));
-            }
-            return new AgentExecutionState(
+            AgentExecutionState next = new AgentExecutionState(
                     id,
                     ExecutionStatus.FAILED,
                     ExecutionPhase.COMPLETE,
@@ -522,6 +514,16 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
                     actual.idempotencyKey(),
                     actual.executionSemantics()
             );
+            if (eventLedger != null) {
+                recordEvent(ExecutionEvent.of(
+                        executionId,
+                        eventSeq.getAndIncrement(),
+                        ExecutionEventType.EXECUTION_FAILED,
+                        ExecutionStatus.FAILED.name(),
+                        Map.of("error", error != null ? error.getMessage() : "unknown")
+                ));
+            }
+            return next;
         });
 
     }

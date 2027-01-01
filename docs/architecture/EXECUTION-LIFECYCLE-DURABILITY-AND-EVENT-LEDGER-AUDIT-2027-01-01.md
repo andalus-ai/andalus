@@ -3,13 +3,30 @@
 **Date:** 2027-01-01  
 **Scope:** Runtime-created agent execution status, lifecycle transition history, checkpoint persistence, tenant isolation, and REST history readiness.  
 **Method:** Source and migration inspection refreshed against `main` at commit
-`dc30db750f5f54b8c599c0db5873fe3d68b844d7`. The accompanying PR adds
+`1605e7667ac42fd3d27ebd86958fe018a038e799`. The accompanying PR adds
 focused failure-ordering regression coverage; no Maven build, database run,
 or runtime deployment has been executed.
 
 ## Executive finding
 
-Andalus has a useful PostgreSQL checkpoint persistence path, but it does **not** yet have a durable, tenant-scoped lifecycle event ledger for the live `AgentExecution` lifecycle.
+Andalus now has an opt-in PostgreSQL, tenant-scoped lifecycle event ledger as
+well as tenant-scoped checkpoint persistence. The event SPI, in-memory and
+PostgreSQL implementations, migration, and schema readiness check are already
+present; the remaining work is not to invent another ledger.
+
+The unresolved reliability boundary is the relationship between durable event
+append, checkpoint writes, and the live in-process lifecycle projection. On the
+reviewed main baseline, ordinary lifecycle methods could publish a local state
+change before the corresponding event append succeeded. The accompanying
+change reverses that ordering for phase/status/completion/failure transitions.
+Checkpoint creation and pause/checkpoint still have separate best-effort event
+writes, and no event replay reducer currently reconstructs the live projection
+after restart.
+
+The REST lifecycle integration correctly reads and controls live execution
+objects while they remain registered. History and recovery remain fail-closed:
+the REST resource does not yet query the durable ledger, and persisted
+checkpoints do not prove exact executable continuation.
 
 The distinction matters:
 
@@ -17,9 +34,6 @@ The distinction matters:
 - A lifecycle event is an immutable fact describing a transition or occurrence.
 - A current-state projection is a queryable summary derived from authoritative transitions.
 - The live `AgentExecution` object is process-local and cannot be the durable source of truth after process loss.
-
-The REST lifecycle integration merged in PR #34 correctly reads and controls live execution objects while they remain registered. It intentionally leaves history and recovery unavailable. This audit confirms that keeping those endpoints fail-closed is still correct.
-
 ## Verified source facts
 
 ### 1. The EventLedger SPI now has explicit tenant-aware operations
