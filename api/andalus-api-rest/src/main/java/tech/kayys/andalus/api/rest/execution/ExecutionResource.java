@@ -8,8 +8,9 @@ import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import tech.kayys.andalus.execution.lifecycle.ExecutionStateMachine;
-import tech.kayys.andalus.execution.recovery.ExecutionRecoveryCoordinator;
+import tech.kayys.andalus.execution.AgentExecution;
+import tech.kayys.andalus.execution.AgentExecutionService;
+import tech.kayys.andalus.execution.ExecutionStatus;
 
 import java.util.Map;
 
@@ -27,10 +28,7 @@ public class ExecutionResource {
     SecurityIdentity securityIdentity;
 
     @Inject
-    ExecutionStateMachine stateMachine;
-
-    @Inject
-    ExecutionRecoveryCoordinator recoveryCoordinator;
+    AgentExecutionService agentExecutionService;
 
     private String tenantId() {
         if (securityIdentity == null || securityIdentity.isAnonymous()) {
@@ -50,18 +48,21 @@ public class ExecutionResource {
                 .build();
     }
 
-    /**
-     * The REST lifecycle projection is not yet backed by the live runtime execution.
-     * Keep the endpoint present for compatibility, but fail closed rather than
-     * returning a fabricated default state from the standalone state-machine bean.
-     */
-    private Response lifecycleAuthorityUnavailable() {
+    private Response lifecycleUnavailable(String code, String message) {
         return Response.status(Response.Status.SERVICE_UNAVAILABLE)
-                .entity(Map.of(
-                        "code", "EXECUTION_LIFECYCLE_AUTHORITY_UNAVAILABLE",
-                        "error", "Execution lifecycle queries and controls are unavailable until the REST API is connected to the authoritative runtime execution record"
-                ))
+                .entity(Map.of("code", code, "error", message))
                 .build();
+    }
+
+    private Response executionNotFound(String executionId) {
+        return Response.status(Response.Status.NOT_FOUND)
+                .entity(Map.of("code", "EXECUTION_NOT_FOUND", "executionId", executionId,
+                        "error", "No live execution is registered for this tenant on this runtime instance"))
+                .build();
+    }
+
+    private java.util.Optional<AgentExecution> findExecution(String tenantId, String executionId) {
+        return agentExecutionService.findExecution(tenantId, executionId);
     }
 
     /**
@@ -75,8 +76,15 @@ public class ExecutionResource {
                     .entity(Map.of("error", "executionId cannot be blank"))
                     .build();
         }
-        tenantId();
-        return lifecycleAuthorityUnavailable();
+        String tenant = tenantId();
+        AgentExecution execution = findExecution(tenant, executionId).orElse(null);
+        if (execution == null) {
+            return executionNotFound(executionId);
+        }
+        return Response.ok(Map.of(
+                "executionId", executionId,
+                "state", execution.status().name()
+        )).build();
     }
 
     /**
@@ -98,8 +106,62 @@ public class ExecutionResource {
                     .build();
         }
 
-        tenantId();
-        return lifecycleAuthorityUnavailable();
+        String tenant = tenantId();
+        AgentExecution execution = findExecution(tenant, executionId).orElse(null);
+        if (execution == null) {
+            return executionNotFound(executionId);
+        }
+
+        final ExecutionStatus target;
+        try {
+            target = ExecutionStatus.valueOf(request.to().trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException invalidState) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", "Unsupported execution state: " + request.to(),
+                            "supportedTargets", java.util.List.of("PAUSED", "CANCELLED")))
+                    .build();
+        }
+        if (target != ExecutionStatus.PAUSED && target != ExecutionStatus.CANCELLED) {
+            return Response.status(Response.Status.BAD_REQUEST)
+                    .entity(Map.of("error", "Only cooperative PAUSED and CANCELLED controls are supported",
+                            "supportedTargets", java.util.List.of("PAUSED", "CANCELLED")))
+                    .build();
+        }
+
+        ExecutionStatus current = execution.status();
+        if (current == null || current.isTerminal()) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("executionId", executionId, "state", current != null ? current.name() : "UNKNOWN",
+                            "error", "Terminal executions cannot be controlled"))
+                    .build();
+        }
+        if (target == ExecutionStatus.PAUSED && current != ExecutionStatus.RUNNING) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("executionId", executionId, "state", current.name(),
+                            "error", "Only a running execution can be paused"))
+                    .build();
+        }
+
+        try {
+            if (target == ExecutionStatus.PAUSED) {
+                execution.pause();
+            } else {
+                execution.cancel();
+            }
+            ExecutionStatus actual = execution.status();
+            if (actual != target) {
+                return Response.status(Response.Status.CONFLICT)
+                        .entity(Map.of("executionId", executionId, "state", actual.name(),
+                                "error", "The runtime did not confirm the requested lifecycle transition"))
+                        .build();
+            }
+            return Response.ok(Map.of("executionId", executionId, "success", true, "state", actual.name())).build();
+        } catch (RuntimeException failure) {
+            return Response.status(Response.Status.CONFLICT)
+                    .entity(Map.of("executionId", executionId, "state", execution.status().name(),
+                            "error", failure.getMessage() != null ? failure.getMessage() : "Lifecycle control failed"))
+                    .build();
+        }
     }
 
     /**
@@ -115,7 +177,8 @@ public class ExecutionResource {
         }
 
         tenantId();
-        return lifecycleAuthorityUnavailable();
+        return lifecycleUnavailable("EXECUTION_HISTORY_UNAVAILABLE",
+                "Transition history is not yet retained by the runtime execution registry or a durable event projection");
     }
 
     /**
@@ -130,7 +193,8 @@ public class ExecutionResource {
                     .build();
         }
         tenantId();
-        return lifecycleAuthorityUnavailable();
+        return lifecycleUnavailable("EXECUTION_RECOVERY_UNAVAILABLE",
+                "Recovery assessment is not yet connected to the runtime continuation authority");
     }
 
     /**
@@ -145,7 +209,8 @@ public class ExecutionResource {
                     .build();
         }
         tenantId();
-        return lifecycleAuthorityUnavailable();
+        return lifecycleUnavailable("EXECUTION_RECOVERY_UNAVAILABLE",
+                "Recovery planning is not yet connected to the runtime continuation authority");
     }
 
     /**
@@ -160,7 +225,8 @@ public class ExecutionResource {
                     .build();
         }
         tenantId();
-        return lifecycleAuthorityUnavailable();
+        return lifecycleUnavailable("EXECUTION_RECOVERY_UNAVAILABLE",
+                "Recovery execution is not yet connected to the runtime continuation authority");
     }
 
     public record TransitionRequest(String to, String cause) {}
