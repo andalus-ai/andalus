@@ -94,6 +94,7 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             if (durable.isPresent()) {
                 lifecycleVersions.put(executionId, durable.get().version());
                 states.put(executionId, durable.get().state());
+                attemptIds.put(executionId, checkpoint.attemptId());
                 return durable.get().state();
             }
             lifecycleVersions.putIfAbsent(executionId, 0L);
@@ -156,21 +157,26 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
 
         final AgentExecutionState[] result = new AgentExecutionState[1];
 
-        states.compute(executionId, (id, current) -> {
-            AgentExecutionState actual = current != null ? current : newInitialState(id);
+        try {
+            states.compute(executionId, (id, current) -> {
+                AgentExecutionState actual = current != null ? current : newInitialState(id);
 
-            if (actual.status() != expectedCurrent) {
-                throw new InvalidExecutionTransitionException(id, actual.status(), newStatus);
-            }
+                if (actual.status() != expectedCurrent) {
+                    throw new InvalidExecutionTransitionException(id, actual.status(), newStatus);
+                }
 
-            AgentExecutionState next = copyWithStatus(actual, newStatus);
-            // Commit the lifecycle fact before publishing the new local projection.
-            // If a durable ledger is unavailable, the compute operation leaves the
-            // previous state visible instead of reporting a transition that has no event.
-            commitStatusChange(executionId, expectedCurrent, newStatus, next);
-            result[0] = next;
-            return next;
-        });
+                AgentExecutionState next = copyWithStatus(actual, newStatus);
+                // Commit the lifecycle fact before publishing the new local projection.
+                // If durable persistence fails, the compute operation leaves the
+                // previous state visible instead of reporting an uncommitted transition.
+                commitStatusChange(executionId, expectedCurrent, newStatus, next);
+                result[0] = next;
+                return next;
+            });
+        } catch (java.util.ConcurrentModificationException staleVersion) {
+            refreshLifecycleProjection(executionId);
+            throw staleVersion;
+        }
 
         return result[0];
     }
@@ -656,6 +662,10 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
         }
         ExecutionEventType eventType = statusEventType(from, to);
         if (eventType == null) {
+            if (lifecycleTransaction != null) {
+                throw new UnsupportedOperationException(
+                        "No durable lifecycle event mapping exists for status " + to);
+            }
             return;
         }
         ExecutionEvent event = ExecutionEvent.of(
@@ -697,6 +707,19 @@ public class DefaultExecutionStateStore implements ExecutionStateStore {
             case CANCELLED -> ExecutionEventType.EXECUTION_CANCELLED;
             default -> null;
         };
+    }
+
+    private void refreshLifecycleProjection(String executionId) {
+        if (lifecycleTransaction == null) {
+            return;
+        }
+        lifecycleTransaction.load(tenantId, executionId).ifPresentOrElse(record -> {
+            lifecycleVersions.put(executionId, record.version());
+            states.put(executionId, record.state());
+        }, () -> {
+            lifecycleVersions.put(executionId, 0L);
+            states.remove(executionId);
+        });
     }
 
     private void commitLifecycleState(String executionId, AgentExecutionState nextState, ExecutionEvent event) {
