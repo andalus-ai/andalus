@@ -70,7 +70,7 @@ public class PostgresEventLedger implements EventLedger {
             """;
     private static final String VERIFY_SCHEMA = """
             SELECT event_order, tenant_id, execution_id, event_id, event_sequence,
-                   occurred_at, event_type, actor, payload, correlation_id
+                   occurred_at_epoch_second, occurred_at_nano, event_type, actor, payload, correlation_id
             FROM andalus_execution_events WHERE 1 = 0
             """;
 
@@ -228,7 +228,7 @@ public class PostgresEventLedger implements EventLedger {
 
     private ExecutionEvent readEvent(ResultSet result) throws SQLException {
         try {
-            Map<String, Object> payload = objectMapper.readValue(result.getString(7), PAYLOAD_TYPE);
+            Map<String, Object> payload = objectMapper.readValue(result.getString(8), PAYLOAD_TYPE);
             return new ExecutionEvent(
                     result.getString(1), result.getString(2), result.getLong(3),
                     java.time.Instant.ofEpochSecond(result.getLong(4), result.getInt(5)),
