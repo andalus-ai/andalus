@@ -17,7 +17,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.LongAdder;
 
-/** Mirrors successfully recorded ledger events to observability. */
+/**
+ * Mirrors legacy-namespace ledger events to observability.
+ *
+ * <p>Tenant-scoped writes are deliberately not mirrored because the current
+ * observation model has no trusted tenant coordinate. Publishing them through
+ * the legacy mapper would erase tenant context and could mix tenant traces.</p>
+ */
 @Decorator
 @Priority(Interceptor.Priority.APPLICATION)
 public class EventLedgerObservabilityDecorator implements EventLedger {
@@ -41,16 +47,16 @@ public class EventLedgerObservabilityDecorator implements EventLedger {
     @Override
     public void record(ExecutionEvent event) {
         delegate.record(event);
-        publish(event);
+        publishLegacy(event);
     }
 
     @Override
     public void record(String tenantId, ExecutionEvent event) {
         delegate.record(tenantId, event);
-        publish(event);
+        // Intentionally no publication until observations carry trusted tenant identity.
     }
 
-    private void publish(ExecutionEvent event) {
+    private void publishLegacy(ExecutionEvent event) {
         if (event == null) return;
         try {
             if (publisher.enabled()) publisher.publish(mapper.map(event));
