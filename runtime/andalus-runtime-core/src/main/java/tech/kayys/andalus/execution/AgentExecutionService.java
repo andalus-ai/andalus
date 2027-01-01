@@ -215,7 +215,7 @@ public class AgentExecutionService {
         return Optional.of(execution);
     }
 
-    private void registerExecution(String tenantId, AgentExecution execution) {
+    void registerExecution(String tenantId, AgentExecution execution) {
         if (tenantId == null || tenantId.isBlank()) {
             // Anonymous/tenantless executions are deliberately not addressable
             // through authenticated tenant-scoped REST lifecycle endpoints.
