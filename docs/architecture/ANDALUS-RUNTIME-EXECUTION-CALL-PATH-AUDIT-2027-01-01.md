@@ -1,0 +1,287 @@
+# Andalus Runtime Execution Call-Path Audit — 2027-01-01
+
+## Scope and evidence
+
+This is a source-level call-path audit of the current `main` tree at commit
+`1334039b503afc8f3a8d415be6465dd5769f2944`. It traces the primary REST agent
+invocation, execution construction, agent loop, tool context, checkpoint
+selection, lifecycle management, and the adjacent graph/workflow paths.
+
+This document does not claim a successful Maven build, integration test run,
+runtime deployment, or database-backed recovery test. Findings below are
+limited to the source paths named in each section. Absence of a call in the
+traced path is not proof that no indirect integration exists elsewhere.
+
+## Executive assessment
+
+The primary REST agent invocation path has several good production-oriented
+properties: identity is derived from the authenticated security principal,
+agent selection is explicit and delegated to a tenant-aware resolver, and each
+runtime invocation builds a fresh ReAct agent with a distinct execution-scoped
+tool identity and cancellation token.
+
+The main remaining issue is not simply "too many execution abstractions." It is
+that the repository currently exposes multiple lifecycle/control-plane models
+without a demonstrated end-to-end authority bridge between them. The REST
+agent execution path, graph execution API, runtime execution-state projection,
+harness coordinator, and tenant-scoped recovery endpoints have different
+state owners and persistence contracts. This makes it difficult to claim that
+the status and recovery APIs operate on the same execution that actually ran.
+
+The next engineering priority should be to establish one authoritative
+execution identity and lifecycle record for a running agent invocation, then
+make all API/control-plane projections delegate to it. Do not mechanically
+delete the other contracts: retain distinct workflow scheduling, governance
+journaling, and host-level recovery capabilities where their responsibilities
+are proven and independently useful.
+
+## 1. Primary REST agent invocation
+
+Observed path:
+
+1. `api/andalus-api-rest/.../AgentResource.java`
+   - Requires an explicit `agentId`.
+   - Builds a sanitized request and `AgentCallerContext` from
+     `SecurityIdentity`.
+   - For authenticated users, requires a non-blank trusted `tenantId`.
+   - Derives user ID and roles from the authenticated principal.
+   - Accepts permissions only as concrete strings; rejects wildcard claims.
+   - Removes caller-controlled `tenantId`, `userId`, `roles`,
+     `permissions`, `principalId`, and `principalType` from request context.
+   - Passes the trusted caller and explicit agent ID to `AgentClient`.
+
+2. `api/andalus-api-rest/.../RuntimeAgentClient.java`
+   - Rejects null request/caller, missing agent ID, missing execution service,
+     and missing definition resolver.
+   - Resolves the definition with the trusted caller. A revision-aware resolver
+     can return the exact host-owned definition revision from the same lookup.
+   - Rejects absent, mismatched, or unauthorized definitions as not found.
+   - Creates an execution with the trusted caller and deployment-bounded budget.
+   - Cancels the execution if the Mutiny subscriber cancels.
+
+3. `runtime/andalus-runtime-core/.../AgentExecutionService.java`
+   - Creates a new execution ID and an `AgentContext` carrying the caller tenant.
+   - Resolves providers and optional runtime services from CDI.
+   - Creates a new immutable `AgentToolExecutionContext` with tenant, principal,
+     roles, permissions, budget, constraints, and workspace resolution.
+   - Workspace root is removed from agent-provided constraints and re-added only
+     when the application-owned `WorkspaceResolver` grants a path.
+
+4. `runtime/andalus-runtime-core/.../DefaultAgentExecution.java`
+   - Creates an execution-owned cancellation token and tool context.
+   - Builds a new ReAct agent inside the execution loop using
+     `AgentBuilder.create("react")`; it does not reuse a mutable application
+     scoped `Agent` instance in this path.
+   - Supplies the selected model, policy tool bridge, cancellation token,
+     checkpoint bridge, and pause bridge.
+   - Provider invocation lifecycle callbacks are recorded per execution.
+   - Tool calls are routed through the governed `ToolPolicyBridge`.
+
+**Assessment:** this is the strongest and clearest path in the current runtime.
+Keep it as the reference implementation for identity propagation and execution
+construction.
+
+## 2. Checkpoint durability is an explicit deployment choice
+
+Observed configuration:
+
+- `ExecutionCheckpointStoreProducer` produces the encoded PostgreSQL adapter
+  only when `andalus.execution.checkpoint-store=postgres` is set.
+- `InMemoryExecutionCheckpointStore` is an `@ApplicationScoped`,
+  `@DefaultBean` implementation and documents that it is process-local and
+  not crash durable.
+- `AgentExecutionService.resolveExecutionCheckpointStore()` resolves the
+  selected CDI bean.
+- `DefaultAgentExecution` creates a `DefaultExecutionStateStore` for each
+  execution. That state store owns local concurrent maps for lifecycle state,
+  attempt IDs, and event sequence. It persists checkpoints through the
+  selected `ExecutionCheckpointStore`, but the in-memory lifecycle projection
+  itself is not a shared execution registry.
+- If a store is not supplied to the `DefaultAgentExecution` constructor, it
+  falls back to a new in-memory store.
+
+**Assessment:** the code has a clear persistent checkpoint adapter and a
+safe in-memory default for embedded/test usage. However, a deployment that
+leaves the default configuration in place must not be described as crash
+recoverable. Production profiles need an explicit, validated persistence
+configuration and a startup/readiness signal that makes the durability mode
+visible. The current source audit did not verify the complete PostgreSQL
+repository, migration, or end-to-end restart path.
+
+## 3. Runtime lifecycle and REST control-plane state are not yet one proven authority
+
+Observed paths:
+
+- `DefaultAgentExecution` constructs its own
+  `DefaultExecutionStateStore`. Its phase/status transitions are maintained
+  in that store's in-memory maps, while checkpoint snapshots are written to
+  `ExecutionCheckpointStore`.
+- `api/andalus-api-rest/.../ExecutionResource.java` exposes state, history,
+  transitions, and recovery through injected
+  `ExecutionStateMachine` and `ExecutionRecoveryCoordinator`.
+- `framework/andalus-execution-core/.../DefaultExecutionStateMachine.java`
+  keeps its own tenant-keyed state and history maps.
+- `framework/andalus-execution-core/.../DefaultExecutionRecoveryCoordinator.java`
+  obtains checkpoints through the framework execution-core recovery manager's
+  checkpoint store.
+- The traced `RuntimeAgentClient → AgentExecutionService → DefaultAgentExecution`
+  path does not register the live `AgentExecution` in that
+  `ExecutionStateMachine`, nor does it delegate its state transitions to that
+  machine.
+
+**Risk:** an API caller can interact with a tenant-scoped execution state
+record that is not demonstrably the live state record for the agent execution
+that `RuntimeAgentClient` started. Similarly, recovery assessment can inspect
+a checkpoint repository that has not been proven to be the exact checkpoint
+repository used by that running execution.
+
+This is an ownership/integration gap, not proof that the state-machine or
+recovery contracts are intrinsically redundant. The API contracts can remain
+useful as the public control-plane boundary, provided they delegate to the
+runtime's authoritative execution record and checkpoint owner.
+
+## 4. Recovery is intentionally fail-closed, but continuation is not implemented
+
+Observed in `AgentExecutionService.resume(executionId, caller)`:
+
+- The lifecycle checkpoint is loaded using the caller's tenant namespace.
+- Legacy tenantless `AgentContext` fallback is limited to anonymous callers
+  without a tenant.
+- Ownership metadata is checked against the current trusted caller.
+- A lifecycle checkpoint must declare a versioned, executable continuation
+  snapshot and a ReAct safe point.
+- After those checks, the method still throws
+  `UnsupportedOperationException`: exact agent/provider/model/tool revision
+  resolution and ReAct cursor restoration are not implemented.
+
+Approval also fails closed: `approve` validates the decision type and then
+rejects because durable pending-tool suspension, authorization, audit, and
+exactly-once resumption are not implemented.
+
+**Assessment:** this is safer than pretending a transcript is an executable
+checkpoint. Release claims must nevertheless distinguish checkpoint capture
+and recovery assessment from actual execution continuation. Do not advertise
+pause/resume/recovery or human approval as generally available until the
+restoration and exactly-once semantics are implemented and integration-tested.
+
+## 5. Alternate graph execution path loses caller fidelity
+
+Observed in `runtime/andalus-runtime-core/.../DefaultExecutionEngine.java`:
+
+- `executeAgent` extracts an `AgentRequest` from
+  `GraphExecutionContext`; the current helper retains the prompt but does not
+  carry session ID, tenant ID, user ID, principal type, or permissions.
+- It obtains an `ExecutionCallerContext` from
+  `SimpleGraphExecutionContext` when available, otherwise anonymous.
+- It calls the legacy `AgentExecutionService.create(..., tenantId, userId,
+  roles)` overload, which reconstructs a user/anonymous caller and has no
+  permissions or principal-type parameter.
+
+This differs from the primary REST path, which uses
+`AgentCallerContext` and preserves concrete permission claims.
+
+**Risk:** graph-originated agent execution can lose request/session context and
+authorization claims before tool policy is evaluated. The exact effect depends
+on how graph contexts are constructed by their callers; this audit does not
+assume all graph contexts are authenticated.
+
+**Recommended correction:** add an additive `AgentCallerContext`-aware graph
+context path and use the trusted caller overload directly. Preserve the legacy
+constructor and overload for compatibility, but do not route authenticated
+graph execution through the roles-only conversion. Extend tests to prove tenant,
+principal type, user, roles, permissions, session ID, and cancellation survive
+the graph-to-runtime boundary.
+
+## 6. Agent object lifecycle
+
+The primary runtime path builds a new ReAct agent per execution, which avoids
+the mutable-field sharing concern for that path. The generic
+`framework/andalus-agent/.../AgentOrchestrator.java` remains a separate
+lower-level API:
+
+- It owns a virtual-thread executor without an exposed close lifecycle.
+- Its mutable `LinkedHashMap` registry is not synchronized or frozen after
+  registration.
+- Parallel execution shares the registered `Agent` instances across tasks.
+
+Do not infer that this is the path used by `RuntimeAgentClient`; it is not
+called by the traced REST path. Treat it as a separate API hardening task:
+define registration/thread-confinement semantics and executor ownership before
+changing its public shape.
+
+## 7. Workflow execution remains a separate backend boundary
+
+`AgentWorkflowFacade` resolves tenant through `WorkflowTenantContext` and
+delegates to `AgentWorkflowService`. The service uses the backend-neutral
+`WorkflowBackend` SPI and requires tenant-scoped run operations. This is a
+legitimate independent workflow-run abstraction when the backend owns durable
+workflow scheduling, signals, and history; it should not be conflated with the
+single-agent ReAct invocation lifecycle.
+
+The facade/service path is not shown to be the implementation behind
+`DefaultExecutionEngine.executeWorkflow` in every deployment. Keep the
+workflow backend optional and make the adapter relationship explicit rather
+than forcing all workflow semantics into the agent execution record.
+
+## 8. Recommended implementation order
+
+### P0 — establish one live execution authority
+
+1. Define the authoritative runtime execution record and lifecycle contract for
+   an invocation created by `AgentExecutionService`.
+2. Ensure execution creation registers the live record with that authority,
+   and all state/status/history/cancel/pause operations address the same
+   tenant-scoped execution identity.
+3. Make `ExecutionResource` a projection over that authority, or clearly
+   separate administrative desired-state transitions from observed runtime
+   state. Do not allow an API transition to mutate a shadow state record while
+   implying it changed the running agent.
+4. Ensure recovery assessment reads the same checkpoint owner and uses a
+   persisted execution-to-definition revision reference.
+
+### P0 — close graph caller-context loss
+
+1. Carry `AgentCallerContext` through graph execution context.
+2. Carry session and request context without trusting caller-supplied metadata.
+3. Call the `AgentCallerContext` overload of `AgentExecutionService.create`.
+4. Add tests for user/service/anonymous principals and permissions propagation.
+
+### P1 — make durability mode operationally explicit
+
+1. Define production profile requirements for PostgreSQL checkpoint storage.
+2. Expose the selected durability mode through startup validation and readiness
+   diagnostics.
+3. Add an integration test that creates a checkpoint, restarts the runtime,
+   reloads it under the same tenant, and rejects cross-tenant reads.
+4. Keep in-memory mode supported for embedded/test deployments, but label it
+   non-durable.
+
+### P1 — finish continuation before claiming recovery
+
+1. Resolve exact agent definition revision and provider/model/tool revisions.
+2. Restore a versioned ReAct cursor and conversation/tool state.
+3. Prove pending tool calls cannot execute twice across crash/retry.
+4. Re-authenticate current roles/permissions at resume; never restore claims
+   from checkpoint metadata.
+5. Test restart, stale checkpoint, tenant mismatch, provider mismatch,
+   tool idempotency, and cancellation races.
+
+### P2 — harden standalone orchestration API
+
+Give `AgentOrchestrator` explicit executor ownership/close semantics and a
+safe registration model. Keep this independent from the P0 runtime authority
+work unless a real production call path proves it is used by runtime requests.
+
+## 9. Non-goals and preservation constraints
+
+- Do not delete `andalus-harness`, `andalus-execution-api/core`,
+  `andalus-engine`, `andalus-workflow`, or `andalus-orchestration` based
+  solely on overlapping names.
+- Do not collapse graph scheduling, tool governance/action journaling, workflow
+  backend scheduling, and agent invocation into one god-service.
+- Do not remove compatibility constructors or legacy overloads until
+  deprecation and consumer evidence support doing so.
+- Keep the current fail-closed behavior for tenantless persistence and
+  unsupported resume/approval operations until replacements are verified.
+- This audit adds no code changes and makes no claim that the identified fixes
+  have already been implemented.
