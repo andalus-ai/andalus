@@ -194,7 +194,8 @@ public class AgentExecutionService {
             toolContext,
             resolveOrchestrationMetrics(),
             hostDefinitionRevision,
-            resolveExecutionLifecycleTransaction()
+            trustedCaller.tenantId() != null && !trustedCaller.tenantId().isBlank()
+                    ? resolveExecutionLifecycleTransaction() : null
         );
         registerExecution(trustedCaller.tenantId(), execution);
         return execution;
