@@ -164,7 +164,7 @@ PRs #20–#23 have since merged into main:
 | #22 — first-party Maven reactor dependency-version audit | Merged; report-only CI governance script | Useful static check, but not a substitute for effective POMs, resolved dependency trees or external consumer builds. |
 | #23 — Jakarta workflow-scope destruction fix | Merged | Focused lifecycle fix is now on main; its CI evidence must still be checked before treating the behavior as fully verified. |
 
-The audit PR #24 was opened from a branch that fell behind main while these PRs merged. Its document is being refreshed against the latest main tree before review. No branch or module is to be deleted as part of this process.
+The initial audit PR #24 was closed as superseded because its branch fell behind main. Refreshed PR #25 was created from the current main baseline and contains the same audit with updated repository metrics and PR dispositions. No implementation branch or module was deleted as part of this process.
 
 ## 5. Consolidation rules
 
