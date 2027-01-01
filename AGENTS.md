@@ -923,3 +923,10 @@ Read the Framework `docs/architecture/EXECUTION-RECOVERY-CONSUMER-MAP.md` sectio
 - Treat existing Gollek-named Aqli surfaces as legacy migration targets. Preserve compatibility until their consumers and external contracts are inventoried; do not remove or rename public identifiers blindly.
 - Keep the Aqli provider plugin disabled in the Maven aggregator until its current SPI/SDK implementation compiles and passes focused tests. A directory rename is not proof of compatibility.
 - Keep the standalone Aqli backend adapter outside the root reactor until its external SDK dependency and build prerequisites are reproducible.
+
+
+## Aqli CLI and configuration naming
+
+- CLI/TUI source filenames and provider configuration paths for Aqli must use Aqli naming. Keep filenames aligned with their declared Aqli Java types.
+- The canonical local provider configuration path is `config/providers/aqli.yaml`; keep bootstrap lookup and packaged/deployment configuration paths consistent.
+- Do not rename external SDK package names or service-provider interface types solely because they contain a legacy product name. Verify the authoritative dependency and all service-loader consumers first.
