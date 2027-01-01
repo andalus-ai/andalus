@@ -8,8 +8,6 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import tech.kayys.andalus.agent.AgentRequest;
-import tech.kayys.andalus.execution.AgentCallerContext;
-
 /**
  * Minimal {@link GraphExecutionContext} adapter built from an {@link AgentRequest}.
  *
