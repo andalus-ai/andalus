@@ -1,4 +1,4 @@
-# Wayang Knowledge
+# Andalus Knowledge
 
 The `andalus-knowledge` module defines domain-neutral knowledge contracts. It
 models knowledge items, evidence, provenance, decisions, lineage, and related
