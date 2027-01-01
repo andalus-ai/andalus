@@ -75,11 +75,10 @@ public class DefaultExecutionEngine extends BaseResource implements ExecutionEng
             AgentRequest request = extractRequest(context);
             ExecutionBudget budget = ExecutionBudget.defaults();
 
-            ExecutionCallerContext caller = context instanceof SimpleGraphExecutionContext simple
-                    ? simple.callerContext()
-                    : ExecutionCallerContext.anonymous();
-            AgentExecution execution = executionService.create(
-                    agent, request, budget, caller.tenantId(), caller.userId(), caller.roles());
+            AgentCallerContext caller = context instanceof SimpleGraphExecutionContext simple
+                    ? simple.agentCallerContext()
+                    : AgentCallerContext.anonymous(null);
+            AgentExecution execution = executionService.create(agent, request, budget, caller);
             AgentResponse response   = execution.executeSync();
 
             Instant end = Instant.now();
