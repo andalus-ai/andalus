@@ -3,7 +3,7 @@
 ## Scope and evidence
 
 This is a source-level call-path audit refreshed against `main` at commit
-`40cfa65ca56e696a3f211877539c50e192d13516` (before the additive request-envelope fix in the accompanying change). It traces the primary REST agent
+`fea5f0edbcb8fbd14f494887a4b84de9a843ce87`. It traces the primary REST agent
 invocation, execution construction, agent loop, tool context, checkpoint
 selection, lifecycle management, and the adjacent graph/workflow paths.
 
@@ -108,38 +108,41 @@ configuration and a startup/readiness signal that makes the durability mode
 visible. The current source audit did not verify the complete PostgreSQL
 repository, migration, or end-to-end restart path.
 
-## 3. Runtime lifecycle and REST control-plane state are not yet one proven authority
+## 3. Runtime lifecycle and REST control-plane authority
 
-Observed paths:
+The current REST control path now addresses the live runtime execution object
+rather than a separate Framework `ExecutionStateMachine` projection:
 
-- `DefaultAgentExecution` constructs its own
-  `DefaultExecutionStateStore`. Its phase/status transitions are maintained
-  in that store's in-memory maps, while checkpoint snapshots are written to
-  `ExecutionCheckpointStore`.
-- `api/andalus-api-rest/.../ExecutionResource.java` exposes state, history,
-  transitions, and recovery through injected
-  `ExecutionStateMachine` and `ExecutionRecoveryCoordinator`.
-- `framework/andalus-execution-core/.../DefaultExecutionStateMachine.java`
-  keeps its own tenant-keyed state and history maps.
-- `framework/andalus-execution-core/.../DefaultExecutionRecoveryCoordinator.java`
-  obtains checkpoints through the framework execution-core recovery manager's
-  checkpoint store.
-- The traced `RuntimeAgentClient → AgentExecutionService → DefaultAgentExecution`
-  path does not register the live `AgentExecution` in that
-  `ExecutionStateMachine`, nor does it delegate its state transitions to that
-  machine.
+- `AgentExecutionService.create(...)` registers the created `AgentExecution`
+  under the trusted tenant and execution ID.
+- `AgentExecutionService.findExecution(tenantId, executionId)` performs an
+  exact tenant-keyed lookup in a process-local registry. The registry stores
+  weak references and is explicitly not a durable or cross-replica catalogue.
+- `ExecutionResource.getState` reads `execution.status()` from that live
+  object. Its transition endpoint permits only cooperative `PAUSED` and
+  `CANCELLED` controls and calls `execution.pause()` or
+  `execution.cancel()` on that same object.
+- The REST resource does not inject or mutate the Framework
+  `ExecutionStateMachine` for these live controls.
 
-**Risk:** an API caller can interact with a tenant-scoped execution state
-record that is not demonstrably the live state record for the agent execution
-that `RuntimeAgentClient` started. Similarly, recovery assessment can inspect
-a checkpoint repository that has not been proven to be the exact checkpoint
-repository used by that running execution.
+**Resolved relative to the earlier audit:** the specific shadow-state mismatch
+between REST status/control and the live `AgentExecution` object is no longer
+present on this path.
 
-This is an ownership/integration gap, not proof that the state-machine or
-recovery contracts are intrinsically redundant. The API contracts can remain
-useful as the public control-plane boundary, provided they delegate to the
-runtime's authoritative execution record and checkpoint owner.
+**Remaining boundary:** the registry is process-local, weakly referenced and
+not a durable execution directory. A request routed to another replica, or
+made after the object is reclaimed/restarted, cannot use this lookup. REST
+history returns an explicit `EXECUTION_HISTORY_UNAVAILABLE` response, and
+recovery assessment/planning/execution return
+`EXECUTION_RECOVERY_UNAVAILABLE` until their durable authorities are
+connected. These are explicit unavailable states, not evidence of a complete
+cross-instance control plane.
 
+The Framework `ExecutionStateMachine` and recovery coordinator remain
+separate contracts. Their existence alone does not make them authoritative for
+the live ReAct execution; they should be integrated only through a proven
+durable record/event boundary, not by reintroducing a second mutable state
+projection.
 ## 4. Recovery is intentionally fail-closed, but continuation is not implemented
 
 Observed in `AgentExecutionService.resume(executionId, caller)`:
@@ -184,7 +187,7 @@ The remaining gap at the reviewed baseline was request-envelope loss:
 parameters and timestamp were therefore not propagated into the runtime
 execution.
 
-**Additive correction in the accompanying change:** retain the original
+**Merged PR #53 correction:** retain the original
 `AgentRequest` in `SimpleGraphExecutionContext` and reconstruct the request
 using the current prompt variable while preserving its non-identity envelope.
 Tenant and user fields are populated from the trusted `AgentCallerContext`,
@@ -228,24 +231,25 @@ than forcing all workflow semantics into the agent execution record.
 
 ## 8. Recommended implementation order
 
-### P0 — establish one live execution authority
+### P0 — make live execution authority durable and observable
 
-1. Define the authoritative runtime execution record and lifecycle contract for
-   an invocation created by `AgentExecutionService`.
-2. Ensure execution creation registers the live record with that authority,
-   and all state/status/history/cancel/pause operations address the same
-   tenant-scoped execution identity.
-3. Make `ExecutionResource` a projection over that authority, or clearly
-   separate administrative desired-state transitions from observed runtime
-   state. Do not allow an API transition to mutate a shadow state record while
-   implying it changed the running agent.
-4. Ensure recovery assessment reads the same checkpoint owner and uses a
-   persisted execution-to-definition revision reference.
+1. The in-process live authority is already registered by
+   `AgentExecutionService`; `ExecutionResource` status and cooperative
+   controls address that same object.
+2. Define a durable, tenant-scoped execution directory/record that can locate
+   live or terminal executions across replicas and restarts. Preserve the
+   current in-process lookup as an optimization, not the source of truth.
+3. Connect event history to the tenant-scoped event ledger with an explicit
+   durability mode and fail-closed behavior when tenant-aware reads are not
+   supported.
+4. Connect recovery assessment only after the durable execution record,
+   checkpoint owner, continuation revision and fencing semantics are proven.
+   Do not reintroduce a shadow mutable lifecycle state machine.
 
 ### P0 — preserve graph caller and request context
 
 - Trusted caller propagation is already implemented through `AgentCallerContext` and the corresponding `AgentExecutionService.create` overload.
-- The accompanying additive change preserves the original request envelope while overriding tenant/user fields from the trusted caller.
+- Merged PR #53 preserves the original request envelope while overriding tenant/user fields from the trusted caller.
 - Broader tests for user/service/anonymous principals, permissions, cancellation, and end-to-end graph invocation remain required.
 
 ### P1 — make durability mode operationally explicit
