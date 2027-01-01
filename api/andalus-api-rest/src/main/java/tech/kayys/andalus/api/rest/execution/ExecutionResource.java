@@ -8,22 +8,14 @@ import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import tech.kayys.andalus.execution.lifecycle.ExecutionState;
 import tech.kayys.andalus.execution.lifecycle.ExecutionStateMachine;
-import tech.kayys.andalus.execution.lifecycle.ExecutionTransition;
-import tech.kayys.andalus.execution.lifecycle.TransitionResult;
 import tech.kayys.andalus.execution.recovery.ExecutionRecoveryCoordinator;
-import tech.kayys.andalus.execution.recovery.RecoveryAssessment;
-import tech.kayys.andalus.execution.recovery.RecoveryPlan;
-import tech.kayys.andalus.execution.recovery.RecoveryResult;
 
-import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 
 /**
- * REST Endpoint for managing execution lifecycles, state machine transitions,
- * and durable recovery workflows.
+ * REST surface for execution lifecycle queries, controls, and recovery.
+ * These operations remain fail-closed until they share the runtime execution authority.
  */
 @Authenticated
 @Path("/api/v1/executions")
