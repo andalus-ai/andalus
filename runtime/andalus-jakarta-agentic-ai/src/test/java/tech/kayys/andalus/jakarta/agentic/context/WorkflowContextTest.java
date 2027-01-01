@@ -78,6 +78,40 @@ class WorkflowContextTest {
     }
 
     @Test
+    void destructionCallbacksRunWithTheirWorkflowContextStillActive() {
+        AtomicInteger creates = new AtomicInteger();
+        AtomicInteger destroys = new AtomicInteger();
+        Contextual<Object> dependency = contextual(creates, destroys);
+        Contextual<Object> notYetCreated = contextual(new AtomicInteger());
+        Object[] dependencyInstance = new Object[1];
+        AtomicInteger callbackCount = new AtomicInteger();
+        Contextual<Object> callback = new Contextual<>() {
+            @Override
+            public Object create(CreationalContext<Object> creationalContext) {
+                return new Object();
+            }
+
+            @Override
+            public void destroy(Object instance, CreationalContext<Object> creationalContext) {
+                callbackCount.incrementAndGet();
+                assertTrue(context.isActive());
+                assertSame(dependencyInstance[0], context.get(dependency));
+                assertThrows(IllegalStateException.class,
+                        () -> context.get(notYetCreated, WorkflowContextTest.creationalContext()));
+            }
+        };
+
+        try (WorkflowScopeController.Scope ignored = WorkflowScopeController.activate()) {
+            dependencyInstance[0] = context.get(dependency, creationalContext());
+            context.get(callback, creationalContext());
+        }
+
+        assertEquals(1, callbackCount.get());
+        assertEquals(1, destroys.get());
+        assertFalse(context.isActive());
+    }
+
+    @Test
     void contextualInstancesAreDestroyedInReverseCreationOrder() {
         java.util.List<String> order = new java.util.ArrayList<>();
         Contextual<Object> first = recordingContextual("first", order);
