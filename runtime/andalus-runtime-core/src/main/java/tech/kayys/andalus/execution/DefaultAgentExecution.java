@@ -247,6 +247,34 @@ public class DefaultAgentExecution implements AgentExecution {
         ModelOrchestrationMetrics orchestrationMetrics,
         AgentDefinitionRevision hostDefinitionRevision
     ) {
+        this(id, agent, agentContext, budget, checkpointStore, executionCheckpointStore,
+                toolExecutor, providers, modelRouter, contextPlanner, memoryManager,
+                executionCache, tenantId, userId, eventLedger, toolExecutionContext,
+                orchestrationMetrics, hostDefinitionRevision, null);
+    }
+
+    /** Full constructor with optional atomic lifecycle persistence. */
+    public DefaultAgentExecution(
+        String id,
+        AgentDefinition agent,
+        AgentContext agentContext,
+        ExecutionBudget budget,
+        CheckpointStore checkpointStore,
+        ExecutionCheckpointStore executionCheckpointStore,
+        AgentToolExecutor toolExecutor,
+        List<Provider> providers,
+        tech.kayys.andalus.provider.ModelRouter modelRouter,
+        RuntimeContextPlanner contextPlanner,
+        tech.kayys.andalus.memory.manager.MemoryManager memoryManager,
+        ExecutionCache executionCache,
+        String tenantId,
+        String userId,
+        EventLedger eventLedger,
+        AgentToolExecutionContext toolExecutionContext,
+        ModelOrchestrationMetrics orchestrationMetrics,
+        AgentDefinitionRevision hostDefinitionRevision,
+        ExecutionLifecycleTransaction lifecycleTransaction
+    ) {
         this.id = id;
         this.agent = agent;
         this.agentContext = agentContext;
@@ -279,7 +307,8 @@ public class DefaultAgentExecution implements AgentExecution {
         DefaultExecutionStateStore lifecycleStateStore =
                 new DefaultExecutionStateStore(checkpointStore, eventLedger, this.executionCheckpointStore,
                         tenantId != null && !tenantId.isBlank()
-                                ? tenantId : ExecutionCheckpointStore.LEGACY_TENANT_ID);
+                                ? tenantId : ExecutionCheckpointStore.LEGACY_TENANT_ID,
+                        lifecycleTransaction);
         this.stateStore = lifecycleStateStore;
         var cp = this.executionCheckpointStore.load(
                 tenantId != null && !tenantId.isBlank()
