@@ -59,6 +59,20 @@ public class ExecutionResource {
     }
 
     /**
+     * The REST lifecycle projection is not yet backed by the live runtime execution.
+     * Keep the endpoint present for compatibility, but fail closed rather than
+     * returning a fabricated default state from the standalone state-machine bean.
+     */
+    private Response lifecycleAuthorityUnavailable() {
+        return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                .entity(Map.of(
+                        "code", "EXECUTION_LIFECYCLE_AUTHORITY_UNAVAILABLE",
+                        "error", "Execution lifecycle queries and controls are unavailable until the REST API is connected to the authoritative runtime execution record"
+                ))
+                .build();
+    }
+
+    /**
      * Gets current state of an execution.
      */
     @GET
@@ -69,11 +83,8 @@ public class ExecutionResource {
                     .entity(Map.of("error", "executionId cannot be blank"))
                     .build();
         }
-        ExecutionState state = stateMachine.state(tenantId(), executionId);
-        return Response.ok(Map.of(
-                "executionId", executionId,
-                "state", state.name()
-        )).build();
+        tenantId();
+        return lifecycleAuthorityUnavailable();
     }
 
     /**
@@ -95,34 +106,8 @@ public class ExecutionResource {
                     .build();
         }
 
-        try {
-            ExecutionState currentState = stateMachine.state(tenantId(), executionId);
-            ExecutionState targetState = ExecutionState.valueOf(request.to().toUpperCase());
-            String reason = request.cause() != null ? request.cause() : "API transition request";
-
-            ExecutionTransition transition = ExecutionTransition.of(currentState, targetState, reason);
-            TransitionResult result = stateMachine.transition(tenantId(), executionId, transition);
-
-            if (result.success()) {
-                return Response.ok(Map.of(
-                        "executionId", executionId,
-                        "success", true,
-                        "state", result.state().name()
-                )).build();
-            } else {
-                return Response.status(Response.Status.CONFLICT)
-                        .entity(Map.of(
-                                "executionId", executionId,
-                                "success", false,
-                                "state", result.state().name(),
-                                "error", result.errorMessage().orElse("Transition rejected")
-                        )).build();
-            }
-        } catch (IllegalArgumentException e) {
-            return Response.status(Response.Status.BAD_REQUEST)
-                    .entity(Map.of("error", "Invalid state name: " + request.to()))
-                    .build();
-        }
+        tenantId();
+        return lifecycleAuthorityUnavailable();
     }
 
     /**
@@ -137,20 +122,8 @@ public class ExecutionResource {
                     .build();
         }
 
-        List<ExecutionTransition> history = stateMachine.history(tenantId(), executionId);
-        List<Map<String, Object>> records = history.stream()
-                .map(t -> Map.<String, Object>of(
-                        "from", t.from().name(),
-                        "to", t.to().name(),
-                        "reason", t.reason(),
-                        "timestamp", t.timestamp().toString()
-                ))
-                .toList();
-        return Response.ok(Map.of(
-                "executionId", executionId,
-                "totalTransitions", records.size(),
-                "history", records
-        )).build();
+        tenantId();
+        return lifecycleAuthorityUnavailable();
     }
 
     /**
@@ -164,16 +137,8 @@ public class ExecutionResource {
                     .entity(Map.of("error", "executionId cannot be blank"))
                     .build();
         }
-
-        RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
-        return Response.ok(Map.of(
-                "executionId", assessment.executionId(),
-                "recoverable", assessment.recoverable(),
-                "recommendedMode", assessment.recommendedMode().name(),
-                "checkpointAvailable", assessment.latestCheckpoint().isPresent(),
-                "checkpointId", assessment.latestCheckpoint().map(cp -> cp.checkpointId()).orElse("none"),
-                "explanation", assessment.explanation()
-        )).build();
+        tenantId();
+        return lifecycleAuthorityUnavailable();
     }
 
     /**
@@ -187,17 +152,8 @@ public class ExecutionResource {
                     .entity(Map.of("error", "executionId cannot be blank"))
                     .build();
         }
-
-        RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
-        RecoveryPlan plan = recoveryCoordinator.plan(tenantId(), executionId, assessment);
-        return Response.ok(Map.of(
-                "executionId", plan.executionId(),
-                "mode", plan.mode().name(),
-                "targetCheckpointId", plan.checkpointId().orElse("none"),
-                "resourceRequirements", plan.requiredResources(),
-                "coordinationRequirements", plan.coordinationRequirements(),
-                "plannedAt", plan.plannedAt().toString()
-        )).build();
+        tenantId();
+        return lifecycleAuthorityUnavailable();
     }
 
     /**
@@ -211,35 +167,8 @@ public class ExecutionResource {
                     .entity(Map.of("error", "executionId cannot be blank"))
                     .build();
         }
-
-        RecoveryAssessment assessment = recoveryCoordinator.assess(tenantId(), executionId);
-        RecoveryPlan plan = recoveryCoordinator.plan(tenantId(), executionId, assessment);
-        RecoveryResult result = recoveryCoordinator.execute(tenantId(), plan);
-
-        if (result.success()) {
-            ExecutionState targetState = (result.modeUsed().name().equals("RESUME"))
-                    ? ExecutionState.RESUMING
-                    : ExecutionState.STARTING;
-            ExecutionState curState = stateMachine.state(tenantId(), executionId);
-            if (stateMachine.isValidTransition(curState, targetState)) {
-                stateMachine.transition(tenantId(), executionId, ExecutionTransition.of(curState, targetState, "Recovery executed"));
-            }
-
-            return Response.ok(Map.of(
-                    "executionId", result.executionId(),
-                    "success", true,
-                    "mode", result.modeUsed().name(),
-                    "newAttemptId", result.newAttemptId().orElse("unknown")
-            )).build();
-        } else {
-            return Response.status(Response.Status.INTERNAL_SERVER_ERROR)
-                    .entity(Map.of(
-                            "executionId", result.executionId(),
-                            "success", false,
-                            "mode", result.modeUsed().name(),
-                            "error", result.errorMessage().orElse("Recovery execution failed")
-                    )).build();
-        }
+        tenantId();
+        return lifecycleAuthorityUnavailable();
     }
 
     public record TransitionRequest(String to, String cause) {}
