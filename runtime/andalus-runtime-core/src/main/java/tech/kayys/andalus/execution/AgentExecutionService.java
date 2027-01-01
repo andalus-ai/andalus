@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Optional;
 import java.lang.ref.WeakReference;
+import java.lang.ref.ReferenceQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.logging.Level;
@@ -52,7 +53,8 @@ public class AgentExecutionService {
      * this control-plane lookup into an unbounded owner of completed executions.
      * Durable status/history remains the responsibility of the checkpoint/event stores.
      */
-    private final ConcurrentMap<ExecutionKey, WeakReference<AgentExecution>> executions =
+    private final ReferenceQueue<AgentExecution> collectedExecutions = new ReferenceQueue<>();
+    private final ConcurrentMap<ExecutionKey, ExecutionReference> executions =
             new ConcurrentHashMap<>();
 
     @Inject
@@ -202,8 +204,9 @@ public class AgentExecutionService {
         if (tenantId == null || tenantId.isBlank() || executionId == null || executionId.isBlank()) {
             return Optional.empty();
         }
+        expungeCollectedExecutions();
         ExecutionKey key = new ExecutionKey(tenantId.trim(), executionId.trim());
-        WeakReference<AgentExecution> reference = executions.get(key);
+        ExecutionReference reference = executions.get(key);
         if (reference == null) {
             return Optional.empty();
         }
@@ -221,10 +224,29 @@ public class AgentExecutionService {
             // through authenticated tenant-scoped REST lifecycle endpoints.
             return;
         }
-        executions.put(new ExecutionKey(tenantId.trim(), execution.id()), new WeakReference<>(execution));
+        expungeCollectedExecutions();
+        ExecutionKey key = new ExecutionKey(tenantId.trim(), execution.id());
+        executions.put(key, new ExecutionReference(key, execution, collectedExecutions));
+    }
+
+    private void expungeCollectedExecutions() {
+        ExecutionReference reference;
+        while ((reference = (ExecutionReference) collectedExecutions.poll()) != null) {
+            executions.remove(reference.key, reference);
+        }
     }
 
     private record ExecutionKey(String tenantId, String executionId) {}
+
+    private static final class ExecutionReference extends WeakReference<AgentExecution> {
+        private final ExecutionKey key;
+
+        private ExecutionReference(ExecutionKey key, AgentExecution execution,
+                                   ReferenceQueue<AgentExecution> queue) {
+            super(execution, queue);
+            this.key = key;
+        }
+    }
 
     static void validateHostDefinitionRevision(
             AgentDefinition agent,
