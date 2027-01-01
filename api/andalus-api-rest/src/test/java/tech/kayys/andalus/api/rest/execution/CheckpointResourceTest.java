@@ -31,10 +31,14 @@ class CheckpointResourceTest {
         Response savedA = resource.saveCheckpoint(request);
         assertEquals(Response.Status.CREATED.getStatusCode(), savedA.getStatus());
         assertEquals(Response.Status.OK.getStatusCode(), resource.getCheckpoint("cp-001").getStatus());
+        assertEquals(Response.Status.OK.getStatusCode(), resource.verifyCheckpoint("cp-001").getStatus());
+        assertEquals("cp-001", ((Map<?, ?>) resource.getLatest("exec-100").getEntity()).get("checkpointId"));
         assertEquals(1, ((Map<?, ?>) resource.listByExecution("exec-100").getEntity()).get("total"));
 
         resource.securityIdentity = tenantIdentity("tenant-b");
         assertEquals(Response.Status.NOT_FOUND.getStatusCode(), resource.getCheckpoint("cp-001").getStatus());
+        assertEquals(Response.Status.NOT_FOUND.getStatusCode(), resource.verifyCheckpoint("cp-001").getStatus());
+        assertEquals(Response.Status.NOT_FOUND.getStatusCode(), resource.getLatest("exec-100").getStatus());
         assertEquals(0, ((Map<?, ?>) resource.listByExecution("exec-100").getEntity()).get("total"));
 
         var tenantBRequest = new CheckpointResource.SaveCheckpointRequest(
@@ -43,6 +47,8 @@ class CheckpointResourceTest {
         Response savedB = resource.saveCheckpoint(tenantBRequest);
         assertEquals(Response.Status.CREATED.getStatusCode(), savedB.getStatus());
         assertEquals(Response.Status.OK.getStatusCode(), resource.getCheckpoint("cp-001").getStatus());
+        assertEquals(Response.Status.OK.getStatusCode(), resource.verifyCheckpoint("cp-001").getStatus());
+        assertEquals("cp-001", ((Map<?, ?>) resource.getLatest("exec-100").getEntity()).get("checkpointId"));
         assertEquals(1, ((Map<?, ?>) resource.listByExecution("exec-100").getEntity()).get("total"));
 
         resource.securityIdentity = tenantIdentity("tenant-a");
