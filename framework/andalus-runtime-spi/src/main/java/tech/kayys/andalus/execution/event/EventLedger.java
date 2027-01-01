@@ -12,11 +12,8 @@ import java.util.Optional;
  */
 public interface EventLedger {
 
-    /**
-     * Internal namespace used only by implementations to isolate calls through
-     * the legacy tenantless API. It is not a valid tenant identifier.
-     */
     String LEGACY_TENANT_ID = "__andalus_legacy__";
+    int MAX_PAGE_SIZE = 200;
 
     /** Appends an event in the isolated legacy namespace. */
     void record(ExecutionEvent event);
@@ -60,6 +57,37 @@ public interface EventLedger {
     default void purge(String tenantId, String executionId) {
         requireTenantId(tenantId);
         throw new UnsupportedOperationException("Tenant-scoped event purge is not supported");
+    }
+
+    /**
+     * Reads at most {@code limit} events after the opaque append-position cursor.
+     * Implementations must apply tenant and execution filters before pagination.
+     */
+    default ExecutionEventPage page(String tenantId, String executionId, String cursor, int limit) {
+        requireTenantId(tenantId);
+        requireExecutionId(executionId);
+        requirePageSize(limit);
+        throw new UnsupportedOperationException("Bounded tenant-scoped event history is not supported");
+    }
+
+    /**
+     * Whether this ledger survives process restart and is suitable as durable
+     * audit history. Process-local implementations must return {@code false}.
+     */
+    default boolean durable() {
+        return false;
+    }
+
+    static void requirePageSize(int limit) {
+        if (limit < 1 || limit > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException("page size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+    }
+
+    private static void requireExecutionId(String executionId) {
+        if (executionId == null || executionId.isBlank()) {
+            throw new IllegalArgumentException("executionId cannot be blank");
+        }
     }
 
     private static void requireTenantId(String tenantId) {
