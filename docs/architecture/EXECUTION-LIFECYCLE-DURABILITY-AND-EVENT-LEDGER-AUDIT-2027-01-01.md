@@ -2,7 +2,10 @@
 
 **Date:** 2027-01-01  
 **Scope:** Runtime-created agent execution status, lifecycle transition history, checkpoint persistence, tenant isolation, and REST history readiness.  
-**Method:** Source and migration inspection on `main` at `76c9cbab7f3e09ac1d497ed8ca61b72ceda1dd34`. No build, database, or runtime test was executed for this audit.
+**Method:** Source and migration inspection refreshed against `main` at commit
+`1605e7667ac42fd3d27ebd86958fe018a038e799`. The accompanying PR adds
+focused failure-ordering regression coverage; no Maven build, database run,
+or runtime deployment has been executed.
 
 ## Executive finding
 
@@ -19,25 +22,69 @@ The REST lifecycle integration merged in PR #34 correctly reads and controls liv
 
 ## Verified source facts
 
-### 1. The current EventLedger SPI is not tenant-scoped
+### 1. The EventLedger SPI now has explicit tenant-aware operations
 
-`framework/andalus-runtime-spi/.../execution/event/EventLedger.java` accepts only `executionId` for writes and reads. It has no tenant coordinate in its method contract.
+`framework/andalus-runtime-spi/.../execution/event/EventLedger.java` retains
+the original tenantless methods for source compatibility and adds explicit
+tenant-aware append, query, metrics, and purge methods. The default tenant-aware
+methods fail closed when an implementation has not opted in.
 
-`ExecutionEvent` likewise contains `eventId`, `executionId`, sequence, timestamp, type, actor, payload, and correlation ID, but no tenant ID.
+`ExecutionEvent` remains an immutable event value containing event ID,
+execution ID, sequence, timestamp, type, actor, payload, and correlation ID.
+Tenant ownership is carried separately as a trusted method argument and
+persisted as a first-class database column; it is not inferred from event
+payload or checkpoint metadata.
 
-This means a durable implementation cannot safely establish tenant ownership from the event contract alone. Deriving ownership later from a checkpoint or arbitrary payload would be unsafe.
+Legacy tenantless operations are isolated under the reserved
+`__andalus_legacy__` namespace and are not visible through tenant-scoped
+queries.
 
-### 2. The only runtime EventLedger implementation found is in-memory
+### 2. Runtime has both in-memory and PostgreSQL ledger implementations
 
-`runtime/andalus-runtime-core/.../execution/event/InMemoryEventLedger.java` stores events and metrics in application-local concurrent maps. It orders returned events by the caller-provided sequence and is not restart-safe or cross-replica.
+- `InMemoryEventLedger` partitions tenant-aware data by
+  `(tenantId, executionId)`; legacy calls use a separate reserved namespace.
+  Tenant-aware reads preserve append order in-process. It is process-local and
+  non-durable.
+- `PostgresEventLedger` is selected explicitly with
+  `andalus.execution.event-ledger=postgres`. It uses a tenant/execution
+  advisory transaction lock, database-generated `event_order`, and
+  `(tenant_id, execution_id, event_id)` idempotency. Conflicting reuse of an
+  event ID is rejected.
+- `PostgresEventLedgerReadinessCheck` verifies the configured schema without
+  creating or repairing it. The deployment must apply
+  `V20270101_01__tenant_scoped_execution_event_ledger.sql` before readiness
+  can pass.
 
-Its class documentation describes it as suitable for development, testing, and single-node production, but that wording must not be interpreted as durable audit retention or crash recovery.
+The PostgreSQL adapter has Testcontainers coverage for persistence across
+instances, append ordering, tenant/legacy isolation, idempotent replay,
+conflicting identities, metrics reconstruction, and tenant-scoped purge.
+Those tests are source evidence only; this audit has not executed them.
 
-### 3. Lifecycle state already emits events, but those events are not durable
+### 3. Lifecycle events are tenant-routed, but event/state atomicity is incomplete
 
-`DefaultExecutionStateStore` emits lifecycle events through `EventLedger` for phase/status transitions, completion, failure, and checkpoint creation. It also keeps the current `AgentExecutionState` projection in a process-local map.
+`AgentExecutionService` resolves the configured `EventLedger` through CDI
+and passes it to `DefaultAgentExecution`. That execution constructs its
+`DefaultExecutionStateStore` with the trusted tenant ID (or the isolated
+legacy namespace for tenantless compatibility constructors).
 
-The state store knows the tenant ID, so the event append boundary is a viable place to propagate trusted tenant scope. It must not reconstruct tenant scope from an event payload.
+`DefaultExecutionStateStore.recordEvent` uses the tenant-aware ledger methods
+for explicit tenant IDs. Lifecycle phase/status changes, completion, failure,
+and checkpoint creation emit events through this boundary.
+
+**Reliability gap on the reviewed main baseline:** ordinary phase/status,
+completion, and failure paths updated the process-local state map before
+appending the corresponding event. If a PostgreSQL append failed, the caller
+could observe an exception even though the in-memory lifecycle projection had
+already advanced. The accompanying source change moves those event appends
+inside the per-execution map computation and before publishing the new
+projection. A failed append therefore leaves the previous local state visible.
+
+This is an ordering improvement, not a claim of a single database transaction
+covering the event row, checkpoint row, and live execution. Checkpoint creation
+and `pauseAndCheckpoint` still commit checkpoint data separately and treat
+secondary event-ledger failures as best-effort/logged. A crash after a durable
+event append but before local projection publication also requires event
+replay/reduction before a new process can reconstruct the exact current state.
 
 ### 4. PostgreSQL checkpoint storage is tenant-scoped and ordered, but is a different data model
 
@@ -55,21 +102,31 @@ However, checkpoint rows contain encoded snapshots, not an append-only sequence 
 
 ### 5. REST history remains correctly unavailable
 
-`ExecutionResource` currently returns `EXECUTION_HISTORY_UNAVAILABLE`. It must remain unavailable until a tenant-scoped durable event authority is wired to the actual lifecycle transition path and queried with the authenticated tenant.
+`ExecutionResource` currently returns `EXECUTION_HISTORY_UNAVAILABLE` and
+does not inject or query `EventLedger`. The durable PostgreSQL ledger is
+therefore not yet exposed as an authenticated history API.
 
-Recovery must remain separately unavailable until exact continuation restoration is implemented. Checkpoint existence alone does not prove that provider/model/tool revisions, execution cursor, pending side effects, and safe-point state can be restored.
+History should be added only with bounded cursor pagination, tenant ID taken
+from `SecurityIdentity`, stable database append ordering, and a fail-closed
+durability check. Do not expose an unbounded `events(tenantId, executionId)`
+result as a REST response or silently present the in-memory backend as durable
+audit history.
+
+Recovery remains separately unavailable until exact continuation restoration
+is implemented. Checkpoint existence alone does not prove that
+provider/model/tool revisions, execution cursor, pending side effects, and
+safe-point state can be restored.
 
 ## Required next implementation slice
 
 Do this additively and keep the existing compatibility surface:
 
-1. **Tenant-scoped event contract.** Add explicit tenant-aware append and query methods to `EventLedger`. Preserve existing tenantless methods as clearly marked legacy compatibility paths; do not silently infer a tenant.
-2. **In-memory compatibility.** Make the in-memory implementation isolate entries by `(tenantId, executionId)` for tenant-aware methods. Keep legacy methods in a reserved compatibility namespace rather than sharing tenant data.
-3. **PostgreSQL event ledger.** Add an append-only table with a database-generated per-row ordering key, tenant and execution indexes, event identity, event type, timestamp, actor, correlation ID, and JSONB payload. Use parameterized SQL and transaction boundaries. Do not make caller-provided sequence the cross-process ordering authority.
-4. **Lifecycle wiring.** Update `DefaultExecutionStateStore` to append using its already-trusted tenant ID. Do not change unrelated agent/model/tool event producers until their tenant context is proven at each call site.
-5. **Explicit durability mode.** Keep in-memory as the default development/test implementation. Select PostgreSQL only through an explicit configuration property; readiness must fail when PostgreSQL mode is requested but its schema or datasource is unavailable.
-6. **REST history.** Query only by authenticated tenant and execution ID. Return a stable ordered page/cursor contract, not an unbounded event dump. Do not claim durable history when the selected ledger is in-memory.
-7. **Verification.** Add tests for tenant isolation, identical execution IDs in different tenants, append ordering across independent store instances, restart persistence, duplicate event identity behavior, pagination boundaries, and PostgreSQL schema readiness.
+1. **Preserve the current tenant-aware contract and implementations.** Do not add another event SPI or duplicate the PostgreSQL ledger.
+2. **Complete lifecycle failure semantics.** The accompanying change appends ordinary lifecycle events before publishing local phase/status/completion/failure projections. Add/retain tests for failed append behavior. Separately design the transaction boundary for pause/checkpoint and checkpoint-created events; do not imply those writes are atomic today.
+3. **Bounded REST history.** Add a cursor/page contract that uses database `event_order` for PostgreSQL and a stable per-execution append cursor in memory. Query only by authenticated tenant and execution ID. Do not return an unbounded event list.
+4. **Make durability visible.** Keep in-memory as the default development/test implementation. Select PostgreSQL only through explicit configuration; readiness must fail when PostgreSQL mode is requested but its schema or datasource is unavailable. The REST history endpoint must not advertise durable history when in-memory mode is selected.
+5. **Prove state reconstruction before recovery.** Define an event reducer/replay boundary and reconcile it with checkpoint snapshots. Only then design durable execution-directory/current-state queries and connect recovery.
+6. **Verification.** Execute tenant-isolation, independent-instance append ordering, restart persistence, duplicate event identity, pagination, schema readiness, and append-failure tests under Java 25/Quarkus 4.
 
 ## Concurrency and data-integrity requirements
 
@@ -87,9 +144,9 @@ Do this additively and keep the existing compatibility surface:
 |---|---|---|
 | Live status and cooperative controls | Merged PR #34, process-local live object registry | Available only on the runtime instance holding the live execution |
 | Durable checkpoints | PostgreSQL checkpoint adapter and tenant migration | Implemented as checkpoint persistence, not lifecycle history |
-| Lifecycle event contract | Tenantless `EventLedger` SPI | Insufficient for multi-tenant durable audit |
-| Event ledger implementation | `InMemoryEventLedger` | Process-local only |
-| REST transition history | Explicit 503 response | Correctly unavailable |
+| Lifecycle event contract | Tenant-aware methods plus isolated legacy compatibility methods | Implemented; ordinary lifecycle writes use trusted tenant scope |
+| Event ledger implementation | `InMemoryEventLedger` and opt-in `PostgresEventLedger` | PostgreSQL adapter implemented; lifecycle atomicity and REST exposure remain incomplete |
+| REST transition history | Explicit 503 response; no ledger injection/query | Correctly unavailable until bounded tenant-scoped API is implemented |
 | Crash/cross-replica recovery | No proven end-to-end continuation restoration | Not production-ready |
 
 ## Explicit non-goals for this slice

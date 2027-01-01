@@ -5,6 +5,7 @@ import tech.kayys.andalus.execution.event.InMemoryEventLedger;
 import tech.kayys.andalus.execution.event.ExecutionEventType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DefaultExecutionStateStoreTenantEventLedgerTest {
@@ -47,4 +48,37 @@ class DefaultExecutionStateStoreTenantEventLedgerTest {
         assertEquals("first", ledger.events("tenant-a", "execution-1").getFirst().actor());
         assertEquals("second", ledger.events("tenant-a", "execution-1").get(1).actor());
     }
+    @Test
+    void event_append_failure_does_not_publish_lifecycle_state() {
+        java.util.concurrent.atomic.AtomicBoolean failWrites = new java.util.concurrent.atomic.AtomicBoolean();
+        InMemoryEventLedger ledger = new InMemoryEventLedger() {
+            @Override
+            public void record(tech.kayys.andalus.execution.event.ExecutionEvent event) {
+                if (failWrites.get()) {
+                    throw new IllegalStateException("event ledger unavailable");
+                }
+                super.record(event);
+            }
+        };
+        DefaultExecutionStateStore stateStore = new DefaultExecutionStateStore(null, ledger);
+
+        stateStore.transitionStatus("execution-atomicity", ExecutionStatus.PENDING, ExecutionStatus.RUNNING);
+        failWrites.set(true);
+
+        assertThrows(IllegalStateException.class, () -> stateStore.transitionStatus(
+                "execution-atomicity", ExecutionStatus.RUNNING, ExecutionStatus.PAUSED));
+        assertEquals(ExecutionStatus.RUNNING, stateStore.get("execution-atomicity").status());
+
+        assertThrows(IllegalStateException.class, () -> stateStore.complete("execution-atomicity", null));
+        assertEquals(ExecutionStatus.RUNNING, stateStore.get("execution-atomicity").status());
+
+        assertThrows(IllegalStateException.class,
+                () -> stateStore.fail("execution-atomicity", new IllegalStateException("agent failed")));
+        assertEquals(ExecutionStatus.RUNNING, stateStore.get("execution-atomicity").status());
+
+        assertThrows(IllegalStateException.class,
+                () -> stateStore.transition("execution-atomicity", ExecutionPhase.CONTEXT, java.util.Map.of()));
+        assertEquals(ExecutionPhase.INPUT, stateStore.get("execution-atomicity").phase());
+    }
+
 }
