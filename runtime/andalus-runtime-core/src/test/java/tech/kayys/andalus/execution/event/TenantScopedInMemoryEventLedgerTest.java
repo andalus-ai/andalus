@@ -54,4 +54,41 @@ class TenantScopedInMemoryEventLedgerTest {
         assertThrows(IllegalArgumentException.class,
                 () -> ledger.record(" ", ExecutionEvent.of("exec-1", 1, ExecutionEventType.EXECUTION_STARTED, "a", Map.of())));
     }
+
+    @Test
+    void legacy_namespace_sentinel_is_rejected_by_every_tenant_aware_operation() {
+        InMemoryEventLedger ledger = new InMemoryEventLedger();
+        String reserved = EventLedger.LEGACY_TENANT_ID;
+        ExecutionEvent event = ExecutionEvent.of(
+                "exec-1", 1, ExecutionEventType.EXECUTION_STARTED, "actor", Map.of());
+
+        assertThrows(IllegalArgumentException.class, () -> ledger.record(reserved, event));
+        assertThrows(IllegalArgumentException.class, () -> ledger.events(reserved, "exec-1"));
+        assertThrows(IllegalArgumentException.class,
+                () -> ledger.events(reserved, "exec-1", ExecutionEventType.EXECUTION_STARTED));
+        assertThrows(IllegalArgumentException.class, () -> ledger.metrics(reserved, "exec-1"));
+        assertThrows(IllegalArgumentException.class, () -> ledger.purge(reserved, "exec-1"));
+    }
+
+    @Test
+    void legacy_only_implementation_cannot_use_reserved_sentinel_to_reach_legacy_api() {
+        EventLedger legacyOnly = new EventLedger() {
+            @Override public void record(ExecutionEvent event) { fail("legacy write must not be reached"); }
+            @Override public java.util.List<ExecutionEvent> events(String id) { fail("legacy read must not be reached"); return java.util.List.of(); }
+            @Override public java.util.List<ExecutionEvent> events(String id, ExecutionEventType type) { fail("legacy filtered read must not be reached"); return java.util.List.of(); }
+            @Override public java.util.Optional<ExecutionMetrics> metrics(String id) { fail("legacy metrics must not be reached"); return java.util.Optional.empty(); }
+            @Override public void purge(String id) { fail("legacy purge must not be reached"); }
+            @Override public long totalEventCount() { return 0; }
+        };
+        String reserved = EventLedger.LEGACY_TENANT_ID;
+        ExecutionEvent event = ExecutionEvent.of(
+                "exec-1", 1, ExecutionEventType.EXECUTION_STARTED, "actor", Map.of());
+
+        assertThrows(IllegalArgumentException.class, () -> legacyOnly.record(reserved, event));
+        assertThrows(IllegalArgumentException.class, () -> legacyOnly.events(reserved, "exec-1"));
+        assertThrows(IllegalArgumentException.class,
+                () -> legacyOnly.events(reserved, "exec-1", ExecutionEventType.EXECUTION_STARTED));
+        assertThrows(IllegalArgumentException.class, () -> legacyOnly.metrics(reserved, "exec-1"));
+        assertThrows(IllegalArgumentException.class, () -> legacyOnly.purge(reserved, "exec-1"));
+    }
 }

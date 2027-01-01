@@ -12,7 +12,10 @@ import java.util.Optional;
  */
 public interface EventLedger {
 
-    /** Reserved namespace for callers that still use the legacy API. */
+    /**
+     * Internal namespace used only by implementations to isolate calls through
+     * the legacy tenantless API. It is not a valid tenant identifier.
+     */
     String LEGACY_TENANT_ID = "__andalus_legacy__";
 
     /** Appends an event in the isolated legacy namespace. */
@@ -33,56 +36,38 @@ public interface EventLedger {
     /** Returns the total event count across all namespaces. */
     long totalEventCount();
 
-    /**
-     * Appends an event under an explicitly trusted tenant.
-     *
-     * <p>The default is intentionally fail-closed: an implementation that has
-     * not implemented tenant isolation must not silently fall back to the
-     * legacy namespace.</p>
-     */
+    /** Tenant-aware methods must never route a tenant into the legacy namespace. */
     default void record(String tenantId, ExecutionEvent event) {
         requireTenantId(tenantId);
-        if (LEGACY_TENANT_ID.equals(tenantId)) {
-            record(event);
-            return;
-        }
         throw new UnsupportedOperationException("Tenant-scoped event writes are not supported");
     }
 
-    /** Tenant-isolated events, ordered by implementation-defined append order. */
     default List<ExecutionEvent> events(String tenantId, String executionId) {
         requireTenantId(tenantId);
-        if (LEGACY_TENANT_ID.equals(tenantId)) return events(executionId);
         throw new UnsupportedOperationException("Tenant-scoped event reads are not supported");
     }
 
-    /** Tenant-isolated events filtered by type. */
     default List<ExecutionEvent> events(String tenantId, String executionId, ExecutionEventType type) {
         requireTenantId(tenantId);
-        if (LEGACY_TENANT_ID.equals(tenantId)) return events(executionId, type);
         throw new UnsupportedOperationException("Tenant-scoped event reads are not supported");
     }
 
-    /** Tenant-isolated metrics. */
     default Optional<ExecutionMetrics> metrics(String tenantId, String executionId) {
         requireTenantId(tenantId);
-        if (LEGACY_TENANT_ID.equals(tenantId)) return metrics(executionId);
         throw new UnsupportedOperationException("Tenant-scoped event metrics are not supported");
     }
 
-    /** Purges only the specified tenant's execution data. */
     default void purge(String tenantId, String executionId) {
         requireTenantId(tenantId);
-        if (LEGACY_TENANT_ID.equals(tenantId)) {
-            purge(executionId);
-            return;
-        }
         throw new UnsupportedOperationException("Tenant-scoped event purge is not supported");
     }
 
     private static void requireTenantId(String tenantId) {
         if (tenantId == null || tenantId.isBlank()) {
             throw new IllegalArgumentException("tenantId cannot be blank");
+        }
+        if (LEGACY_TENANT_ID.equals(tenantId)) {
+            throw new IllegalArgumentException("tenantId is reserved for the legacy ledger namespace");
         }
     }
 }
