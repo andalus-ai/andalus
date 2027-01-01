@@ -3,7 +3,7 @@
 **Date:** 2027-01-01  
 **Scope:** Runtime-created agent execution status, lifecycle transition history, checkpoint persistence, tenant isolation, and REST history readiness.  
 **Method:** Source and migration inspection refreshed against `main` at commit
-`1605e7667ac42fd3d27ebd86958fe018a038e799`. The accompanying PR adds
+`dc30db750f5f54b8c599c0db5873fe3d68b844d7`. The accompanying PR adds
 focused failure-ordering regression coverage; no Maven build, database run,
 or runtime deployment has been executed.
 
