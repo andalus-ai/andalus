@@ -9,6 +9,11 @@ import tech.kayys.andalus.agent.AgentResponse;
 import tech.kayys.andalus.execution.AgentExecution;
 import tech.kayys.andalus.execution.AgentExecutionService;
 import tech.kayys.andalus.execution.ExecutionStatus;
+import tech.kayys.andalus.execution.AgentExecutionState;
+import tech.kayys.andalus.execution.ExecutionLifecycleRecord;
+import tech.kayys.andalus.execution.ExecutionPhase;
+
+import java.time.Instant;
 import tech.kayys.andalus.execution.event.ExecutionEvent;
 import tech.kayys.andalus.execution.event.ExecutionEventType;
 import tech.kayys.andalus.execution.event.InMemoryEventLedger;
@@ -47,6 +52,40 @@ class ExecutionResourceTest {
 
         assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
         assertEquals("RUNNING", ((Map<?, ?>) response.getEntity()).get("state"));
+    }
+
+    @Test
+    void durableStateIsReturnedWhenExecutionIsNotLiveOnThisInstance() {
+        AgentExecutionState state = new AgentExecutionState(
+                "exec-1", ExecutionStatus.PAUSED, ExecutionPhase.CONTEXT,
+                2, 7, "checkpoint-7", "event-7", "model-1",
+                12, 34, Instant.parse("2027-01-02T10:00:00Z"),
+                Instant.parse("2027-01-02T10:05:00Z"));
+        executionService.durableState = Optional.of(
+                new ExecutionLifecycleRecord("tenant-a", "exec-1", 8, state));
+
+        Response response = resource.getState("exec-1");
+
+        assertEquals(Response.Status.OK.getStatusCode(), response.getStatus());
+        ExecutionResource.DurableStateResponse body =
+                (ExecutionResource.DurableStateResponse) response.getEntity();
+        assertEquals(ExecutionStatus.PAUSED, body.state());
+        assertEquals(ExecutionPhase.CONTEXT, body.phase());
+        assertEquals(8, body.version());
+        assertEquals("DURABLE_PROJECTION", body.source());
+    }
+
+    @Test
+    void durableStateLookupDoesNotCrossTenantBoundaries() {
+        AgentExecutionState state = new AgentExecutionState(
+                "exec-1", ExecutionStatus.PAUSED, ExecutionPhase.CONTEXT,
+                1, 1, null, null, null, 0, 0, Instant.now(), Instant.now());
+        executionService.durableState = Optional.of(
+                new ExecutionLifecycleRecord("tenant-b", "exec-1", 1, state));
+
+        Response response = resource.getState("exec-1");
+
+        assertEquals(Response.Status.NOT_FOUND.getStatusCode(), response.getStatus());
     }
 
     @Test
@@ -173,6 +212,7 @@ class ExecutionResourceTest {
 
     private static final class StubAgentExecutionService extends AgentExecutionService {
         private final Map<String, AgentExecution> executions = new ConcurrentHashMap<>();
+        private Optional<ExecutionLifecycleRecord> durableState = Optional.empty();
 
         void register(String tenantId, AgentExecution execution) {
             executions.put(tenantId + ":" + execution.id(), execution);
@@ -181,6 +221,12 @@ class ExecutionResourceTest {
         @Override
         public Optional<AgentExecution> findExecution(String tenantId, String executionId) {
             return Optional.ofNullable(executions.get(tenantId + ":" + executionId));
+        }
+
+        @Override
+        public Optional<ExecutionLifecycleRecord> findDurableState(String tenantId, String executionId) {
+            return durableState.filter(record -> record.tenantId().equals(tenantId)
+                    && record.executionId().equals(executionId));
         }
     }
 
