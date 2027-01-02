@@ -11,6 +11,8 @@ import jakarta.ws.rs.core.Response;
 import tech.kayys.andalus.execution.AgentExecution;
 import tech.kayys.andalus.execution.AgentExecutionService;
 import tech.kayys.andalus.execution.ExecutionStatus;
+import tech.kayys.andalus.execution.AgentExecutionState;
+import tech.kayys.andalus.execution.ExecutionLifecycleRecord;
 import tech.kayys.andalus.execution.event.EventLedger;
 import tech.kayys.andalus.execution.event.ExecutionEvent;
 import tech.kayys.andalus.execution.event.ExecutionEventPage;
@@ -20,8 +22,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST surface for tenant-scoped live execution status and cooperative controls.
- * History and recovery remain unavailable until their durable authorities are integrated.
+ * REST surface for tenant-scoped execution status, cooperative controls, and event history.
+ * Durable state reads do not imply that a live execution can be reconstructed or resumed.
  */
 @Authenticated
 @Path("/api/v1/executions")
@@ -86,13 +88,35 @@ public class ExecutionResource {
         }
         String tenant = tenantId();
         AgentExecution execution = findExecution(tenant, executionId).orElse(null);
-        if (execution == null) {
-            return executionNotFound(executionId);
+        if (execution != null) {
+            return Response.ok(Map.of(
+                    "executionId", executionId,
+                    "state", execution.status().name(),
+                    "source", "LIVE_RUNTIME"
+            )).build();
         }
-        return Response.ok(Map.of(
-                "executionId", executionId,
-                "state", execution.status().name()
-        )).build();
+
+        try {
+            ExecutionLifecycleRecord durable = agentExecutionService
+                    .findDurableState(tenant, executionId.trim()).orElse(null);
+            if (durable == null) {
+                return executionNotFound(executionId);
+            }
+            AgentExecutionState state = durable.state();
+            return Response.ok(new DurableStateResponse(
+                    durable.executionId(),
+                    state.status(),
+                    state.phase(),
+                    state.attempt(),
+                    state.iteration(),
+                    state.updatedAt(),
+                    durable.version(),
+                    "DURABLE_PROJECTION"
+            )).build();
+        } catch (IllegalStateException storageFailure) {
+            return lifecycleUnavailable("EXECUTION_STATE_UNAVAILABLE",
+                    "The durable execution state could not be read");
+        }
     }
 
     /**
@@ -267,6 +291,16 @@ public class ExecutionResource {
     }
 
     public record TransitionRequest(String to, String cause) {}
+
+    public record DurableStateResponse(
+            String executionId,
+            ExecutionStatus state,
+            tech.kayys.andalus.execution.ExecutionPhase phase,
+            int attempt,
+            int iteration,
+            java.time.Instant updatedAt,
+            long version,
+            String source) {}
 
     public record HistoryResponse(
             String executionId,
