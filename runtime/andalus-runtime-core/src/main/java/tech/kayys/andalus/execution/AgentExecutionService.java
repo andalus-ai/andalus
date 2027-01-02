@@ -214,7 +214,15 @@ public class AgentExecutionService {
         if (transaction == null) {
             return Optional.empty();
         }
-        return transaction.load(tenantId.trim(), executionId.trim());
+        String trustedTenant = tenantId.trim();
+        String trustedExecution = executionId.trim();
+        return transaction.load(trustedTenant, trustedExecution).map(record -> {
+            if (!trustedTenant.equals(record.tenantId())
+                    || !trustedExecution.equals(record.executionId())) {
+                throw new IllegalStateException("Lifecycle store returned a record outside the requested scope");
+            }
+            return record;
+        });
     }
 
     /**
