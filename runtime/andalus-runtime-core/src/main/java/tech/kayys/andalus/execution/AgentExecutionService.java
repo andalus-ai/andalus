@@ -202,6 +202,22 @@ public class AgentExecutionService {
     }
 
     /**
+     * Reads the committed lifecycle projection for a tenant-scoped execution.
+     * This is a read-only durable lookup and does not reconstruct or resume an
+     * AgentExecution instance.
+     */
+    public Optional<ExecutionLifecycleRecord> findDurableState(String tenantId, String executionId) {
+        if (tenantId == null || tenantId.isBlank() || executionId == null || executionId.isBlank()) {
+            return Optional.empty();
+        }
+        ExecutionLifecycleTransaction transaction = resolveExecutionLifecycleTransaction();
+        if (transaction == null) {
+            return Optional.empty();
+        }
+        return transaction.load(tenantId.trim(), executionId.trim());
+    }
+
+    /**
      * Finds an execution created by this runtime instance under the exact tenant
      * partition. This is intentionally an in-process control-plane lookup, not a
      * durable or cross-replica execution catalogue.
